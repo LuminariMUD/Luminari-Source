@@ -1178,6 +1178,8 @@ void TestFourArmsSecondPairAttacksLandWithOwnWeapons(CuTest *tc)
   int phase1, phase2, phase3, whole;
 
   begin_combat_fixture(&fixture);
+  if (spell_info[SPELL_TRUE_STRIKE].name == NULL)
+    mag_assign_spells();
   /* an NPC rogue: two-weapon and improved training both count, 100 percent */
   GET_CLASS(&fixture.actor) = CLASS_ROGUE;
   MOB_HAS_FEAT(&fixture.actor, FEAT_FOUR_ARMS) = 1;
@@ -1188,6 +1190,10 @@ void TestFourArmsSecondPairAttacksLandWithOwnWeapons(CuTest *tc)
   set_weapon_dice(&third, 50, 1);
   init_weapon(&fourth, "a fourth maul", WEAPON_TYPE_LONG_SWORD, SIZE_MEDIUM);
   set_weapon_dice(&fourth, 50, 1);
+  third.gear_spell_source = GEAR_SPELL_CRAFTED;
+  fourth.gear_spell_source = GEAR_SPELL_CRAFTED;
+  third.wpn_spells[0] = (struct weapon_spells){SPELL_TRUE_STRIKE, 5, 100, 1, 0};
+  fourth.wpn_spells[0] = third.wpn_spells[0];
   equip_char(&fixture.actor, &first, WEAR_WIELD_1);
   equip_char(&fixture.actor, &third, WEAR_WIELD_3);
   equip_char(&fixture.actor, &fourth, WEAR_WIELD_4);
@@ -1197,8 +1203,13 @@ void TestFourArmsSecondPairAttacksLandWithOwnWeapons(CuTest *tc)
   /* ordinal 1: first pair (phase 1); ordinal 2: third hand (phase 2);
    * ordinal 3: fourth hand (phase 3) */
   phase1 = damage_in_phase(&fixture, PHASE_1);
+  CuAssertTrue(tc, !affected_by_spell(&fixture.victim, SPELL_TRUE_STRIKE));
   phase2 = damage_in_phase(&fixture, PHASE_2);
+  CuAssertTrue(tc, affected_by_spell(&fixture.victim, SPELL_TRUE_STRIKE));
+  affect_from_char(&fixture.victim, SPELL_TRUE_STRIKE);
   phase3 = damage_in_phase(&fixture, PHASE_3);
+  CuAssertTrue(tc, affected_by_spell(&fixture.victim, SPELL_TRUE_STRIKE));
+  CuAssertTrue(tc, !affected_by_spell(&fixture.actor, SPELL_TRUE_STRIKE));
   whole = damage_in_phase(&fixture, PHASE_0);
   /* 50d1 less the level-one mob's strength penalty: well above the dagger */
   CuAssertTrue(tc, phase1 > 0 && phase1 < 40);
@@ -1220,6 +1231,37 @@ void TestFourArmsSecondPairAttacksLandWithOwnWeapons(CuTest *tc)
   CuAssertTrue(tc, damage_in_phase(&fixture, PHASE_0) < 40);
 
   end_combat_fixture(&fixture);
+}
+
+void TestFourArmsGearSpellsFollowOffhandAndTwoHandedHits(CuTest *tc)
+{
+  const int modes[] = {ATTACK_TYPE_OFFHAND, ATTACK_TYPE_TWOHAND};
+  const int slots[] = {WEAR_WIELD_OFFHAND, WEAR_WIELD_2H};
+  const int types[] = {WEAPON_TYPE_DAGGER, WEAPON_TYPE_GREAT_SWORD};
+  struct four_arm_combat_fixture fixture;
+  struct obj_data weapon;
+  bool applied[2];
+
+  begin_combat_fixture(&fixture);
+  if (spell_info[SPELL_TRUE_STRIKE].name == NULL)
+    mag_assign_spells();
+  for (int i = 0; i < 2; i++)
+  {
+    init_weapon(&weapon, "an imbued weapon", types[i], SIZE_MEDIUM);
+    set_weapon_dice(&weapon, 1, 4);
+    weapon.gear_spell_source = GEAR_SPELL_CRAFTED;
+    weapon.wpn_spells[0] = (struct weapon_spells){SPELL_TRUE_STRIKE, 5, 100, 1, 0};
+    equip_char(&fixture.actor, &weapon, slots[i]);
+    GET_HITROLL(&fixture.actor) = 100;
+    for (int roll = 0; roll < 6 && !affected_by_spell(&fixture.victim, SPELL_TRUE_STRIKE); roll++)
+      hit(&fixture.actor, &fixture.victim, TYPE_UNDEFINED, DAM_RESERVED_DBC, 100, modes[i]);
+    applied[i] = affected_by_spell(&fixture.victim, SPELL_TRUE_STRIKE);
+    affect_from_char(&fixture.victim, SPELL_TRUE_STRIKE);
+    unequip_char(&fixture.actor, slots[i]);
+  }
+  end_combat_fixture(&fixture);
+  CuAssertTrue(tc, applied[0]);
+  CuAssertTrue(tc, applied[1]);
 }
 
 #undef RETURN_NUM_ATTACKS

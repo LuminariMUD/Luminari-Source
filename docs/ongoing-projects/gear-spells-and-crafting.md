@@ -171,8 +171,7 @@ no-magic rooms, including the first and last rooms. The authored cloak
 regression verifies row priority and the one-cast limit using fixed chances.
 The production-linked suite passed all 2,093 tests against isolated MariaDB.
 
-**Remaining gameplay proof.** The final journey should load, edit, save and
-reload 132106 and a three-row weapon. Clear
+**Regression plan.** Use 132106 and a three-row weapon for world and OEDIT round trips. Clear
 the first, middle and final row separately. Check OEDIT, identify, group lore,
 oil eligibility and scoring. Verify defensive ordering, duplicate-effect
 suppression, at most one defensive cast per wearer check, offensive multi-row
@@ -200,8 +199,7 @@ The production-linked round-trip test exercises inherited, crafted, empty and
 sparse lists through all five storage contexts, including legacy records.
 The live prototype test changes an inheriting copy while preserving the
 crafted sibling. A lower-arm test covers dual-position armor and changes to
-its wear flags. Final journey coverage for player trade, shop buyback,
-downgrade and reload remains in section 4.
+its wear flags. Player trade, shop buyback, downgrade and reload proof is recorded in section 4.
 
 Represent instance spells as an optional override of the prototype's ordered
 rows. Record whether the one installed row is player-crafted so that only it
@@ -243,7 +241,7 @@ unanswered commit. Until reconciliation, keep the target and reagent
 out of circulation and prevent another save from replacing that receipt.
 The database remains authoritative if the process exits first.
 
-**Implemented on the command branch.** The public entry points share the
+**Implemented in [PR #298](https://github.com/LuminariMUD/Luminari-Source/pull/298).** The public entry points share the
 same 86 registered recipes. Alchemy rank 1 and one magical essence are
 required. Resolution uses caster level 5 and a 1% chance for both circles.
 Tests compare the full listing, exercise Artificer admission, check a
@@ -298,6 +296,43 @@ appropriate gear. Refuse unlisted spells from either circle, cantrips,
 Trade a finished 2nd-circle item to a non-Artificer and verify it still casts.
 
 ### 4. Verify the player journey and document it
+
+**Review and rollout.** The proof branch
+`branch/gear-spell-crafting-proof` stacks on PR #298. Review the plan in
+[PR #295](https://github.com/LuminariMUD/Luminari-Source/pull/295), then the
+authored spell foundation, persistence, and command in stack order. The
+implementation is ready for review. Use a build with the persistence
+reader when rolling back after players have created overrides.
+
+**Live verification.** The command build ran through autorun on port 4100
+in a private network namespace with isolated MariaDB. Two players logged in
+and completed the timed crafts. The non-Artificer was refused Shocking
+Grasp and installed Magic Missile on a dagger. The Artificer installed
+Barkskin on the second matching helm and transferred it to the non-Artificer.
+The recipient wore both pieces, saved, quit, and logged back in with both
+still equipped. The saved rows showed level 5, a 1% chance and the correct
+triggers. The maker retained an untouched helm of the same prototype, and
+each crafter paid one essence.
+
+A separate trigger check temporarily set the two sandbox item copies to
+100% chance to make rare casts deterministic. After login the helm cast
+Barkskin on its wearer out of combat. The dagger's on-hit proc inflicted
+three Magic Missile damage events on a training dummy. The shipped recipe
+chance is 1%.
+
+**Production-linked tests.** The authored world reader exercises the cloak's
+ordered rows and legacy zero-level fallback. A real OEDIT save adds and
+removes periodic scheduling for an NPC already wearing the item. Room
+checks exercise the defensive one-cast limit and duplicate suppression,
+a dual-position item, and the secondary arms slot. Weapon hits exercise
+offhand, two-handed and lower-arm attacks, as well as a launcher and a
+thrown weapon. A cross-room shot deals damage without firing a gear spell,
+and a same-room shot uses the launcher's spell. True Strike reaches the
+struck target. Shop sale and buyback return the same imbued instance.
+The downgrade confirmation test verifies the stripped instance and the
+intact prototype. The persistence tests prove an empty override reloads. The final stack
+passed all 2,102 CuTests and the repository gates with isolated MariaDB,
+followed by `make install`.
 
 On a development checkout with isolated MariaDB, log in two players. Imbue a
 helm and a weapon through the command, identify both, equip them, observe a
