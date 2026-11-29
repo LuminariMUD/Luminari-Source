@@ -3839,19 +3839,27 @@ void Test_gear_imbue_save_rolls_back_and_reconciles_lost_commit(CuTest *tc)
   const char *enabled = getenv("LUMINARI_TEST_MYSQL_ENABLE");
   const struct weapon_spells spell = {SPELL_RESISTANCE, 5, 1, 0, 0};
   struct char_data ch;
+  struct descriptor_data descriptor = {0};
+  struct room_data room = {.number = 900};
+  struct room_data *saved_world = world;
+  room_rnum saved_top_room = top_of_world;
+  struct player_index_element player = {0}, *saved_players = player_table;
+  int saved_top_player = top_of_p_table;
   struct player_special_data specials = {0};
   struct bag_data bags = {0};
   struct index_data index = {.vnum = 91001};
   struct index_data *saved_index = obj_index;
   obj_rnum saved_top = top_of_objt;
-  struct obj_data *item, *essence, *surplus;
+  struct obj_data *item, *essence, *surplus, *second;
   struct domain_entity_handle paid;
   MYSQL *connection, *saved_conn = conn;
   bool saved_available = mysql_available;
   char sandbox[] = "/tmp/luminari-imbue-save-XXXXXX";
-  char name[30], path[MAX_INPUT_LENGTH], query[512];
+  char name[30], path[MAX_INPUT_LENGTH], player_path[MAX_FILEPATH], query[512];
+  char output[MAX_STRING_LENGTH] = {0};
   int cwd;
   bool row_refused, commit_refused, commit_confirmed, saved_pair, mirror_has_spell;
+  bool held_for_extraction, dropped_recovered, emptied_save;
   FILE *mirror;
   obj_save_data *loaded;
 
@@ -3870,6 +3878,8 @@ void Test_gear_imbue_save_rolls_back_and_reconciles_lost_commit(CuTest *tc)
   CuAssertIntEquals(tc, 0, chdir(sandbox));
   CuAssertIntEquals(tc, 0, mkdir("plrobjs", 0700));
   CuAssertIntEquals(tc, 0, mkdir("plrobjs/F-J", 0700));
+  CuAssertIntEquals(tc, 0, mkdir("plrfiles", 0700));
+  CuAssertIntEquals(tc, 0, mkdir("plrfiles/F-J", 0700));
 
   snprintf(name, sizeof(name), "Gearimbuetest%ld", (long)getpid());
   snprintf(query, sizeof(query), "INSERT INTO player_data (name) VALUES ('%s')", name);
@@ -3940,6 +3950,49 @@ void Test_gear_imbue_save_rolls_back_and_reconciles_lost_commit(CuTest *tc)
     unlink(path);
   }
 
+  /* Recover a still-pending imbue during extraction, before dropping any assets. */
+  world = &room;
+  top_of_world = 0;
+  room.people = &ch;
+  IN_ROOM(&ch) = 0;
+  GET_PFILEPOS(&ch) = 0;
+  player.name = name;
+  player.level = GET_LEVEL(&ch);
+  player.last = ch.player.time.logon;
+  player_table = &player;
+  top_of_p_table = 0;
+  descriptor.character = &ch;
+  descriptor.connected = CON_PLAYING;
+  descriptor.output = output;
+  descriptor.bufspace = sizeof(output) - 1;
+  descriptor.pProtocol = ProtocolCreate();
+  ch.desc = &descriptor;
+  second = described_object("a second helm");
+  obj_to_char(second, &ch);
+  test_objsave_hold_imbue_receipt(true);
+  mysql_test_drop_connection_at("COMMIT", 1, true);
+  objsave_imbue_gear(&ch, second, surplus, &spell);
+  mysql_test_drop_connection_at(NULL, 0, false);
+  test_objsave_hold_imbue_receipt(false);
+  held_for_extraction =
+      ch.pending_gear_imbue != NULL && second->carried_by == NULL && item->carried_by == &ch;
+  extract_char_final(&ch);
+  dropped_recovered = ch.pending_gear_imbue == NULL && ch.carrying == NULL && IN_ROOM(item) == 0 &&
+                      IN_ROOM(second) == 0;
+  snprintf(query, sizeof(query), "SELECT COUNT(*) FROM player_save_objs WHERE name = '%s'", name);
+  emptied_save = query_single_int(connection, query, -1) == 0;
+  while (room.contents != NULL)
+    extract_obj(room.contents);
+  world = saved_world;
+  top_of_world = saved_top_room;
+  player_table = saved_players;
+  top_of_p_table = saved_top_player;
+  ProtocolDestroy(descriptor.pProtocol);
+  ch.desc = NULL;
+  if (get_filename(player_path, sizeof(player_path), PLR_FILE, name))
+    unlink(player_path);
+  unlink(path);
+
   snprintf(query, sizeof(query), "DELETE FROM player_save_objs WHERE name = '%s'", name);
   CuAssertIntEquals(tc, 0, mysql_query(connection, query));
   snprintf(query, sizeof(query), "DELETE FROM player_data WHERE name = '%s'", name);
@@ -3949,6 +4002,8 @@ void Test_gear_imbue_save_rolls_back_and_reconciles_lost_commit(CuTest *tc)
     extract_obj(ch.carrying);
   rmdir("plrobjs/F-J");
   rmdir("plrobjs");
+  rmdir("plrfiles/F-J");
+  rmdir("plrfiles");
   CuAssertIntEquals(tc, 0, fchdir(cwd));
   close(cwd);
   rmdir(sandbox);
@@ -3961,6 +4016,9 @@ void Test_gear_imbue_save_rolls_back_and_reconciles_lost_commit(CuTest *tc)
   CuAssertTrue(tc, commit_confirmed);
   CuAssertTrue(tc, saved_pair);
   CuAssertTrue(tc, mirror_has_spell);
+  CuAssertTrue(tc, held_for_extraction);
+  CuAssertTrue(tc, dropped_recovered);
+  CuAssertTrue(tc, emptied_save);
 }
 
 /* Rows from the old format replace a matching prototype ability and retain

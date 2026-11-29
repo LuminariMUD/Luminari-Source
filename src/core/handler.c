@@ -3218,6 +3218,7 @@ void extract_char_final(struct char_data *ch)
   struct obj_data *obj;
   struct char_data *tch = NULL;
   bool dropped = false;
+  bool imbue_settled;
   static struct PERF_prof_sect *pr_last_attacker = NULL;
   static struct PERF_prof_sect *pr_relationships = NULL;
   static struct PERF_prof_sect *pr_assets = NULL;
@@ -3332,6 +3333,9 @@ void extract_char_final(struct char_data *ch)
 
   PERF_prof_sect_init(&pr_assets, "extract.assets");
   PERF_prof_sect_enter(pr_assets);
+  /* Recovered imbue objects must join the normal asset transfer. If the
+   * receipt is still unavailable, preserve the database's last snapshot. */
+  imbue_settled = objsave_finish_pending_imbue(ch);
   /* transfer bagged objects to room: a player is always in a room here, and
    * a character without bag storage has no bagged objects */
   for (i = 1; i <= MAX_BAGS; i++)
@@ -3440,7 +3444,8 @@ void extract_char_final(struct char_data *ch)
      * not bring it back. A character that left with a save holds nothing
      * here, and its save stands. A save that did not reach the database is
      * written once more; if that fails too, the staff are told. */
-    if (dropped && GET_PFILEPOS(ch) >= 0 && !Crash_crashsave(ch) && !Crash_crashsave(ch))
+    if (dropped && GET_PFILEPOS(ch) >= 0 &&
+        (!imbue_settled || (!Crash_crashsave(ch) && !Crash_crashsave(ch))))
       mudlog(BRF, LVL_STAFF, TRUE,
              "SYSERR: %s's object save could not be emptied as the character left the game; "
              "its next login brings back what it dropped in the room.",

@@ -46,7 +46,7 @@ void Test_world_loading_gear_spells_keep_legacy_and_ordered_rows(CuTest *tc)
       "legacy~\na legacy item~\nA legacy item is here.~\n~\n"
       "1 0 0 0 0 a 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n1 0 0 0 1\nS\n%d 0 2 0\n$~\n",
       SPELL_ARMOR);
-  rewind(record);
+  CuAssertIntEquals(tc, 0, fseek(record, 0, SEEK_SET));
   parse_object(record, 226);
   fclose(record);
   legacy = obj_has_gear_spells(&fixture[0]) && GET_WEAPON_SPELL(&fixture[0], 0) == SPELL_ARMOR &&
@@ -59,7 +59,7 @@ void Test_world_loading_gear_spells_keep_legacy_and_ordered_rows(CuTest *tc)
           "1 0 0 0 0 a 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n1 0 0 0 1\nS\n%d 30 3 "
           "0\nS\n%d 30 3 0\n$~\n",
           SPELL_DEATH_WARD, SPELL_BARKSKIN);
-  rewind(record);
+  CuAssertIntEquals(tc, 0, fseek(record, 0, SEEK_SET));
   parse_object(record, 132106);
   fclose(record);
   cloak = index[1].vnum == 132106 && GET_WEAPON_SPELL(&fixture[1], 0) == SPELL_DEATH_WARD &&
