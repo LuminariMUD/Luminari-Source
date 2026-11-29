@@ -1252,9 +1252,9 @@ void TestFourArmsGearSpellsFollowOffhandAndTwoHandedHits(CuTest *tc)
     weapon.gear_spell_source = GEAR_SPELL_CRAFTED;
     weapon.wpn_spells[0] = (struct weapon_spells){SPELL_TRUE_STRIKE, 5, 100, 1, 0};
     equip_char(&fixture.actor, &weapon, slots[i]);
-    GET_HITROLL(&fixture.actor) = 100;
-    for (int roll = 0; roll < 6 && !affected_by_spell(&fixture.victim, SPELL_TRUE_STRIKE); roll++)
-      hit(&fixture.actor, &fixture.victim, TYPE_UNDEFINED, DAM_RESERVED_DBC, 100, modes[i]);
+    /* Guarantee the hit so each attack mode proves its weapon's spell dispatch. */
+    GET_POS(&fixture.victim) = POS_SLEEPING;
+    hit(&fixture.actor, &fixture.victim, TYPE_UNDEFINED, DAM_RESERVED_DBC, 0, modes[i]);
     applied[i] = affected_by_spell(&fixture.victim, SPELL_TRUE_STRIKE);
     affect_from_char(&fixture.victim, SPELL_TRUE_STRIKE);
     unequip_char(&fixture.actor, slots[i]);

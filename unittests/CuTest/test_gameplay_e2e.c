@@ -8552,8 +8552,8 @@ void Test_gameplay_gear_spells_use_the_launcher_and_stay_in_the_room(CuTest *tc)
   struct char_data *saved_characters = character_list;
   struct obj_data *arrow, *javelin;
   struct domain_entity_handle thrown;
-  struct domain_entity_handle fired[6];
-  bool bow_cast, arrow_ignored, distant_hit, distant_no_cast, thrown_cast = false;
+  struct domain_entity_handle fired[2];
+  bool bow_cast, arrow_ignored, distant_hit, distant_no_cast, thrown_cast;
 
   begin_gameplay_fixture(&f);
   if (spell_info[SPELL_TRUE_STRIKE].name == NULL)
@@ -8564,8 +8564,9 @@ void Test_gameplay_gear_spells_use_the_launcher_and_stay_in_the_room(CuTest *tc)
   GET_ATTACK_QUEUE(&f.actor) = create_attack_queue();
   GET_ATTACK_QUEUE(&f.victim) = create_attack_queue();
   f.rooms[0].light = f.rooms[1].light = 1;
-  GET_HIT(&f.victim) = GET_MAX_HIT(&f.victim) = 100000;
-  GET_HITROLL(&f.actor) = 100;
+  /* True Strike and its removal recalculate maximum HP from the base points. */
+  GET_REAL_MAX_HIT(&f.victim) = 100000;
+  GET_HIT(&f.victim) = GET_MAX_HIT(&f.victim) = GET_REAL_MAX_HIT(&f.victim);
   clear_object(&bow);
   bow.short_description = CuMutableString("a test bow");
   set_weapon_object(&bow, WEAPON_TYPE_LONG_BOW);
@@ -8578,7 +8579,7 @@ void Test_gameplay_gear_spells_use_the_launcher_and_stay_in_the_room(CuTest *tc)
   GET_EQ(&f.actor, WEAR_AMMO_POUCH) = &pouch;
   GET_EQ(&f.actor, WEAR_WIELD_2H) = &bow;
 
-  for (int i = 0; i < 6; i++)
+  for (size_t i = 0; i < sizeof(fired) / sizeof(fired[0]); i++)
   {
     arrow = create_obj();
     arrow->short_description = strdup("a test arrow");
@@ -8588,8 +8589,9 @@ void Test_gameplay_gear_spells_use_the_launcher_and_stay_in_the_room(CuTest *tc)
     obj_to_obj(arrow, &pouch);
     fired[i] = domain_event_object_handle(arrow);
   }
-  for (int i = 0; i < 3 && !affected_by_spell(&f.victim, SPELL_TRUE_STRIKE); i++)
-    hit(&f.actor, &f.victim, TYPE_UNDEFINED, DAM_RESERVED_DBC, 100, ATTACK_TYPE_RANGED);
+  /* A sleeping target guarantees the hit this spell-dispatch test needs. */
+  GET_POS(&f.victim) = POS_SLEEPING;
+  hit(&f.actor, &f.victim, TYPE_UNDEFINED, DAM_RESERVED_DBC, 0, ATTACK_TYPE_RANGED);
   bow_cast = affected_by_spell(&f.victim, SPELL_TRUE_STRIKE);
   arrow_ignored = !affected_by_spell(&f.victim, SPELL_RESISTANCE);
   affect_from_char(&f.victim, SPELL_TRUE_STRIKE);
@@ -8598,12 +8600,12 @@ void Test_gameplay_gear_spells_use_the_launcher_and_stay_in_the_room(CuTest *tc)
   f.rooms[1].people = &f.victim;
   IN_ROOM(&f.victim) = 1;
   GET_HIT(&f.victim) = GET_MAX_HIT(&f.victim);
-  for (int i = 0; i < 3 && GET_HIT(&f.victim) == GET_MAX_HIT(&f.victim); i++)
-    hit(&f.actor, &f.victim, TYPE_UNDEFINED, DAM_RESERVED_DBC, 100, ATTACK_TYPE_RANGED);
+  GET_POS(&f.victim) = POS_SLEEPING;
+  hit(&f.actor, &f.victim, TYPE_UNDEFINED, DAM_RESERVED_DBC, 0, ATTACK_TYPE_RANGED);
   distant_hit = GET_HIT(&f.victim) < GET_MAX_HIT(&f.victim);
   distant_no_cast = !affected_by_spell(&f.victim, SPELL_TRUE_STRIKE);
 
-  for (int i = 0; i < 6; i++)
+  for (size_t i = 0; i < sizeof(fired) / sizeof(fired[0]); i++)
   {
     arrow = domain_event_world_resolve_object(fired[i]);
     if (arrow != NULL)
@@ -8614,24 +8616,20 @@ void Test_gameplay_gear_spells_use_the_launcher_and_stay_in_the_room(CuTest *tc)
   IN_ROOM(&f.victim) = 0;
   f.actor.next_in_room = &f.victim;
   f.rooms[1].people = NULL;
-  for (int i = 0; i < 3 && !thrown_cast; i++)
-  {
-    javelin = create_obj();
-    javelin->short_description = strdup("a test javelin");
-    set_weapon_object(javelin, WEAPON_TYPE_JAVELIN);
-    GET_OBJ_TYPE(javelin) = ITEM_WEAPON;
-    SET_BIT_AR(GET_OBJ_WEAR(javelin), ITEM_WEAR_WIELD);
-    javelin->gear_spell_source = GEAR_SPELL_CRAFTED;
-    javelin->wpn_spells[0] = bow.wpn_spells[0];
-    equip_char(&f.actor, javelin, WEAR_WIELD_1);
-    thrown = domain_event_object_handle(javelin);
-    if (set_thrown_projectile_mode(&f.actor, NOTHING, WEAR_WIELD_1))
-      hit(&f.actor, &f.victim, TYPE_UNDEFINED, DAM_RESERVED_DBC, 100, ATTACK_TYPE_THROWN);
-    thrown_cast = affected_by_spell(&f.victim, SPELL_TRUE_STRIKE);
-    javelin = domain_event_world_resolve_object(thrown);
-    if (javelin != NULL)
-      extract_obj(javelin);
-  }
+  javelin = create_obj();
+  javelin->short_description = strdup("a test javelin");
+  set_weapon_object(javelin, WEAPON_TYPE_JAVELIN);
+  javelin->gear_spell_source = GEAR_SPELL_CRAFTED;
+  javelin->wpn_spells[0] = bow.wpn_spells[0];
+  equip_char(&f.actor, javelin, WEAR_WIELD_1);
+  thrown = domain_event_object_handle(javelin);
+  GET_POS(&f.victim) = POS_SLEEPING;
+  if (set_thrown_projectile_mode(&f.actor, NOTHING, WEAR_WIELD_1))
+    hit(&f.actor, &f.victim, TYPE_UNDEFINED, DAM_RESERVED_DBC, 0, ATTACK_TYPE_THROWN);
+  thrown_cast = affected_by_spell(&f.victim, SPELL_TRUE_STRIKE);
+  javelin = domain_event_world_resolve_object(thrown);
+  if (javelin != NULL)
+    extract_obj(javelin);
   clear_char_event_list(&f.actor);
   clear_char_event_list(&f.victim);
   free_attack_queue(GET_ATTACK_QUEUE(&f.actor));
