@@ -51,6 +51,7 @@
 #include "../../src/core/handler.h"
 #include "../../src/obj/vendor.h"
 #include "../../src/obj/shop.h"
+#include "../../src/obj/treasure.h"
 #include "../../src/clan/clan.h"
 #include "../../src/core/interpreter.h"
 #include "../../src/mob/mob_utils.h"
@@ -8117,6 +8118,7 @@ void Test_gameplay_downgrade_preview_and_confirmation_keep_owned_data(CuTest *tc
   GET_OBJ_LEVEL(&obj_proto[1]) = 10;
   GET_OBJ_VAL(&obj_proto[1], 0) = WEAPON_TYPE_LONG_SWORD;
   SET_BIT_AR(GET_OBJ_EXTRA(&obj_proto[1]), ITEM_IDENTIFIED);
+  obj_proto[1].wpn_spells[1] = (struct weapon_spells){SPELL_MAGIC_MISSILE, 5, 1, 1, 0};
   weapon = read_object(1, REAL);
   CREATE(weapon->special_abilities, struct obj_special_ability, 1);
   weapon->special_abilities->ability = WEAPON_SPECAB_FLAMING;
@@ -8134,7 +8136,8 @@ void Test_gameplay_downgrade_preview_and_confirmation_keep_owned_data(CuTest *tc
                  obj_index[1].number == 1 && GET_OBJ_LEVEL(weapon) == 10 &&
                  weapon->special_abilities == abilities &&
                  !strcmp(abilities->command_word, "blaze") && weapon->sbinfo == spellbook &&
-                 spellbook[0].spellname == SPELL_MAGIC_MISSILE && GET_GOLD(ch) == 1000;
+                 spellbook[0].spellname == SPELL_MAGIC_MISSILE && GET_GOLD(ch) == 1000 &&
+                 obj_has_gear_spells(weapon);
   do_downgrade(ch, invalid, 0, 0);
   refused = specials.downgrade_confirm != NULL && GET_OBJ_LEVEL(weapon) == 10 &&
             weapon->special_abilities == abilities && GET_GOLD(ch) == 1000 &&
@@ -8147,7 +8150,9 @@ void Test_gameplay_downgrade_preview_and_confirmation_keep_owned_data(CuTest *tc
   confirmed = specials.downgrade_confirm == NULL && GET_OBJ_LEVEL(weapon) == 5 &&
               weapon->special_abilities == NULL && weapon->sbinfo == spellbook &&
               spellbook[0].spellname == SPELL_MAGIC_MISSILE && GET_GOLD(ch) == 500 &&
-              OBJ_FLAGGED(weapon, ITEM_DOWNGRADED) && object_list == head;
+              OBJ_FLAGGED(weapon, ITEM_DOWNGRADED) && object_list == head &&
+              !obj_has_gear_spells(weapon) && weapon->gear_spell_source == GEAR_SPELL_OVERRIDE &&
+              obj_has_gear_spells(&obj_proto[1]);
   free(specials.downgrade_confirm);
   specials.downgrade_confirm = NULL;
   extract_obj(weapon);
@@ -8167,7 +8172,7 @@ void Test_gameplay_applyoil_replaces_placeholder_abilities(CuTest *tc)
   struct player_special_data specials = {0};
   struct char_data *ch = &game.actor;
   struct obj_data *weapon, *oil;
-  bool applied;
+  bool applied, refused;
   char argument[] = "sword oil";
 
   begin_gameplay_fixture(&game);
@@ -8179,6 +8184,7 @@ void Test_gameplay_applyoil_replaces_placeholder_abilities(CuTest *tc)
   obj_proto[1].short_description = strdup("a sword");
   GET_OBJ_TYPE(&obj_proto[1]) = ITEM_WEAPON;
   GET_OBJ_VAL(&obj_proto[1], 0) = WEAPON_TYPE_LONG_SWORD;
+  obj_proto[1].wpn_spells[1] = (struct weapon_spells){SPELL_MAGIC_MISSILE, 5, 1, 1, 0};
   weapon = read_object(1, REAL);
   CREATE(weapon->special_abilities, struct obj_special_ability, 1);
   weapon->special_abilities->command_word = strdup("first placeholder");
@@ -8192,6 +8198,9 @@ void Test_gameplay_applyoil_replaces_placeholder_abilities(CuTest *tc)
   obj_to_char(weapon, ch);
   obj_to_char(oil, ch);
   do_applyoil(ch, argument, 0, 0);
+  refused = ch->carrying == oil && GET_WEAPON_SPELL(weapon, 1) == SPELL_MAGIC_MISSILE;
+  weapon->wpn_spells[1] = (struct weapon_spells){0};
+  do_applyoil(ch, argument, 0, 0);
   applied = ch->carrying == weapon && weapon->special_abilities != NULL &&
             weapon->special_abilities->ability == WEAPON_SPECAB_FLAMING &&
             weapon->special_abilities->next == NULL &&
@@ -8201,6 +8210,7 @@ void Test_gameplay_applyoil_replaces_placeholder_abilities(CuTest *tc)
     extract_obj(ch->carrying);
   end_object_table(&objects);
   end_gameplay_fixture(&game);
+  CuAssertTrue(tc, refused);
   CuAssertTrue(tc, applied);
 }
 
@@ -8449,6 +8459,55 @@ void Test_gameplay_gear_spells_apply_one_defensive_effect_per_pulse(CuTest *tc)
   CuAssertTrue(tc, both);
 }
 
+void Test_gameplay_oedit_gear_spells_reschedule_a_worn_prototype(CuTest *tc)
+{
+  struct gameplay_fixture f;
+  struct object_table_fixture objects;
+  struct descriptor_data descriptor = {0};
+  struct oasis_olc_data olc = {0};
+  struct obj_data *worn;
+  unsigned long saved_pulse = pulse;
+  size_t baseline, added, cleared;
+
+  begin_gameplay_fixture(&f);
+  begin_object_table(&objects, 1);
+  obj_proto[0].name = strdup("cloak");
+  obj_proto[0].short_description = strdup("a cloak");
+  SET_BIT_AR(GET_OBJ_WEAR(&obj_proto[0]), ITEM_WEAR_ABOUT);
+  event_free_all();
+  event_init();
+  CuAssertIntEquals(tc, DOMAIN_EVENT_OK, domain_event_runtime_init());
+  worn = read_object(0, REAL);
+  equip_char(&f.actor, worn, WEAR_ABOUT);
+  GET_HIT(&f.actor) = GET_MAX_HIT(&f.actor);
+  GET_MOVE(&f.actor) = GET_MAX_MOVE(&f.actor);
+  GET_PSP(&f.actor) = GET_MAX_PSP(&f.actor);
+  character_periodic_sync(&f.actor);
+  baseline = character_periodic_owner_count();
+
+  descriptor.olc = &olc;
+  OLC_NUM(&descriptor) = obj_index[0].vnum;
+  oedit_setup_existing(&descriptor, 0, 0);
+  OLC_OBJ(&descriptor)->wpn_spells[1] = (struct weapon_spells){SPELL_BARKSKIN, 5, 1, 0, 0};
+  oedit_save_internally(&descriptor);
+  added = character_periodic_owner_count();
+  OLC_OBJ(&descriptor)->wpn_spells[1] = (struct weapon_spells){0};
+  oedit_save_internally(&descriptor);
+  cleared = character_periodic_owner_count();
+
+  free_object_edit_copy(OLC_OBJ(&descriptor));
+  extract_obj(worn);
+  character_periodic_forget(&f.actor);
+  domain_event_runtime_shutdown();
+  event_free_all();
+  end_object_table(&objects);
+  end_gameplay_fixture(&f);
+  pulse = saved_pulse;
+
+  CuAssertIntEquals(tc, (int)baseline + 1, (int)added);
+  CuAssertIntEquals(tc, (int)baseline, (int)cleared);
+}
+
 void Test_gameplay_gear_spells_crafted_armor_uses_its_actual_slot(CuTest *tc)
 {
   struct gameplay_fixture f;
@@ -8484,6 +8543,105 @@ void Test_gameplay_gear_spells_crafted_armor_uses_its_actual_slot(CuTest *tc)
   CuAssertTrue(tc, excluded_slot);
   CuAssertTrue(tc, missing_wear_flag);
   CuAssertTrue(tc, lower_arms);
+}
+
+void Test_gameplay_gear_spells_use_the_launcher_and_stay_in_the_room(CuTest *tc)
+{
+  struct gameplay_fixture f;
+  struct obj_data bow, pouch;
+  struct char_data *saved_characters = character_list;
+  struct obj_data *arrow, *javelin;
+  struct domain_entity_handle thrown;
+  struct domain_entity_handle fired[2];
+  bool bow_cast, arrow_ignored, distant_hit, distant_no_cast, thrown_cast;
+
+  begin_gameplay_fixture(&f);
+  if (spell_info[SPELL_TRUE_STRIKE].name == NULL)
+    mag_assign_spells();
+  load_weapons();
+  f.actor.next = &f.victim;
+  character_list = &f.actor;
+  GET_ATTACK_QUEUE(&f.actor) = create_attack_queue();
+  GET_ATTACK_QUEUE(&f.victim) = create_attack_queue();
+  f.rooms[0].light = f.rooms[1].light = 1;
+  /* True Strike and its removal recalculate maximum HP from the base points. */
+  GET_REAL_MAX_HIT(&f.victim) = 100000;
+  GET_HIT(&f.victim) = GET_MAX_HIT(&f.victim) = GET_REAL_MAX_HIT(&f.victim);
+  clear_object(&bow);
+  bow.short_description = CuMutableString("a test bow");
+  set_weapon_object(&bow, WEAPON_TYPE_LONG_BOW);
+  GET_OBJ_TYPE(&bow) = ITEM_WEAPON;
+  SET_BIT_AR(GET_OBJ_WEAR(&bow), ITEM_WEAR_WIELD);
+  bow.gear_spell_source = GEAR_SPELL_CRAFTED;
+  bow.wpn_spells[0] = (struct weapon_spells){SPELL_TRUE_STRIKE, 5, 100, 1, 0};
+  clear_object(&pouch);
+  GET_OBJ_TYPE(&pouch) = ITEM_AMMO_POUCH;
+  GET_EQ(&f.actor, WEAR_AMMO_POUCH) = &pouch;
+  GET_EQ(&f.actor, WEAR_WIELD_2H) = &bow;
+
+  for (size_t i = 0; i < sizeof(fired) / sizeof(fired[0]); i++)
+  {
+    arrow = create_obj();
+    arrow->short_description = strdup("a test arrow");
+    GET_OBJ_TYPE(arrow) = ITEM_MISSILE;
+    GET_OBJ_VAL(arrow, 0) = AMMO_TYPE_ARROW;
+    arrow->wpn_spells[0] = (struct weapon_spells){SPELL_RESISTANCE, 5, 100, 1, 0};
+    obj_to_obj(arrow, &pouch);
+    fired[i] = domain_event_object_handle(arrow);
+  }
+  /* A sleeping target guarantees the hit this spell-dispatch test needs. */
+  GET_POS(&f.victim) = POS_SLEEPING;
+  hit(&f.actor, &f.victim, TYPE_UNDEFINED, DAM_RESERVED_DBC, 0, ATTACK_TYPE_RANGED);
+  bow_cast = affected_by_spell(&f.victim, SPELL_TRUE_STRIKE);
+  arrow_ignored = !affected_by_spell(&f.victim, SPELL_RESISTANCE);
+  affect_from_char(&f.victim, SPELL_TRUE_STRIKE);
+
+  f.actor.next_in_room = NULL;
+  f.rooms[1].people = &f.victim;
+  IN_ROOM(&f.victim) = 1;
+  GET_HIT(&f.victim) = GET_MAX_HIT(&f.victim);
+  GET_POS(&f.victim) = POS_SLEEPING;
+  hit(&f.actor, &f.victim, TYPE_UNDEFINED, DAM_RESERVED_DBC, 0, ATTACK_TYPE_RANGED);
+  distant_hit = GET_HIT(&f.victim) < GET_MAX_HIT(&f.victim);
+  distant_no_cast = !affected_by_spell(&f.victim, SPELL_TRUE_STRIKE);
+
+  for (size_t i = 0; i < sizeof(fired) / sizeof(fired[0]); i++)
+  {
+    arrow = domain_event_world_resolve_object(fired[i]);
+    if (arrow != NULL)
+      extract_obj(arrow);
+  }
+  GET_EQ(&f.actor, WEAR_AMMO_POUCH) = NULL;
+  GET_EQ(&f.actor, WEAR_WIELD_2H) = NULL;
+  IN_ROOM(&f.victim) = 0;
+  f.actor.next_in_room = &f.victim;
+  f.rooms[1].people = NULL;
+  javelin = create_obj();
+  javelin->short_description = strdup("a test javelin");
+  set_weapon_object(javelin, WEAPON_TYPE_JAVELIN);
+  javelin->gear_spell_source = GEAR_SPELL_CRAFTED;
+  javelin->wpn_spells[0] = bow.wpn_spells[0];
+  equip_char(&f.actor, javelin, WEAR_WIELD_1);
+  thrown = domain_event_object_handle(javelin);
+  GET_POS(&f.victim) = POS_SLEEPING;
+  if (set_thrown_projectile_mode(&f.actor, NOTHING, WEAR_WIELD_1))
+    hit(&f.actor, &f.victim, TYPE_UNDEFINED, DAM_RESERVED_DBC, 0, ATTACK_TYPE_THROWN);
+  thrown_cast = affected_by_spell(&f.victim, SPELL_TRUE_STRIKE);
+  javelin = domain_event_world_resolve_object(thrown);
+  if (javelin != NULL)
+    extract_obj(javelin);
+  clear_char_event_list(&f.actor);
+  clear_char_event_list(&f.victim);
+  free_attack_queue(GET_ATTACK_QUEUE(&f.actor));
+  free_attack_queue(GET_ATTACK_QUEUE(&f.victim));
+  character_list = saved_characters;
+  end_gameplay_fixture(&f);
+
+  CuAssertTrue(tc, bow_cast);
+  CuAssertTrue(tc, arrow_ignored);
+  CuAssertTrue(tc, distant_hit);
+  CuAssertTrue(tc, distant_no_cast);
+  CuAssertTrue(tc, thrown_cast);
 }
 
 void Test_gameplay_oedit_gear_spells_commit_a_whole_row(CuTest *tc)
@@ -14100,6 +14258,73 @@ void Test_gameplay_shop_sales_conserve_gold_within_the_purse_limit(CuTest *tc)
   CuAssertTrue(tc, sold);
   CuAssertTrue(tc, conserved);
   CuAssertTrue(tc, refused);
+}
+
+void Test_gameplay_producing_shop_sells_back_the_imbued_copy(CuTest *tc)
+{
+  struct gameplay_fixture f;
+  struct object_table_fixture table;
+  struct player_special_data specials = {0};
+  struct shop_data shop = {0}, *saved_shops = shop_index;
+  room_vnum rooms[] = {100, NOWHERE};
+  obj_vnum products[] = {0, NOTHING};
+  struct shop_buy_data types[] = {{ITEM_WEAPON, NULL}, {(int)NOTHING, NULL}};
+  struct obj_data *item, *prototype;
+  int saved_top = top_shop;
+  bool created_commands = complete_cmd_info == NULL;
+  bool retained, bought;
+
+  begin_gameplay_fixture(&f);
+  begin_object_table(&table, 1);
+  prototype = &obj_proto[0];
+  prototype->name = strdup("imbued-sword");
+  prototype->short_description = strdup("a sword");
+  GET_OBJ_TYPE(prototype) = ITEM_WEAPON;
+  GET_OBJ_COST(prototype) = 100;
+  REMOVE_BIT_AR(MOB_FLAGS(&f.actor), MOB_ISNPC);
+  f.actor.player_specials = &specials;
+  GET_PFILEPOS(&f.actor) = -1;
+  GET_CLAN(&f.actor) = NO_CLAN;
+  GET_GOLD(&f.actor) = 10000;
+  GET_GOLD(&f.victim) = 10000;
+  GET_MOB_RNUM(&f.victim) = 0;
+
+  item = read_object(0, REAL);
+  item->gear_spell_source = GEAR_SPELL_CRAFTED;
+  item->wpn_spells[0] = (struct weapon_spells){SPELL_TRUE_STRIKE, 5, 1, 1, 0};
+  obj_to_char(item, &f.actor);
+  shop.keeper = 0;
+  shop.in_room = rooms;
+  shop.producing = products;
+  shop.type = types;
+  shop.profit_buy = shop.profit_sell = 1.0;
+  shop.close1 = 24;
+  shop_index = &shop;
+  top_shop = 0;
+  if (created_commands)
+    create_command_list();
+
+  shop_keeper(&f.actor, &f.victim, find_command("sell"), CuMutableString("imbued-sword"));
+  retained = f.victim.carrying == item && f.actor.carrying == NULL;
+  shop_keeper(&f.actor, &f.victim, find_command("buy"), CuMutableString("imbued-sword"));
+  bought = retained && f.actor.carrying == item &&
+           item->wpn_spells[0].spellnum == SPELL_TRUE_STRIKE && !obj_has_gear_spells(prototype);
+
+  while (f.actor.carrying != NULL)
+    extract_obj(f.actor.carrying);
+  while (f.victim.carrying != NULL)
+    extract_obj(f.victim.carrying);
+  if (created_commands)
+    free_command_list();
+  shop_index = saved_shops;
+  top_shop = saved_top;
+  domain_event_world_forget_character(&f.actor);
+  domain_event_world_forget_character(&f.victim);
+  end_object_table(&table);
+  end_gameplay_fixture(&f);
+
+  CuAssertTrue(tc, retained);
+  CuAssertTrue(tc, bought);
 }
 
 extern struct greyhawk_ship_data greyhawk_ships[GREYHAWK_MAXSHIPS];
