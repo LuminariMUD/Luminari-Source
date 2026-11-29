@@ -6066,7 +6066,6 @@ struct obj_data
   bool object_list_member;        /**< Runtime membership in object_list. */
   struct char_data *sitting_here; /**< For furniture, who is sitting in it */
 
-  bool has_spells; // used to keep track if weapon has weapon_spells
   // weapon spells allow gear to fire off spells intermittently or in combat
   struct weapon_spells wpn_spells[MAX_WEAPON_SPELLS];
 

@@ -8410,6 +8410,98 @@ void Test_gameplay_object_overwrite_keeps_weight_totals(CuTest *tc)
   CuAssertIntEquals(tc, 3, weights[9]);
 }
 
+void Test_gameplay_gear_spells_apply_one_defensive_effect_per_pulse(CuTest *tc)
+{
+  struct gameplay_fixture f;
+  struct obj_data cloak = {0};
+  bool blocked, first, both;
+
+  begin_gameplay_fixture(&f);
+  if (spell_info[SPELL_BARKSKIN].name == NULL)
+    mag_assign_spells();
+  clear_object(&cloak);
+  cloak.short_description = CuMutableString("a mystical elven cloak");
+  cloak.wpn_spells[0] = (struct weapon_spells){SPELL_DEATH_WARD, 30, 100, 0, 0};
+  cloak.wpn_spells[1] = (struct weapon_spells){SPELL_BARKSKIN, 30, 100, 0, 0};
+  GET_EQ(&f.actor, WEAR_ABOUT) = &cloak;
+
+  SET_BIT_AR(ROOM_FLAGS(0), ROOM_NOMAGIC);
+  idle_weapon_spells(&f.actor);
+  blocked = f.actor.affected == NULL;
+  REMOVE_BIT_AR(ROOM_FLAGS(0), ROOM_NOMAGIC);
+
+  idle_weapon_spells(&f.actor);
+  first =
+      affected_by_spell(&f.actor, SPELL_DEATH_WARD) && !affected_by_spell(&f.actor, SPELL_BARKSKIN);
+  idle_weapon_spells(&f.actor);
+  both =
+      affected_by_spell(&f.actor, SPELL_DEATH_WARD) && affected_by_spell(&f.actor, SPELL_BARKSKIN);
+  GET_EQ(&f.actor, WEAR_ABOUT) = NULL;
+  end_gameplay_fixture(&f);
+
+  CuAssertTrue(tc, blocked);
+  CuAssertTrue(tc, first);
+  CuAssertTrue(tc, both);
+}
+
+void Test_gameplay_oedit_gear_spells_commit_a_whole_row(CuTest *tc)
+{
+  struct descriptor_data descriptor = {0};
+  struct oasis_olc_data olc = {0};
+  struct char_data builder = {0};
+  struct player_special_data specials = {0};
+  struct obj_data item = {0};
+  char spell_id[16];
+
+  if (spell_info[SPELL_BARKSKIN].name == NULL)
+    mag_assign_spells();
+  clear_char(&builder);
+  clear_object(&item);
+  builder.player_specials = &specials;
+  descriptor.character = &builder;
+  descriptor.olc = &olc;
+  OLC_OBJ(&descriptor) = &item;
+  OLC_MODE(&descriptor) = OEDIT_MAIN_MENU;
+  item.wpn_spells[0] = (struct weapon_spells){SPELL_DEATH_WARD, 30, 3, 0, 0};
+  item.wpn_spells[1] = (struct weapon_spells){SPELL_BARKSKIN, 30, 3, 0, 0};
+  item.wpn_spells[2] = (struct weapon_spells){SPELL_MAGIC_MISSILE, 10, 5, 1, 0};
+  snprintf(spell_id, sizeof(spell_id), "%d", SPELL_BARKSKIN);
+
+  oedit_parse(&descriptor, CuMutableString("F"));
+  oedit_parse(&descriptor, CuMutableString("1"));
+  oedit_parse(&descriptor, CuMutableString("99999999999999999"));
+  CuAssertIntEquals(tc, OEDIT_WEAPON_SPELLS, OLC_MODE(&descriptor));
+  oedit_parse(&descriptor, spell_id);
+  oedit_parse(&descriptor, CuMutableString("5"));
+  oedit_parse(&descriptor, CuMutableString("1"));
+  oedit_parse(&descriptor, CuMutableString("0 junk"));
+  CuAssertIntEquals(tc, OEDIT_WEAPON_SPELL_INCOMBAT, OLC_MODE(&descriptor));
+  oedit_parse(&descriptor, CuMutableString("Q"));
+  CuAssertIntEquals(tc, 0, OLC_VAL(&descriptor));
+  CuAssertIntEquals(tc, SPELL_DEATH_WARD, item.wpn_spells[0].spellnum);
+  CuAssertIntEquals(tc, 30, item.wpn_spells[0].level);
+
+  for (int slot = 0; slot < MAX_WEAPON_SPELLS; slot++)
+  {
+    char choice[] = {(char)('1' + slot), '\0'};
+    oedit_parse(&descriptor, choice);
+    oedit_parse(&descriptor, CuMutableString("-1"));
+    CuAssertIntEquals(tc, 0, item.wpn_spells[slot].spellnum);
+    CuAssertIntEquals(tc, slot < MAX_WEAPON_SPELLS - 1, obj_has_gear_spells(&item));
+  }
+
+  oedit_parse(&descriptor, CuMutableString("2"));
+  oedit_parse(&descriptor, spell_id);
+  oedit_parse(&descriptor, CuMutableString("5"));
+  oedit_parse(&descriptor, CuMutableString("1"));
+  oedit_parse(&descriptor, CuMutableString("0"));
+  CuAssertIntEquals(tc, SPELL_BARKSKIN, item.wpn_spells[1].spellnum);
+  CuAssertIntEquals(tc, 5, item.wpn_spells[1].level);
+  CuAssertIntEquals(tc, 1, item.wpn_spells[1].percent);
+  CuAssertIntEquals(tc, 0, item.wpn_spells[1].inCombat);
+  CuAssertIntEquals(tc, 1, OLC_VAL(&descriptor));
+}
+
 /* An OLC save replaces the triggers of each live object: oedit_save_internally()
  * extracts the script the object runs, which leaves the random-trigger
  * registry, and frees the trigger lists of the object and the old prototype.

@@ -8192,16 +8192,9 @@ int get_eq_score(obj_rnum a)
     score += 500;
   }
 
-  if (HAS_SPELLS(obj))
-  {
-    for (i = 0; i < MAX_WEAPON_SPELLS; i++)
-    { /* increment this weapons spells */
-      if (GET_WEAPON_SPELL(obj, i))
-      {
-        score += 250;
-      }
-    }
-  }
+  for (i = 0; i < MAX_WEAPON_SPELLS; i++)
+    if (GET_WEAPON_SPELL(obj, i))
+      score += 250;
 
   /* unimplemented, but maybe shield weight offers bonus to shieldslam? */
   /*

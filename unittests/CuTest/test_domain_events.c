@@ -1856,9 +1856,8 @@ void TestIdleNpcPeriodicWorkIsSeparateFromAutonomousAgenda(CuTest *tc)
   REMOVE_BIT_AR(MOB_FLAGS(&mobile), MOB_ENCOUNTER);
 
   clear_object(&gear);
-  HAS_SPELLS(&gear) = true;
-  GET_WEAPON_SPELL(&gear, 0) = SPELL_ARMOR;
-  GET_WEAPON_SPELL_AGG(&gear, 0) = false;
+  GET_WEAPON_SPELL(&gear, 2) = SPELL_BARKSKIN;
+  GET_WEAPON_SPELL_AGG(&gear, 2) = false;
   GET_EQ(&mobile, WEAR_WIELD_1) = &gear;
   character_periodic_sync(&mobile);
   CuAssertIntEquals(tc, 1, (int)character_periodic_owner_count());

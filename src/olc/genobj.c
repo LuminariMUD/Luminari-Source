@@ -24,6 +24,7 @@
 #include "spec/spec_binding.h"
 #include "spec/spec_registry.h"
 #include "spec/spec_effective_binding.h"
+#include "events/character_periodic.h"
 #include "events/point_update_periodic.h"
 #include "events/domain_event_world.h"
 
@@ -144,7 +145,6 @@ static void follow_prototype(struct obj_data *obj, const struct obj_data *proto,
   FOLLOW_POINTER(short_description);
   FOLLOW_POINTER(action_description);
   FOLLOW_POINTER(ex_description);
-  FOLLOW(has_spells);
   FOLLOW(wpn_spells);
   FOLLOW(channel_spells);
   FOLLOW(mob_recepient);
@@ -206,6 +206,8 @@ static int update_all_objects(const struct obj_data *proto, const struct obj_dat
 
     autoproc_registry_remove(obj);
     follow_prototype(obj, proto, old);
+    if (obj->worn_by != NULL)
+      character_periodic_sync(obj->worn_by);
     autoproc_registry_sync(obj);
     point_update_object_sync(obj);
   }

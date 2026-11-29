@@ -37,6 +37,7 @@
 #include "spec/spec_binding.h"
 #include "spec/spec_registry.h"
 #include "spec_menu.h"
+#include "events/character_periodic.h"
 #include "events/point_update_periodic.h"
 
 /* local functions */
@@ -376,24 +377,31 @@ static void oedit_save_to_disk(int zone_num)
   save_objects(zone_num);
 }
 
-void oedit_disp_weapon_spells(struct descriptor_data *d)
+static bool oedit_gear_spell_available(int spell)
 {
-  char buf[MAX_INPUT_LENGTH] = {'\0'};
-  int counter;
-  get_char_colors(d->character);
-  clear_screen(d);
+  return spell > 0 && spell <= MAX_SPELLS && spell_info[spell].name != NULL &&
+         strcmp(spell_info[spell].name, unused_spellname) != 0;
+}
 
-  for (counter = 0; counter < MAX_WEAPON_SPELLS; counter++)
+static void oedit_disp_weapon_spells(struct descriptor_data *d)
+{
+  int slot;
+
+  clear_screen(d);
+  for (slot = 0; slot < MAX_WEAPON_SPELLS; slot++)
   {
-    snprintf(buf, sizeof(buf),
-             "[%s%d%s] Spell: %s%20s%s Level: %s%3d%s Percent: %s%3d%s Combat: %s%3d%s\r\n", cyn,
-             counter + 1, nrm, cyn, spell_info[OLC_OBJ(d)->wpn_spells[counter].spellnum].name, nrm,
-             cyn, OLC_OBJ(d)->wpn_spells[counter].level, nrm, cyn,
-             OLC_OBJ(d)->wpn_spells[counter].percent, nrm, cyn,
-             OLC_OBJ(d)->wpn_spells[counter].inCombat, nrm);
-    send_to_char(d->character, "%s", buf);
+    const struct weapon_spells *row = &OLC_OBJ(d)->wpn_spells[slot];
+
+    if (row->spellnum == 0)
+      write_to_output(d, "[%d] Empty\r\n", slot + 1);
+    else
+      write_to_output(d, "[%d] Spell: %s Level: %d Chance: %d%% Trigger: %s\r\n", slot + 1,
+                      oedit_gear_spell_available(row->spellnum) ? spell_info[row->spellnum].name
+                                                                : "legacy spell",
+                      row->level, row->percent,
+                      row->inCombat ? "on weapon hit" : "periodic self-cast");
   }
-  send_to_char(d->character, "Enter spell to edit : ");
+  write_to_output(d, "Enter spell slot to edit (0 to return): ");
 }
 
 static void oedit_disp_lootbox_levels(struct descriptor_data *d)
@@ -906,16 +914,21 @@ static void oedit_disp_missile_menu(struct descriptor_data *d)
 static void oedit_disp_spells_menu(struct descriptor_data *d)
 {
   int counter, columns = 0;
+  bool gear_spell = OLC_MODE(d) == OEDIT_WEAPON_SPELLS;
 
   get_char_colors(d->character);
   clear_screen(d);
 
   for (counter = 1; counter < NUM_SPELLS; counter++)
   {
+    if (gear_spell && !oedit_gear_spell_available(counter))
+      continue;
     write_to_output(d, "%s%2d%s) %s%-20.20s %s", grn, counter, nrm, yel, spell_info[counter].name,
                     !(++columns % 3) ? "\r\n" : "");
   }
-  write_to_output(d, "\r\n%sEnter spell choice (-1 for none) : ", nrm);
+  write_to_output(d, "\r\n%s%s", nrm,
+                  gear_spell ? "Enter spell ID (-1 to clear this slot, Q to cancel): "
+                             : "Enter spell choice (-1 for none) : ");
 }
 
 static void oedit_disp_poisons_menu(struct descriptor_data *d)
@@ -2058,7 +2071,7 @@ static void oedit_disp_menu(struct descriptor_data *d)
           : (GET_OBJ_TYPE(obj) == ITEM_WEAPON ? weapon_list[GET_OBJ_VAL(obj, 0)].name : ""),
       (GET_OBJ_TYPE(obj) == ITEM_ARMOR || GET_OBJ_TYPE(obj) == ITEM_WEAPON) ? "\r\n" : "", grn, nrm,
       grn, nrm, cyn, obj->ex_description ? "Set." : "Not Set.", grn, grn, nrm, cyn,
-      HAS_SPELLS(obj) ? "Set." : "Not set.", grn, nrm, cyn,
+      obj_has_gear_spells(obj) ? "Set." : "Not set.", grn, nrm, cyn,
       HAS_SPECIAL_ABILITIES(obj) ? "Set." : "Not Set.", grn, nrm, cyn,
       obj->activate_spell[ACT_SPELL_LEVEL],
       obj->activate_spell[ACT_SPELL_SPELLNUM] > 0
@@ -2078,10 +2091,86 @@ static void oedit_disp_menu(struct descriptor_data *d)
 }
 
 /* main loop (of sorts).. basically interpreter throws all input to here. */
+/* Only clearing a slot or finishing all four prompts changes the object. */
+static void oedit_parse_gear_spell(struct descriptor_data *d, const char *arg)
+{
+  struct weapon_spells *pending = &OLC(d)->gear_spell_edit;
+  int number;
+  char extra;
+  bool numeric;
+
+  if (!strcasecmp(arg, "q"))
+  {
+    OLC_MODE(d) = OEDIT_WEAPON_SPELL_MENU;
+    oedit_disp_weapon_spells(d);
+    return;
+  }
+
+  numeric = strict_sscanf(arg, " %d %c", &number, &extra) == 1;
+  switch (OLC_MODE(d))
+  {
+  case OEDIT_WEAPON_SPELLS:
+    if (numeric && number == -1)
+    {
+      *pending = (struct weapon_spells){0};
+      break;
+    }
+    if (!numeric || !oedit_gear_spell_available(number))
+    {
+      write_to_output(d, "Enter a registered spell ID (-1 to clear this slot, Q to cancel): ");
+      return;
+    }
+    pending->spellnum = number;
+    OLC_MODE(d) = OEDIT_WEAPON_SPELL_LEVEL;
+    write_to_output(d, "Enter caster level (Q to cancel): ");
+    return;
+
+  case OEDIT_WEAPON_SPELL_LEVEL:
+    if (!numeric || number < 1)
+    {
+      write_to_output(d, "Enter a positive caster level (Q to cancel): ");
+      return;
+    }
+    pending->level = number;
+    OLC_MODE(d) = OEDIT_WEAPON_SPELL_PERCENT;
+    write_to_output(d, "Enter percent chance per eligible roll, 1-50 (Q to cancel): ");
+    return;
+
+  case OEDIT_WEAPON_SPELL_PERCENT:
+    if (!numeric || number < 1 || number > 50)
+    {
+      write_to_output(d, "Enter percent chance, 1-50 (Q to cancel): ");
+      return;
+    }
+    pending->percent = number;
+    OLC_MODE(d) = OEDIT_WEAPON_SPELL_INCOMBAT;
+    write_to_output(d, "Enter trigger: 0 periodic self-cast, 1 on weapon hit (Q to cancel): ");
+    return;
+
+  case OEDIT_WEAPON_SPELL_INCOMBAT:
+    if (!numeric || (number != 0 && number != 1))
+    {
+      write_to_output(d, "Enter trigger: 0 periodic self-cast, 1 on weapon hit (Q to cancel): ");
+      return;
+    }
+    pending->inCombat = number;
+    break;
+
+  default:
+    return;
+  }
+
+  OLC_OBJ(d)->wpn_spells[OLC(d)->gear_spell_slot] = *pending;
+  OLC_VAL(d) = 1;
+  OLC_MODE(d) = OEDIT_WEAPON_SPELL_MENU;
+  oedit_disp_weapon_spells(d);
+}
+
 void oedit_parse(struct descriptor_data *d, char *arg)
 {
   int number, min_val = 0, i = 0, count = 0;
   int max_val = 0;
+  char extra;
   char *oldtext = NULL;
   struct obj_data *obj;
   // int this_missile = -1;
@@ -3455,85 +3544,28 @@ void oedit_parse(struct descriptor_data *d, char *arg)
     return;
 
   case OEDIT_WEAPON_SPELL_MENU:
-    if ((number = parse_int(arg)) == -1)
-      break;
-    else if (number < 1 || number > MAX_WEAPON_SPELLS)
+    if (strict_sscanf(arg, " %d %c", &number, &extra) != 1 || number < 0 ||
+        number > MAX_WEAPON_SPELLS)
     {
-      OLC_MODE(d) = OEDIT_MAIN_MENU;
-      OLC_VAL(d) = 1;
+      write_to_output(d, "Enter a listed spell slot (0 to return): ");
+      return;
+    }
+    if (number == 0)
+    {
       oedit_disp_menu(d);
       return;
     }
-    OLC_VAL(d) = number - 1;
+    OLC(d)->gear_spell_slot = number - 1;
+    OLC(d)->gear_spell_edit = (struct weapon_spells){0};
     OLC_MODE(d) = OEDIT_WEAPON_SPELLS;
     oedit_disp_spells_menu(d);
     return;
 
   case OEDIT_WEAPON_SPELLS:
-    if ((number = parse_int(arg)) == -1)
-    {
-      OLC_OBJ(d)->wpn_spells[OLC_VAL(d)].level = 0;
-      OLC_OBJ(d)->wpn_spells[OLC_VAL(d)].percent = 0;
-      OLC_OBJ(d)->wpn_spells[OLC_VAL(d)].inCombat = 0;
-      OLC_OBJ(d)->wpn_spells[OLC_VAL(d)].spellnum = 0;
-      HAS_SPELLS(OLC_OBJ(d)) = 0;
-      break;
-    }
-    else if (number < -1 || number > MAX_SPELLS)
-    {
-      oedit_disp_spells_menu(d);
-      return;
-    }
-    OLC_OBJ(d)->wpn_spells[OLC_VAL(d)].spellnum = number;
-    OLC_MODE(d) = OEDIT_WEAPON_SPELL_LEVEL;
-    send_to_char(d->character, "At what level should it be cast: ");
-    return;
-
   case OEDIT_WEAPON_SPELL_LEVEL:
-    if ((number = parse_int(arg)) == -1)
-    {
-      break;
-    }
-    if (number < 1)
-    {
-      send_to_char(d->character, "Invalid level.\r\n");
-      send_to_char(d->character, "What level should the spell be cast at: ");
-      return;
-    }
-    OLC_OBJ(d)->wpn_spells[OLC_VAL(d)].level = number;
-    send_to_char(d->character, "What percent of rounds should it go off: ");
-    OLC_MODE(d) = OEDIT_WEAPON_SPELL_PERCENT;
-    return;
-
   case OEDIT_WEAPON_SPELL_PERCENT:
-    if ((number = parse_int(arg)) == -1)
-      break;
-    if (number < 1 || number > 50)
-    {
-      send_to_char(d->character, "Invalid percent, must be 1-50.\r\nPlease enter the percent: ");
-      return;
-    }
-    OLC_OBJ(d)->wpn_spells[OLC_VAL(d)].percent = number;
-    OLC_OBJ(d)->has_spells = TRUE;
-    send_to_char(d->character, "1 for offensive, 0 for defensive spell: ");
-    OLC_MODE(d) = OEDIT_WEAPON_SPELL_INCOMBAT;
-    return;
-
   case OEDIT_WEAPON_SPELL_INCOMBAT:
-    if ((number = parse_int(arg)) == -1)
-      break;
-    if (number != 1 && number != 0)
-    {
-      send_to_char(d->character, "Invalid value!\r\n");
-      send_to_char(d->character, "1 = on = Spell will cast in combat exclusively (offensive)\r\n");
-      send_to_char(d->character, "0 = off = Spell will cast randomly (defensive)\r\n");
-      return;
-    }
-    OLC_OBJ(d)->wpn_spells[OLC_VAL(d)].inCombat = number;
-
-    /* Got the last of it, now go back in case of more */
-    OLC_MODE(d) = OEDIT_WEAPON_SPELL_MENU;
-    oedit_disp_weapon_spells(d);
+    oedit_parse_gear_spell(d, arg);
     return;
 
   case OEDIT_PROMPT_SPELLBOOK:
@@ -4006,6 +4038,8 @@ static void iedit_commit_existing(struct obj_data *live, struct obj_data *edited
 
   autoproc_registry_sync(live);
   point_update_object_sync(live);
+  if (live->worn_by != NULL)
+    character_periodic_sync(live->worn_by);
   free_object_strings(edited);
   free(edited);
 }

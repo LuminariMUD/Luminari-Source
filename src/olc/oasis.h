@@ -114,11 +114,13 @@ struct oasis_olc_data
   struct aq_data *quest;              /* used for 'qedit' */
   struct extra_descr_data *desc;      /* used in '[r|o|m]edit' */
   struct obj_special_ability *specab; /* used in 'oedit' */
-  struct social_messg *action;        /* Aedit uses this one */
-  struct trig_data *trig;             /* trigedit */
-  struct prefs_data *prefs;           /* used for 'prefedit' */
-  struct ibt_data *ibt;               /* used for 'ibtedit' */
-  struct clan_data *clan;             /* used for 'clanedit' */
+  int gear_spell_slot;
+  struct weapon_spells gear_spell_edit;
+  struct social_messg *action; /* Aedit uses this one */
+  struct trig_data *trig;      /* trigedit */
+  struct prefs_data *prefs;    /* used for 'prefedit' */
+  struct ibt_data *ibt;        /* used for 'ibtedit' */
+  struct clan_data *clan;      /* used for 'clanedit' */
   struct message_list *msg;
   struct message_type *m_type;
   /* NewCraft */
