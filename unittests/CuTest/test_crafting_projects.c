@@ -2180,6 +2180,130 @@ static void craft_project_use_legacy_prototypes(struct craft_project_fixture *f)
   craft_project_use_prototypes(f, craft_legacy_prototypes, NUM_CRAFT_LEGACY_PROTOTYPES);
 }
 
+void Test_craft_imbue_lists_the_curated_catalog(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  const char *root = getenv("LUMINARI_TEST_ROOT");
+  char path[PATH_MAX], line[512], name[128], expected[192];
+  FILE *catalog;
+  int circle, count, listed;
+  bool hit, match = true;
+
+  snprintf(path, sizeof(path), "%s/docs/ongoing-projects/spells-through-third-circle.md",
+           root != NULL ? root : ".");
+  catalog = fopen(path, "r");
+  CuAssertPtrNotNull(tc, catalog);
+
+  craft_project_begin(&f);
+  if (!spell_info[SPELL_RESISTANCE].name)
+    mag_assign_spells();
+  for (int artificer = 0; artificer <= 1; artificer++)
+  {
+    craft_project_reset_output(&f);
+    CLASS_LEVEL((&f.ch), CLASS_ARTIFICER) = artificer;
+    do_craft(&f.ch, CuMutableString("imbue list"), 0, 0);
+    circle = count = listed = 0;
+    hit = false;
+    rewind(catalog);
+    while (fgets(line, sizeof(line), catalog) != NULL)
+    {
+      if (strncmp(line, "## 1st circle", 13) == 0)
+        circle = 1;
+      else if (strncmp(line, "## 2nd circle", 13) == 0)
+        circle = 2;
+      else if (strncmp(line, "### Defensive", 13) == 0)
+        hit = false;
+      else if (strncmp(line, "### Offensive", 13) == 0)
+        hit = true;
+      else if (sscanf(line, "- \"%127[^\"]\"", name) == 1)
+      {
+        snprintf(expected, sizeof(expected), "%s circle, %s: %s\r\n", circle == 1 ? "1st" : "2nd",
+                 hit ? "on weapon hit" : "periodic self-cast", name);
+        match = match && craft_project_output_has(&f, expected) == (circle == 1 || artificer);
+        count++;
+      }
+    }
+    for (const char *row = f.descriptor.output; (row = strstr(row, " circle, ")) != NULL; row++)
+      listed++;
+    match = match && count == 86 && listed == (artificer ? 86 : 45);
+  }
+  fclose(catalog);
+  craft_project_end(&f);
+  CuAssertTrue(tc, match);
+}
+
+void Test_craft_imbue_rechecks_the_exact_target_recipe_and_essence(CuTest *tc)
+{
+  const struct craft_test_prototype essence_row = {MAGICAL_ESSENCE, 0, 0, "essence"};
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct obj_data *first, *second, *weapon, *essence, *replacement;
+  unsigned long saved_pulse = pulse;
+  bool two_circles, denied, wrong_mode, numbered_target, cancelled, swapped;
+
+  craft_project_begin(&f);
+  craft_project_use_prototypes(&f, &essence_row, 1);
+  craft_project_start_events();
+  CuAssertIntEquals(tc, DOMAIN_EVENT_OK, domain_event_runtime_init());
+  if (!spell_info[SPELL_RESISTANCE].name)
+    mag_assign_spells();
+  GET_POS(ch) = POS_STANDING;
+  SET_ABILITY(ch, ABILITY_CRAFT_ALCHEMY, 1);
+  GET_OBJ_TYPE(&obj_proto[real_object(MAGICAL_ESSENCE)]) = ITEM_ESSENCE;
+  first = read_object(ITEM_PROTOTYPE, VIRTUAL);
+  second = read_object(ITEM_PROTOTYPE, VIRTUAL);
+  essence = read_object(MAGICAL_ESSENCE, VIRTUAL);
+  weapon = craft_project_reforgeable_dagger();
+  SET_BIT_AR(GET_OBJ_WEAR(first), ITEM_WEAR_HEAD);
+  SET_BIT_AR(GET_OBJ_WEAR(second), ITEM_WEAR_HEAD);
+  SET_BIT_AR(GET_OBJ_WEAR(weapon), ITEM_WEAR_WIELD);
+  obj_to_char(second, ch);
+  obj_to_char(first, ch);
+  obj_to_char(weapon, ch);
+  obj_to_char(essence, ch);
+
+  do_craft(ch, CuMutableString("imbue item barkskin"), 0, 0);
+  do_craft(ch, CuMutableString("imbue weapon shocking grasp"), 0, 0);
+  denied = ch->primary_activity == NULL && craft_project_output_has(&f, "Only an Artificer");
+  craft_project_reset_output(&f);
+  do_craft(ch, CuMutableString("imbue item magic missile"), 0, 0);
+  wrong_mode = ch->primary_activity == NULL && craft_project_output_has(&f, "wieldable weapon");
+  craft_project_reset_output(&f);
+
+  CLASS_LEVEL(ch, CLASS_ARTIFICER) = 1;
+  do_newcraft(ch, CuMutableString("imbue weapon shocking grasp"), 0, SCMD_NEWCRAFT_CREATE);
+  two_circles = ch->gear_imbue_in_progress;
+  craft_cancel_imbue_on_disconnect(ch);
+  do_craft(ch, CuMutableString("imbue item barkskin"), 0, 0);
+  two_circles = two_circles && ch->gear_imbue_in_progress;
+  craft_cancel_imbue_on_disconnect(ch);
+  cancelled = ch->primary_activity == NULL && !obj_has_gear_spells(weapon) &&
+              !obj_has_gear_spells(first) && essence->carried_by == ch;
+
+  CLASS_LEVEL(ch, CLASS_ARTIFICER) = 0;
+  first->wpn_spells[2].spellnum = SPELL_DEATH_WARD;
+  do_craft(ch, CuMutableString("imbue 2.item resistance"), 0, 0);
+  numbered_target = ch->gear_imbue_in_progress;
+  obj_from_char(essence);
+  replacement = read_object(MAGICAL_ESSENCE, VIRTUAL);
+  obj_to_char(replacement, ch);
+  craft_project_advance_seconds(1);
+  swapped = ch->primary_activity == NULL && !obj_has_gear_spells(second) &&
+            replacement->carried_by == ch && essence->carried_by == NULL;
+  extract_obj(essence);
+  craft_project_end(&f);
+  domain_event_runtime_shutdown();
+  event_free_all();
+  pulse = saved_pulse;
+
+  CuAssertTrue(tc, denied);
+  CuAssertTrue(tc, wrong_mode);
+  CuAssertTrue(tc, two_circles);
+  CuAssertTrue(tc, cancelled);
+  CuAssertTrue(tc, numbered_target);
+  CuAssertTrue(tc, swapped);
+}
+
 void Test_craft_prototype_table_names_every_legacy_material(CuTest *tc)
 {
   int i, material;

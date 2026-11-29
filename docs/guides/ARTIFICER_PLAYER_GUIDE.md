@@ -86,6 +86,12 @@ Your first 4th-circle slot arrives at level 11. `stone skin` and `cure critical`
 
 **Brewing.** Artificer Item Creation arrives at level 2 and lets the brew command emulate eligible spells within your Wizard and Cleric circle cap. The Brew Potion feat is granted at level 3. Brewing uses gold, elemental motes, and an Alchemy check. Start with one spell before paying the higher cost and DC for a blend.
 
+**Imbuing.** At Artificer level 1, `craft imbue list` shows both 1st- and
+2nd-circle [gear spell recipes](../ongoing-projects/spells-through-third-circle.md).
+Use Alchemy rank 1 and one magical essence to place one spell on a carried
+item with empty gear-spell slots. The recipient of a finished item can use
+its spell regardless of class.
+
 ```text
 craftscore
 craftmaterials

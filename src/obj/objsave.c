@@ -36,6 +36,8 @@
 
 #ifdef OBJSAVE_DB
 #include "database/mysql.h"
+#include "events/domain_event_world.h"
+#include <openssl/rand.h>
 #endif
 
 /* these factors should be unique integers */
@@ -56,6 +58,17 @@
 #define OBJSAVE_LINE_SIZE 4096
 /* Tag, two header integers, five per slot, newline and terminator. */
 #define GEAR_SPELL_RECORD_SIZE (8 + (2 + 5 * MAX_WEAPON_SPELLS) * 12)
+#define IMBUE_RECEIPT_BYTES 16
+
+struct objsave_gear_imbue
+{
+  struct domain_entity_handle target;
+  struct domain_entity_handle essence;
+  struct weapon_spells original;
+  enum gear_spell_source original_source;
+  char receipt[2 * IMBUE_RECEIPT_BYTES + 1];
+  char mirror_path[MAX_INPUT_LENGTH];
+};
 
 /* A pet's objects use the same records in pet_save_objs. A pet save is all
  * or nothing: a string or list that overfills a record fails the save. */
@@ -90,7 +103,8 @@ static int crash_restore_records(struct char_data *ch, obj_save_data *loaded,
 static int objsave_save_obj_record_internal(struct obj_data *obj, struct char_data *ch,
                                             room_vnum house_vnum, FILE *fp, int locate,
                                             bool persist_database);
-static int objsave_write_rentcode(FILE *fl, int rentcode, int cost_per_day, struct char_data *ch);
+static int objsave_write_rentcode(FILE *fl, int rentcode, int cost_per_day, struct char_data *ch,
+                                  const char *receipt);
 static bool objsave_read_special_ability(struct obj_data *obj, const char *line, bool append);
 static int Crash_save_pet(struct obj_data *obj, struct char_data *ch, struct char_data *owner,
                           long int pet_idnum, int location);
@@ -1554,36 +1568,60 @@ static bool objsave_begin_player_save(struct char_data *ch)
  *
  * @param unsaved set to the number of objects the database refused
  * @return TRUE when the save was committed */
-static bool objsave_write_player_save(struct char_data *ch, int rentcode, int cost, int *unsaved)
+static enum mysql_commit_result objsave_write_player_save(struct char_data *ch, int rentcode,
+                                                          int cost, int *unsaved,
+                                                          struct objsave_gear_imbue *imbue)
 {
   char buf[MAX_INPUT_LENGTH] = {'\0'};
-  int j;
+  int j, fd;
   FILE *fp;
+  enum mysql_commit_result result = MYSQL_COMMIT_DONE;
+  bool file_ok;
 
   *unsaved = 0;
 
-  if (!get_filename(buf, sizeof(buf), CRASH_FILE, GET_NAME(ch)))
-    return false;
+  if ((!imbue && !objsave_finish_pending_imbue(ch)) ||
+      !get_filename(buf, sizeof(buf), CRASH_FILE, GET_NAME(ch)))
+    return MYSQL_COMMIT_REFUSED;
 
-  if (!(fp = fopen_restricted(buf, "w")))
-    return false;
+  if (imbue != NULL)
+  {
+    j = snprintf(imbue->mirror_path, sizeof(imbue->mirror_path), "%s.imbue.XXXXXX", buf);
+    if (j < 0 || (size_t)j >= sizeof(imbue->mirror_path))
+      return MYSQL_COMMIT_REFUSED;
+    fd = mkstemp(imbue->mirror_path);
+    if (fd < 0)
+    {
+      imbue->mirror_path[0] = '\0';
+      return MYSQL_COMMIT_REFUSED;
+    }
+    fp = fdopen(fd, "w");
+    if (fp == NULL)
+    {
+      close(fd);
+      unlink(imbue->mirror_path);
+      return MYSQL_COMMIT_REFUSED;
+    }
+  }
+  else if (!(fp = fopen_restricted(buf, "w")))
+    return MYSQL_COMMIT_REFUSED;
 
 #ifdef OBJSAVE_DB
   if (!objsave_begin_player_save(ch))
   {
     fclose(fp);
-    return false;
+    return MYSQL_COMMIT_REFUSED;
   }
 #endif
 
   /* write to file rentcode: rentcode, time, cost for renting, gold, bank-gold */
-  if (!objsave_write_rentcode(fp, rentcode, cost, ch))
+  if (!objsave_write_rentcode(fp, rentcode, cost, ch, imbue ? imbue->receipt : NULL))
   {
 #ifdef OBJSAVE_DB
     mysql_query(conn, "rollback;");
 #endif
     fclose(fp);
-    return false;
+    return MYSQL_COMMIT_REFUSED;
   }
 
   for (j = 0; j < NUM_WEARS; j++)
@@ -1604,21 +1642,179 @@ static bool objsave_write_player_save(struct char_data *ch, int rentcode, int co
   Crash_restore_weight(ch->carrying);
 
   fprintf(fp, "$~\n");
-  fclose(fp);
+  file_ok = !ferror(fp);
+  if (fclose(fp) != 0)
+    file_ok = false;
 
 #ifdef OBJSAVE_DB
-  if (mysql_commit_transaction(conn) != MYSQL_COMMIT_DONE)
+  if (imbue != NULL && (*unsaved > 0 || !file_ok))
   {
-    log("SYSERR: Unable to commit transaction for saving of player object data: %s",
-        mysql_error(conn));
-    return false;
+    mysql_query(conn, "rollback;");
+    return MYSQL_COMMIT_REFUSED;
+  }
+  result = mysql_commit_transaction(conn);
+  if (result != MYSQL_COMMIT_DONE)
+  {
+    log("SYSERR: Unable to confirm player object save for %s: %s", GET_NAME(ch), mysql_error(conn));
+    return result;
   }
 #endif
   if (*unsaved > 0)
     mudlog(BRF, LVL_STAFF, TRUE,
            "SYSERR: %d of %s's objects could not be saved; the rest were. The log names them.",
            *unsaved, GET_NAME(ch));
+  return result;
+}
+
+/* Read past the lost transaction's row lock before deciding whether to
+ * refund the essence. An unreadable receipt leaves both objects in escrow. */
+static enum mysql_commit_result objsave_read_imbue_receipt(struct char_data *ch,
+                                                           const char *receipt)
+{
+  PREPARED_STMT *statement;
+  enum mysql_commit_result result = MYSQL_COMMIT_UNANSWERED;
+
+  if (!ensure_mysql_connection(conn, __func__))
+    return result;
+  statement = mysql_stmt_create(conn);
+  if (statement != NULL &&
+      mysql_stmt_prepare_query(statement, "SELECT RIGHT(obj_save_header, 32) = ? FROM "
+                                          "player_data WHERE name = ? LOCK IN SHARE MODE") &&
+      mysql_stmt_bind_param_string(statement, 0, receipt) &&
+      mysql_stmt_bind_param_string(statement, 1, GET_NAME(ch)) &&
+      mysql_stmt_execute_prepared(statement) && mysql_stmt_fetch_row(statement))
+    result = mysql_stmt_get_int(statement, 0) ? MYSQL_COMMIT_DONE : MYSQL_COMMIT_REFUSED;
+  mysql_stmt_cleanup(statement);
+  return result;
+}
+
+static void objsave_settle_imbue(struct char_data *ch, struct objsave_gear_imbue *imbue,
+                                 enum mysql_commit_result result)
+{
+  struct obj_data *item = domain_event_world_resolve_object(imbue->target);
+  struct obj_data *essence = domain_event_world_resolve_object(imbue->essence);
+  char path[MAX_INPUT_LENGTH];
+
+  ch->pending_gear_imbue = NULL;
+  if (result == MYSQL_COMMIT_DONE)
+  {
+    if (!get_filename(path, sizeof(path), CRASH_FILE, GET_NAME(ch)) ||
+        rename(imbue->mirror_path, path) != 0)
+    {
+      log("SYSERR: Could not publish committed imbue file mirror for %s.", GET_NAME(ch));
+      unlink(imbue->mirror_path);
+    }
+    if (essence != NULL)
+      extract_obj(essence);
+    if (item != NULL)
+    {
+      if (item->carried_by == NULL)
+        obj_to_char(item, ch);
+      send_to_char(ch, "You finish imbuing %s.\r\n", item->short_description);
+      if (IN_ROOM(ch) != NOWHERE)
+        act("$n finishes imbuing $p.", false, ch, item, NULL, TO_ROOM);
+    }
+  }
+  else
+  {
+    if (imbue->mirror_path[0])
+      unlink(imbue->mirror_path);
+    if (item != NULL)
+    {
+      item->wpn_spells[0] = imbue->original;
+      item->gear_spell_source = imbue->original_source;
+      if (item->carried_by == NULL)
+        obj_to_char(item, ch);
+    }
+    if (essence != NULL)
+      obj_to_char(essence, ch);
+    send_to_char(ch,
+                 "Your imbue could not be saved. The item and essence are in your inventory.\r\n");
+  }
+  free(imbue);
+}
+
+bool objsave_finish_pending_imbue(struct char_data *ch)
+{
+  struct objsave_gear_imbue *imbue = ch->pending_gear_imbue;
+  enum mysql_commit_result result;
+
+  if (imbue == NULL)
+    return true;
+  result = objsave_read_imbue_receipt(ch, imbue->receipt);
+  if (result == MYSQL_COMMIT_UNANSWERED)
+    return false;
+
+  objsave_settle_imbue(ch, imbue, result);
   return true;
+}
+
+void objsave_forget_pending_imbue(struct char_data *ch)
+{
+  struct objsave_gear_imbue *imbue = ch->pending_gear_imbue;
+  struct obj_data *item, *essence;
+
+  if (imbue == NULL)
+    return;
+  ch->pending_gear_imbue = NULL;
+
+  /* On extraction, the next login uses the database's authoritative save. */
+  item = domain_event_world_resolve_object(imbue->target);
+  essence = domain_event_world_resolve_object(imbue->essence);
+  if (item != NULL)
+    Crash_extract_objs(item);
+  if (essence != NULL)
+    Crash_extract_objs(essence);
+  if (imbue->mirror_path[0])
+    unlink(imbue->mirror_path);
+  free(imbue);
+}
+
+void objsave_imbue_gear(struct char_data *ch, struct obj_data *item, struct obj_data *essence,
+                        const struct weapon_spells *spell)
+{
+  static const char hex[] = "0123456789abcdef";
+  unsigned char receipt[IMBUE_RECEIPT_BYTES];
+  struct objsave_gear_imbue *imbue;
+  enum mysql_commit_result result;
+  int unsaved;
+
+  if (conn == NULL || ch->pending_gear_imbue != NULL || item == NULL || essence == NULL ||
+      item == essence || item->carried_by != ch || essence->carried_by != ch ||
+      obj_has_gear_spells(item) || RAND_bytes(receipt, sizeof(receipt)) != 1)
+  {
+    send_to_char(ch, "You cannot save the imbue right now.\r\n");
+    return;
+  }
+  CREATE(imbue, struct objsave_gear_imbue, 1);
+  imbue->target = domain_event_object_handle(item);
+  imbue->essence = domain_event_object_handle(essence);
+  imbue->original = item->wpn_spells[0];
+  imbue->original_source = item->gear_spell_source;
+  for (int i = 0; i < IMBUE_RECEIPT_BYTES; i++)
+  {
+    imbue->receipt[2 * i] = hex[receipt[i] >> 4];
+    imbue->receipt[2 * i + 1] = hex[receipt[i] & 15];
+  }
+
+  obj_from_char(essence);
+  item->wpn_spells[0] = *spell;
+  item->gear_spell_source = GEAR_SPELL_CRAFTED;
+  result = objsave_write_player_save(ch, RENT_CRASH, 0, &unsaved, imbue);
+  if (result == MYSQL_COMMIT_UNANSWERED)
+    result = objsave_read_imbue_receipt(ch, imbue->receipt);
+
+  if (result == MYSQL_COMMIT_UNANSWERED)
+  {
+    obj_from_char(item);
+    ch->pending_gear_imbue = imbue;
+    send_to_char(
+        ch, "The save has not replied. Your item and essence are held while it is checked.\r\n");
+    log("SYSERR: Imbue for %s awaiting confirmation of an inventory save.", GET_NAME(ch));
+    return;
+  }
+
+  objsave_settle_imbue(ch, imbue, result);
 }
 
 /* The save a character leaves the game with: rent, idle and cryo. Its objects
@@ -1634,8 +1830,8 @@ static void objsave_save_and_extract(struct char_data *ch, int rentcode, int cos
   int unsaved;
   int j;
 
-  if (!objsave_write_player_save(ch, rentcode, cost, &unsaved) &&
-      !objsave_write_player_save(ch, rentcode, cost, &unsaved))
+  if (objsave_write_player_save(ch, rentcode, cost, &unsaved, NULL) != MYSQL_COMMIT_DONE &&
+      objsave_write_player_save(ch, rentcode, cost, &unsaved, NULL) != MYSQL_COMMIT_DONE)
     mudlog(BRF, LVL_STAFF, TRUE,
            "SYSERR: %s's objects could not be saved as the character left the game; the "
            "database keeps the last save that reached it.",
@@ -1660,7 +1856,8 @@ bool Crash_crashsave(struct char_data *ch)
   if (IS_NPC(ch))
     return false;
 
-  if (!objsave_write_player_save(ch, RENT_CRASH, 0, &unsaved) || unsaved > 0)
+  if (objsave_write_player_save(ch, RENT_CRASH, 0, &unsaved, NULL) != MYSQL_COMMIT_DONE ||
+      unsaved > 0)
   {
     SET_BIT_AR(PLR_FLAGS(ch), PLR_CRASH);
     return false;
@@ -1724,7 +1921,8 @@ void Crash_rentsave(struct char_data *ch, int cost)
 }
 
 /* write to file rentcode: rentcode, time, cost for renting, gold, bank-gold */
-static int objsave_write_rentcode(FILE *fl, int rentcode, int cost_per_day, struct char_data *ch)
+static int objsave_write_rentcode(FILE *fl, int rentcode, int cost_per_day, struct char_data *ch,
+                                  const char *receipt)
 {
 #ifdef OBJSAVE_DB
   char buf[2048]; /* For MySQL insert. */
@@ -1734,11 +1932,10 @@ static int objsave_write_rentcode(FILE *fl, int rentcode, int cost_per_day, stru
   if (escaped_name != NULL)
   {
     snprintf(buf, sizeof(buf),
-             "update player_data set obj_save_header = '%d %ld %d %d %d %d'"
-             "where name = '%s';",
-             rentcode, (long)time(0), cost_per_day, GET_GOLD(ch), GET_BANK_GOLD(ch), 0,
-             escaped_name);
-    updated = !mysql_query(conn, buf);
+             "UPDATE player_data SET obj_save_header = '%d %ld %d %d %d 0%s%s' WHERE name = '%s'",
+             rentcode, (long)time(0), cost_per_day, GET_GOLD(ch), GET_BANK_GOLD(ch),
+             receipt != NULL ? " " : "", receipt != NULL ? receipt : "", escaped_name);
+    updated = !mysql_query(conn, buf) && (receipt == NULL || mysql_affected_rows(conn) == 1);
     free(escaped_name);
   }
   if (!updated)

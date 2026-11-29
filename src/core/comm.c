@@ -4463,6 +4463,7 @@ void close_socket(struct descriptor_data *d)
 
       buff_sequence_cancel(link_challenged);
       transport_job_cancel(link_challenged, true);
+      craft_cancel_imbue_on_disconnect(link_challenged);
       save_char(link_challenged, 0);
       mudlog(NRM, MAX(LVL_IMMORT, GET_INVIS_LEV(link_challenged)), TRUE, "Closing link to: %s.",
              GET_NAME(link_challenged));

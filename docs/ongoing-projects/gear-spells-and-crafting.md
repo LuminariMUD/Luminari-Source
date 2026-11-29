@@ -183,7 +183,7 @@ Resynchronize the wearer's periodic work on live OEDIT changes where needed.
 
 ### 2. Round-trip per-item changes before enabling a craft
 
-**Implementation.** The persistence PR stacks on the foundation branch
+**Implemented in [PR #297](https://github.com/LuminariMUD/Luminari-Source/pull/297).** It stacks on the foundation branch
 `branch/gear-spell-crafting`. The object record has three writer paths
 (player/house and file mirror, pet, and sheath) and four readers (file,
 player/house, pet, and sheath). Reuse one bounded tagged payload for all
@@ -233,6 +233,27 @@ shop sale and buyback, house storage, pet gear, sheath storage and downgrade
 followed by relog. Assert row order, mode, ownership and sibling-copy isolation.
 
 ### 3. Add the inventory craft
+
+**Implementation scope.** Stack the command on the persistence branch
+`branch/gear-spell-crafting-persistence`. Use a fixed table of registered
+spell IDs and the existing targeted crafting activity. The spell rows and
+essence spend are one strict inventory snapshot. Reuse the inventory writer
+and its transaction. Stage the mirror until commit and append a receipt
+to the existing database save header so a locking read can identify an
+unanswered commit. Until reconciliation, keep the target and reagent
+out of circulation and prevent another save from replacing that receipt.
+The database remains authoritative if the process exits first.
+
+**Implemented on the command branch.** The public entry points share the
+same 86 registered recipes. Alchemy rank 1 and one magical essence are
+required. Resolution uses caster level 5 and a 1% chance for both circles.
+Tests compare the full listing, exercise Artificer admission, check a
+numbered target and reject a same-vnum reagent replacement. The MariaDB test
+refuses an individual item row, loses a commit before it executes, then
+loses the reply after a commit and reconciles the save. All 2,097 tests and
+installation passed with isolated MariaDB. Player and OEDIT help entries
+were applied and verified in that database and are included in the help
+file and SQL component.
 
 Expose `craft imbue list` and `craft imbue <item> <spell name>` through the
 project editor. Any eligible crafter can use `craft imbue 2.helm resistance`

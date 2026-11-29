@@ -1,6 +1,6 @@
 # Gear-spell crafting catalog
 
-Under the proposed crafting system, all crafters can imbue the listed
+With Alchemy rank 1, all crafters can imbue the listed
 1st-circle spells. A crafter with at least
 one Artificer level can also imbue the listed 2nd-circle spells. Defensive
 and restorative entries go on body, arms, legs or helmet (`Combat 0`).

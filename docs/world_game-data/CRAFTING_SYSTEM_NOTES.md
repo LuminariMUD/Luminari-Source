@@ -76,6 +76,21 @@ migration data only: `craft_migrate_wilderness_holdings()` (CrMg stage 3)
 moves it through the frozen `wilderness_harvest_material()` mapping once,
 aggregated and capacity-checked; no command reads it.
 
+## Gear spells
+
+Use `craft imbue list` to see the [gear spell recipes](../ongoing-projects/spells-through-third-circle.md).
+Any crafter with Alchemy rank 1 can use the listed 1st-circle recipes. One
+Artificer level also unlocks the listed 2nd-circle recipes. Use
+`craft imbue <carried item> <spell name>` and spend one magical essence on
+completion. Disenchanting suitable gear in a crafting kit supplies essences.
+
+Defensive spells go on body, arm, leg or head gear and roll every five
+seconds in one of those slots, including during combat. Offensive spells go
+on wieldable weapons and roll on a successful hit against a surviving target
+in the same room. Each roll has a 1% chance at caster level 5. The spell
+belongs to that item copy and stays with it through trade and reload. A
+piece that already has any gear spell cannot be imbued.
+
 ## Timed work
 
 Every crafting and harvesting job is a primary activity

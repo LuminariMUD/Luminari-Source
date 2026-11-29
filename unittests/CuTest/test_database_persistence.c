@@ -26,7 +26,9 @@
 #include "../../src/events/periodic_owners.h"
 #include "../../src/events/point_update_periodic.h"
 
+#include <fcntl.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <string.h>
 #include "../../src/obj/objsave.h"
 #include "../../src/comms/new_mail.h"
@@ -3830,6 +3832,135 @@ void Test_object_ability_and_gear_spells_round_trip_across_save_paths(CuTest *tc
   CuAssertTrue(tc, sheath_ok);
   CuAssertTrue(tc, pet_ok);
   CuAssertTrue(tc, overflow_ok);
+}
+
+void Test_gear_imbue_save_rolls_back_and_reconciles_lost_commit(CuTest *tc)
+{
+  const char *enabled = getenv("LUMINARI_TEST_MYSQL_ENABLE");
+  const struct weapon_spells spell = {SPELL_RESISTANCE, 5, 1, 0, 0};
+  struct char_data ch;
+  struct player_special_data specials = {0};
+  struct bag_data bags = {0};
+  struct index_data index = {.vnum = 91001};
+  struct index_data *saved_index = obj_index;
+  obj_rnum saved_top = top_of_objt;
+  struct obj_data *item, *essence, *surplus;
+  struct domain_entity_handle paid;
+  MYSQL *connection, *saved_conn = conn;
+  bool saved_available = mysql_available;
+  char sandbox[] = "/tmp/luminari-imbue-save-XXXXXX";
+  char name[30], path[MAX_INPUT_LENGTH], query[512];
+  int cwd;
+  bool row_refused, commit_refused, commit_confirmed, saved_pair, mirror_has_spell;
+  FILE *mirror;
+  obj_save_data *loaded;
+
+  if (enabled == NULL || strcmp(enabled, "1") != 0)
+    return;
+  connection = open_test_database();
+  CuAssertPtrNotNull(tc, connection);
+  conn = connection;
+  mysql_available = true;
+
+  if (!spell_info[SPELL_RESISTANCE].name)
+    mag_assign_spells();
+  cwd = open(".", O_RDONLY | O_DIRECTORY);
+  CuAssertTrue(tc, cwd >= 0);
+  CuAssertPtrNotNull(tc, mkdtemp(sandbox));
+  CuAssertIntEquals(tc, 0, chdir(sandbox));
+  CuAssertIntEquals(tc, 0, mkdir("plrobjs", 0700));
+  CuAssertIntEquals(tc, 0, mkdir("plrobjs/F-J", 0700));
+
+  snprintf(name, sizeof(name), "Gearimbuetest%ld", (long)getpid());
+  snprintf(query, sizeof(query), "INSERT INTO player_data (name) VALUES ('%s')", name);
+  CuAssertIntEquals(tc, 0, mysql_query(connection, query));
+  clear_char(&ch);
+  ch.player_specials = &specials;
+  ch.player.name = name;
+  ch.bags = &bags;
+  item = described_object("a test helm");
+  essence = described_object("an imbue essence");
+  surplus = described_object("a spare essence");
+  obj_to_char(item, &ch);
+  obj_to_char(essence, &ch);
+  obj_to_char(surplus, &ch);
+  paid = domain_event_object_handle(essence);
+
+  CuAssertIntEquals(tc, 0,
+                    mysql_query(connection, "CREATE TEMPORARY TABLE player_save_objs ("
+                                            "idnum INT AUTO_INCREMENT PRIMARY KEY, "
+                                            "name VARCHAR(30), serialized_obj TEXT "
+                                            "CHECK (serialized_obj NOT LIKE '%GSpL:%')) "
+                                            "ENGINE=InnoDB"));
+  CuAssertTrue(tc, Crash_crashsave(&ch));
+  objsave_imbue_gear(&ch, item, essence, &spell);
+  row_refused = !obj_has_gear_spells(item) && item->carried_by == &ch &&
+                essence->carried_by == &ch && surplus->carried_by == &ch &&
+                query_single_int(connection, "SELECT COUNT(*) FROM player_save_objs", -1) == 3;
+  CuAssertIntEquals(tc, 0, mysql_query(connection, "DROP TEMPORARY TABLE player_save_objs"));
+
+  CuAssertTrue(tc, Crash_crashsave(&ch));
+  mysql_test_drop_connection_at("COMMIT", 1, false);
+  objsave_imbue_gear(&ch, item, essence, &spell);
+  mysql_test_drop_connection_at(NULL, 0, false);
+  commit_refused =
+      !obj_has_gear_spells(item) && essence->carried_by == &ch && ch.pending_gear_imbue == NULL;
+
+  mysql_test_drop_connection_at("COMMIT", 1, true);
+  objsave_imbue_gear(&ch, item, essence, &spell);
+  mysql_test_drop_connection_at(NULL, 0, false);
+  commit_confirmed = item->wpn_spells[0].spellnum == SPELL_RESISTANCE &&
+                     item->gear_spell_source == GEAR_SPELL_CRAFTED &&
+                     domain_event_world_resolve_object(paid) == NULL &&
+                     surplus->carried_by == &ch && ch.pending_gear_imbue == NULL;
+  obj_index = &index;
+  top_of_objt = 0;
+  loaded = objsave_parse_objects_db(name, NOWHERE);
+  obj_index = saved_index;
+  top_of_objt = saved_top;
+  saved_pair = loaded != NULL && loaded->next != NULL && loaded->next->next == NULL;
+  if (saved_pair)
+  {
+    struct obj_data *saved_item =
+        obj_has_gear_spells(loaded->obj) ? loaded->obj : loaded->next->obj;
+    saved_pair = same_gear_spell_override(item, saved_item);
+  }
+  extract_loaded_objects(loaded);
+  CuAssertTrue(tc, get_filename(path, sizeof(path), CRASH_FILE, name));
+  mirror = fopen(path, "r");
+  mirror_has_spell = false;
+  if (mirror != NULL)
+  {
+    char line[256];
+
+    while (fgets(line, sizeof(line), mirror))
+      if (strncmp(line, "GSpL: 2 1 ", 10) == 0)
+        mirror_has_spell = true;
+    fclose(mirror);
+    unlink(path);
+  }
+
+  snprintf(query, sizeof(query), "DELETE FROM player_save_objs WHERE name = '%s'", name);
+  CuAssertIntEquals(tc, 0, mysql_query(connection, query));
+  snprintf(query, sizeof(query), "DELETE FROM player_data WHERE name = '%s'", name);
+  CuAssertIntEquals(tc, 0, mysql_query(connection, query));
+  objsave_forget_pending_imbue(&ch);
+  while (ch.carrying != NULL)
+    extract_obj(ch.carrying);
+  rmdir("plrobjs/F-J");
+  rmdir("plrobjs");
+  CuAssertIntEquals(tc, 0, fchdir(cwd));
+  close(cwd);
+  rmdir(sandbox);
+  mysql_close(connection);
+  conn = saved_conn;
+  mysql_available = saved_available;
+
+  CuAssertTrue(tc, row_refused);
+  CuAssertTrue(tc, commit_refused);
+  CuAssertTrue(tc, commit_confirmed);
+  CuAssertTrue(tc, saved_pair);
+  CuAssertTrue(tc, mirror_has_spell);
 }
 
 /* Rows from the old format replace a matching prototype ability and retain

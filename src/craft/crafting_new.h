@@ -413,6 +413,7 @@ void newcraft_equipment(struct char_data *ch, const char *argument);
 void newcraft_show_tools(struct char_data *ch, const char *argument);
 void newcraft_golem(struct char_data *ch, const char *argument);
 void newcraft_create(struct char_data *ch, const char *argument);
+void craft_cancel_imbue_on_disconnect(struct char_data *ch);
 void craft_golem_complete(struct char_data *ch);
 void set_golem_type(struct char_data *ch, const char *arg);
 void set_golem_size(struct char_data *ch, const char *arg);
