@@ -8,6 +8,7 @@
 #include "../../src/core/constants.h"
 #include "../../src/core/comm.h"
 #include "../../src/core/handler.h"
+#include "../../src/magic/spells.h"
 #include "../../src/dgscript/dg_scripts.h"
 #include "../../src/movement/movement_validation.h"
 #include "../../src/obj/shop.h"
@@ -23,6 +24,57 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+
+void Test_world_loading_gear_spells_keep_legacy_and_ordered_rows(CuTest *tc)
+{
+  struct obj_data fixture[2], *saved_proto = obj_proto;
+  struct index_data index[2], *saved_index = obj_index;
+  obj_rnum saved_top = top_of_objt;
+  FILE *record;
+  bool legacy, cloak;
+
+  if (spell_info[SPELL_BARKSKIN].name == NULL)
+    mag_assign_spells();
+  obj_index = index;
+  obj_proto = fixture;
+  world_loader_reset_for_test();
+
+  record = tmpfile();
+  CuAssertPtrNotNull(tc, record);
+  fprintf(
+      record,
+      "legacy~\na legacy item~\nA legacy item is here.~\n~\n"
+      "1 0 0 0 0 a 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n1 0 0 0 1\nS\n%d 0 2 0\n$~\n",
+      SPELL_ARMOR);
+  rewind(record);
+  parse_object(record, 226);
+  fclose(record);
+  legacy = obj_has_gear_spells(&fixture[0]) && GET_WEAPON_SPELL(&fixture[0], 0) == SPELL_ARMOR &&
+           GET_WEAPON_SPELL_LVL(&fixture[0], 0) == LVL_IMMORT / 2;
+
+  record = tmpfile();
+  CuAssertPtrNotNull(tc, record);
+  fprintf(record,
+          "cloak~\na mystical elven cloak~\nA cloak is here.~\n~\n"
+          "1 0 0 0 0 a 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n1 0 0 0 1\nS\n%d 30 3 "
+          "0\nS\n%d 30 3 0\n$~\n",
+          SPELL_DEATH_WARD, SPELL_BARKSKIN);
+  rewind(record);
+  parse_object(record, 132106);
+  fclose(record);
+  cloak = index[1].vnum == 132106 && GET_WEAPON_SPELL(&fixture[1], 0) == SPELL_DEATH_WARD &&
+          GET_WEAPON_SPELL(&fixture[1], 1) == SPELL_BARKSKIN &&
+          GET_WEAPON_SPELL(&fixture[1], 2) == 0 && GET_WEAPON_SPELL_PCT(&fixture[1], 1) == 3;
+
+  free_object_strings(&fixture[0]);
+  free_object_strings(&fixture[1]);
+  world_loader_reset_for_test();
+  obj_proto = saved_proto;
+  obj_index = saved_index;
+  top_of_objt = saved_top;
+  CuAssertTrue(tc, legacy);
+  CuAssertTrue(tc, cloak);
+}
 
 void Test_world_loading_production_real_room_lookup(CuTest *tc)
 {
