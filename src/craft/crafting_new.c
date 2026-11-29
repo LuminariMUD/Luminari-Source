@@ -2285,26 +2285,76 @@ static int get_craft_project_skill(struct char_data *ch)
   return recipe_skill_to_actual_crafting_skill(crafting_recipes[recipe].variant_skill[variant]);
 }
 
-/* Build the object the project would create. Setup also records its level, DC and skill; a
- * caller that does not hand the object out must extract it. */
-static struct obj_data *setup_craft_project_object(struct char_data *ch)
+struct craft_project_details
 {
-  int spec_type = GET_CRAFT(ch).crafting_specific;
+  const struct craft_recipe_data *recipe;
+  obj_rnum prototype;
+  int skill;
+  int level;
+  int dc;
+};
 
-  switch (GET_CRAFT(ch).crafting_item_type)
+static obj_vnum craft_misc_spec_to_vnum(int s_type);
+static int craft_project_base_level(struct char_data *ch, const struct obj_data *prototype);
+static int get_craft_check_modifier(struct char_data *ch, int skill);
+
+static bool validate_craft_project(struct char_data *ch,
+                                   const struct craft_project_details *project, bool verbose);
+
+static bool craft_level_adjust_valid(int adjust)
+{
+  return adjust >= -CRAFT_LEVEL_ADJUST_MAX && adjust <= CRAFT_LEVEL_ADJUST_MAX;
+}
+
+/* Inspect the recipe and its carrier without allocating a live object or changing the draft. */
+static struct craft_project_details inspect_craft_project(struct char_data *ch)
+{
+  struct craft_project_details project = {.prototype = NOTHING};
+  int type = GET_CRAFT(ch).crafting_item_type;
+  int specific = GET_CRAFT(ch).crafting_specific;
+  int recipe = GET_CRAFT(ch).crafting_recipe;
+  int adjust = GET_CRAFT(ch).level_adjust;
+  obj_vnum vnum;
+
+  project.skill = get_craft_project_skill(ch);
+  if (!project.skill || !specific ||
+      crafting_recipes[recipe].object_type != craft_recipe_by_type(type) ||
+      crafting_recipes[recipe].practical_type != specific)
+  {
+    project.skill = 0;
+    return project;
+  }
+
+  project.recipe = &crafting_recipes[recipe];
+  switch (type)
   {
   case CRAFT_TYPE_WEAPON:
-    return setup_craft_weapon(ch, spec_type);
-  case CRAFT_TYPE_ARMOR:
-    return setup_craft_armor(ch, spec_type);
-  case CRAFT_TYPE_MISC:
-    return setup_craft_misc(ch, craft_misc_spec_to_vnum(spec_type));
-  case CRAFT_TYPE_INSTRUMENT:
-    return setup_craft_instrument(ch, spec_type);
-  default:
+    vnum = WEAPON_PROTO;
     break;
+  case CRAFT_TYPE_ARMOR:
+    vnum = ARMOR_PROTO;
+    break;
+  case CRAFT_TYPE_MISC:
+    vnum = craft_misc_spec_to_vnum(specific);
+    break;
+  case CRAFT_TYPE_INSTRUMENT:
+    vnum = INSTRUMENT_PROTO;
+    break;
+  default:
+    return project;
   }
-  return NULL;
+
+  project.prototype = real_object(vnum);
+  if (project.prototype == NOTHING && (type == CRAFT_TYPE_MISC || type == CRAFT_TYPE_INSTRUMENT))
+    project.prototype = real_object(ITEM_PROTOTYPE);
+
+  if (project.prototype != NOTHING && craft_level_adjust_valid(adjust))
+  {
+    project.level = craft_project_base_level(ch, &obj_proto[project.prototype]) + adjust;
+    project.dc = CREATE_BASE_DC + project.level - adjust + get_craft_level_adjust_dc_change(adjust);
+  }
+
+  return project;
 }
 
 void show_current_craft(struct char_data *ch)
@@ -2316,12 +2366,12 @@ void show_current_craft(struct char_data *ch)
   int i = 0;
   bool found = FALSE;
   int base_group = 0;
-  int base_amount = 0;
-  int project_material = 0;
-  int project_amount = 0;
-  int skill = 0, dc = 0;
   int difficulty_motes = 0, effectiveness_motes = 0, breakability_motes = 0;
-  struct obj_data *preview = NULL;
+  int type = GET_CRAFT(ch).crafting_item_type;
+  int specific = GET_CRAFT(ch).crafting_specific;
+  int variant = GET_CRAFT(ch).craft_variant;
+  int adjust = GET_CRAFT(ch).level_adjust;
+  struct craft_project_details project = inspect_craft_project(ch);
 
   snprintf(extra_desc, sizeof(extra_desc), " ");
 
@@ -2333,23 +2383,23 @@ void show_current_craft(struct char_data *ch)
 
   snprintf(spec_item_type, sizeof(spec_item_type), " ");
 
-  switch (GET_CRAFT(ch).crafting_item_type)
+  switch (type)
   {
   case CRAFT_TYPE_WEAPON:
-    snprintf(spec_item_type, sizeof(spec_item_type), "%s",
-             weapon_list[GET_CRAFT(ch).crafting_specific].name);
+    if (specific > 0 && specific < NUM_WEAPON_TYPES)
+      snprintf(spec_item_type, sizeof(spec_item_type), "%s", weapon_list[specific].name);
     break;
   case CRAFT_TYPE_ARMOR:
-    snprintf(spec_item_type, sizeof(spec_item_type), "%s",
-             armor_list[GET_CRAFT(ch).crafting_specific].name);
+    if (specific > 0 && specific < NUM_SPEC_ARMOR_TYPES)
+      snprintf(spec_item_type, sizeof(spec_item_type), "%s", armor_list[specific].name);
     break;
   case CRAFT_TYPE_INSTRUMENT:
-    snprintf(spec_item_type, sizeof(spec_item_type), "%s",
-             crafting_instrument_types[GET_CRAFT(ch).crafting_specific]);
+    if (specific > 0 && specific < NUM_CRAFT_INSTRUMENT_TYPES)
+      snprintf(spec_item_type, sizeof(spec_item_type), "%s", crafting_instrument_types[specific]);
     break;
   case CRAFT_TYPE_MISC:
-    snprintf(spec_item_type, sizeof(spec_item_type), "%s",
-             crafting_misc_types[GET_CRAFT(ch).crafting_specific]);
+    if (specific > 0 && specific < NUM_CRAFT_MISC_TYPES)
+      snprintf(spec_item_type, sizeof(spec_item_type), "%s", crafting_misc_types[specific]);
     break;
   default:
     break;
@@ -2357,15 +2407,13 @@ void show_current_craft(struct char_data *ch)
 
   send_to_char(ch, "\tCCurrent Craft Project:\tn\r\n");
   send_to_char(ch, "\tc   GENERAL INFO\tn\r\n");
-  send_to_char(ch, "-- craft type: %s\r\n", crafting_types[GET_CRAFT(ch).crafting_item_type]);
+  send_to_char(ch, "-- craft type: %s\r\n",
+               type >= 0 && type < NUM_CRAFT_TYPES ? crafting_types[type] : "unknown");
   send_to_char(ch, "-- item type : %s\r\n", spec_item_type);
-  if (GET_CRAFT(ch).crafting_item_type && GET_CRAFT(ch).crafting_specific &&
-      GET_CRAFT(ch).crafting_recipe)
-    send_to_char(ch, "-- variant   : %s\r\n",
-                 GET_CRAFT(ch).craft_variant == -1
-                     ? "not-selected"
-                     : crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                           .variant_descriptions[GET_CRAFT(ch).craft_variant]);
+  if (project.recipe != NULL)
+    send_to_char(ch, "-- variant   : %s\r\n", project.recipe->variant_descriptions[variant]);
+  else if (type && specific)
+    send_to_char(ch, "-- variant   : not-selected\r\n");
   send_to_char(ch, "\r\n");
   send_to_char(ch, "\tc   DESCRIPTIONS: \tn\r\n");
   // send_to_char(ch, "-- keywords  : %s\r\n", GET_CRAFT(ch).keywords != NULL ? (strlen(GET_CRAFT(ch).keywords) < 5 ? " " : GET_CRAFT(ch).keywords) : " ");
@@ -2387,47 +2435,25 @@ void show_current_craft(struct char_data *ch)
                (strstr(extra_desc, "(null)")) ? "not set" : extra_desc);
   send_to_char(ch, "\r\n");
   send_to_char(ch, "\tc   MATERIALS: \tn\r\n");
-  if (GET_CRAFT(ch).crafting_item_type && GET_CRAFT(ch).crafting_specific &&
-      GET_CRAFT(ch).craft_variant != -1 && GET_CRAFT(ch).crafting_recipe)
+  if (project.recipe != NULL)
   {
-    base_group = crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                     .materials[0][GET_CRAFT(ch).craft_variant][0];
-    base_amount = crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                      .materials[0][GET_CRAFT(ch).craft_variant][1];
-    project_amount = GET_CRAFT(ch).materials[base_group][1];
-    if (base_group != CRAFT_GROUP_NONE)
+    for (i = 0; i < 3; i++)
     {
-      send_to_char(ch, "-- %d %-12s: %d %s allocated (%s%d level adjustment)\r\n", base_amount,
+      int base_amount, project_amount, project_material, material_adjust;
+
+      base_group = project.recipe->materials[i][variant][0];
+      if (base_group == CRAFT_GROUP_NONE)
+        continue;
+      base_amount = project.recipe->materials[i][variant][1];
+      project_amount = GET_CRAFT(ch).materials[base_group][1];
+      project_material = GET_CRAFT(ch).materials[base_group][0];
+      material_adjust = -craft_material_level_adjustment(project_material);
+      send_to_char(ch, "-- %d %-12s: %d %s allocated (%+d level adjustment)\r\n", base_amount,
                    crafting_material_groups[base_group], project_amount,
-                   project_material ? crafting_materials[project_material] : "units",
-                   -craft_material_level_adjustment(project_material) > 0 ? "+" : "",
-                   -craft_material_level_adjustment(project_material));
-    }
-    base_group = crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                     .materials[1][GET_CRAFT(ch).craft_variant][0];
-    base_amount = crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                      .materials[1][GET_CRAFT(ch).craft_variant][1];
-    project_amount = GET_CRAFT(ch).materials[base_group][1];
-    if (base_group != CRAFT_GROUP_NONE)
-    {
-      send_to_char(ch, "-- %d %-12s: %d %s allocated (%s%d level adjustment)\r\n", base_amount,
-                   crafting_material_groups[base_group], project_amount,
-                   project_material ? crafting_materials[project_material] : "units",
-                   - -craft_material_level_adjustment(project_material) > 0 ? "+" : "",
-                   -craft_material_level_adjustment(project_material));
-    }
-    base_group = crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                     .materials[2][GET_CRAFT(ch).craft_variant][0];
-    base_amount = crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                      .materials[2][GET_CRAFT(ch).craft_variant][1];
-    project_amount = GET_CRAFT(ch).materials[base_group][1];
-    if (base_group != CRAFT_GROUP_NONE)
-    {
-      send_to_char(ch, "-- %d %-12s: %d %s allocated (%s%d level adjustment)\r\n", base_amount,
-                   crafting_material_groups[base_group], project_amount,
-                   project_material ? crafting_materials[project_material] : "units",
-                   -craft_material_level_adjustment(project_material) > 0 ? "+" : "",
-                   -craft_material_level_adjustment(project_material));
+                   project_material > CRAFT_MAT_NONE && project_material < NUM_CRAFT_MATS
+                       ? crafting_materials[project_material]
+                       : "units",
+                   material_adjust);
     }
     send_to_char(
         ch, "-- Final level adjustment for material quality: %s%d. (average of all materials)\r\n",
@@ -2535,31 +2561,23 @@ void show_current_craft(struct char_data *ch)
     send_to_char(ch, "-- none\r\n");
   }
 
-  /* Setup reads the variant's materials, so it needs a variant. */
-  if (GET_CRAFT(ch).crafting_item_type && GET_CRAFT(ch).crafting_specific &&
-      GET_CRAFT(ch).craft_variant >= 0)
+  if (project.recipe != NULL)
   {
-    /* Only the recorded level, DC and skill are wanted, not the object. */
-    if ((preview = setup_craft_project_object(ch)) != NULL)
-      extract_obj(preview);
-    skill = GET_CRAFT(ch).skill_type;
-    dc = GET_CRAFT(ch).dc + get_craft_level_adjust_dc_change(GET_CRAFT(ch).level_adjust);
-    send_to_char(ch, "\r\n");
-    send_to_char(ch, "Skill Required: %s [rank %d].\r\n", ability_names[skill],
-                 get_craft_skill_value(ch, skill));
-    if (GET_CRAFT(ch).level_adjust)
-      send_to_char(ch, "Level Adjust  : %s%d (%s%d to dc).\r\n",
-                   GET_CRAFT(ch).level_adjust > 0 ? "+" : "", GET_CRAFT(ch).level_adjust,
-                   get_craft_level_adjust_dc_change(GET_CRAFT(ch).level_adjust) > 0 ? "+" : "",
-                   get_craft_level_adjust_dc_change(GET_CRAFT(ch).level_adjust));
-    send_to_char(ch, "Project DC    : %d.\r\n", dc);
-    send_to_char(ch, "Object Level  : %d.\r\n", GET_CRAFT(ch).obj_level);
-    send_to_char(ch, "\r\n");
+    send_to_char(ch, "\r\nSkill Required: %s [rank %d].\r\n", ability_names[project.skill],
+                 get_craft_skill_value(ch, project.skill));
+    if (project.prototype != NOTHING && craft_level_adjust_valid(adjust))
+    {
+      if (adjust)
+        send_to_char(ch, "Level Adjust  : %+d (%+d to dc).\r\n", adjust,
+                     get_craft_level_adjust_dc_change(adjust));
+      send_to_char(ch, "Project DC    : %d.\r\n", project.dc);
+      send_to_char(ch, "Object Level  : %d.\r\n", project.level);
+    }
   }
 
   send_to_char(ch, "\r\n");
 
-  if (!is_craft_ready(ch, FALSE))
+  if (!validate_craft_project(ch, &project, FALSE))
   {
     send_to_char(ch, "\tRThis craft is not yet ready to begin. Type 'craft check' to see what's "
                      "missing.\tn\r\n");
@@ -2953,15 +2971,15 @@ void reset_crafting_obj(struct char_data *ch)
   GET_CRAFT(ch).craft_obj_rnum = NOTHING;
 }
 
-bool is_craft_ready(struct char_data *ch, bool verbose)
+static bool validate_craft_project(struct char_data *ch,
+                                   const struct craft_project_details *project, bool verbose)
 {
   bool ready = TRUE;
   int i = 0;
   int required = 0;
-  ;
   int location = 0, modifier = 0, bonus_type = 0, specific = 0;
-  int base_group, base_amount, project_amount;
-  int skill = 0, level;
+  int variant = GET_CRAFT(ch).craft_variant;
+  int skill = project->skill;
 
   if (verbose)
     send_to_char(ch, "\r\n");
@@ -3006,52 +3024,19 @@ bool is_craft_ready(struct char_data *ch, bool verbose)
       send_to_char(ch, "The crafting variant type is not set.\r\n");
   }
 
-  if (GET_CRAFT(ch).crafting_item_type && GET_CRAFT(ch).crafting_specific &&
-      GET_CRAFT(ch).craft_variant != -1 && GET_CRAFT(ch).crafting_recipe)
+  if (project->recipe != NULL)
   {
-    base_group = crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                     .materials[0][GET_CRAFT(ch).craft_variant][0];
-    base_amount = crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                      .materials[0][GET_CRAFT(ch).craft_variant][1];
-    project_amount = GET_CRAFT(ch).materials[base_group][1];
-    if (base_group != CRAFT_GROUP_NONE)
+    for (i = 0; i < 3; i++)
     {
-      if (project_amount < base_amount)
+      int base_group = project->recipe->materials[i][variant][0];
+      int base_amount = project->recipe->materials[i][variant][1];
+
+      if (base_group != CRAFT_GROUP_NONE && GET_CRAFT(ch).materials[base_group][1] < base_amount)
       {
         ready = FALSE;
         if (verbose)
           send_to_char(ch, "The project requires %d unit%s of %s allocated\r\n", base_amount,
-                       base_amount == 1 ? "s" : "", crafting_material_groups[base_group]);
-      }
-    }
-    base_group = crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                     .materials[1][GET_CRAFT(ch).craft_variant][0];
-    base_amount = crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                      .materials[1][GET_CRAFT(ch).craft_variant][1];
-    project_amount = GET_CRAFT(ch).materials[base_group][1];
-    if (base_group != CRAFT_GROUP_NONE)
-    {
-      if (project_amount < base_amount)
-      {
-        ready = FALSE;
-        if (verbose)
-          send_to_char(ch, "The project requires %d unit%s of %s allocated\r\n", base_amount,
-                       base_amount == 1 ? "s" : "", crafting_material_groups[base_group]);
-      }
-    }
-    base_group = crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                     .materials[2][GET_CRAFT(ch).craft_variant][0];
-    base_amount = crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                      .materials[2][GET_CRAFT(ch).craft_variant][1];
-    project_amount = GET_CRAFT(ch).materials[base_group][1];
-    if (base_group != CRAFT_GROUP_NONE)
-    {
-      if (project_amount < base_amount)
-      {
-        ready = FALSE;
-        if (verbose)
-          send_to_char(ch, "The project requires %d unit%s of %s allocated\r\n", base_amount,
-                       base_amount == 1 ? "s" : "", crafting_material_groups[base_group]);
+                       base_amount == 1 ? "" : "s", crafting_material_groups[base_group]);
       }
     }
   }
@@ -3132,11 +3117,7 @@ bool is_craft_ready(struct char_data *ch, bool verbose)
     }
   }
 
-  /* The level adjustment moves the object level, so the adjusted level is what must fit. A saved
-   * adjustment outside the range the command accepts is refused here. */
-  level = get_craft_project_level(ch) + GET_CRAFT(ch).level_adjust;
-  if (GET_CRAFT(ch).level_adjust < -CRAFT_LEVEL_ADJUST_MAX ||
-      GET_CRAFT(ch).level_adjust > CRAFT_LEVEL_ADJUST_MAX)
+  if (!craft_level_adjust_valid(GET_CRAFT(ch).level_adjust))
   {
     if (verbose)
       send_to_char(ch,
@@ -3145,7 +3126,7 @@ bool is_craft_ready(struct char_data *ch, bool verbose)
                    -CRAFT_LEVEL_ADJUST_MAX, CRAFT_LEVEL_ADJUST_MAX);
     ready = FALSE;
   }
-  else if (level > 30)
+  else if (project->prototype != NOTHING && project->level > 30)
   {
     if (verbose)
       send_to_char(ch, "The object level based on the existing bonuses and enhancement bonus "
@@ -3154,7 +3135,7 @@ bool is_craft_ready(struct char_data *ch, bool verbose)
                        "the level adjustment, or try adding higher quality materials.\r\n");
     ready = FALSE;
   }
-  else if (level < 1)
+  else if (project->prototype != NOTHING && project->level < 1)
   {
     if (verbose)
       send_to_char(ch, "The level adjustment would take the object below level 1. Raise it with "
@@ -3163,7 +3144,6 @@ bool is_craft_ready(struct char_data *ch, bool verbose)
   }
 
   /* The recipe variant decides the skill, and with it the tool and the station. */
-  skill = get_craft_project_skill(ch);
   if (skill == 0)
   {
     ready = FALSE;
@@ -3187,7 +3167,29 @@ bool is_craft_ready(struct char_data *ch, bool verbose)
     }
   }
 
+  if (project->recipe != NULL && project->prototype == NOTHING)
+  {
+    ready = FALSE;
+    if (verbose)
+      send_to_char(
+          ch, "This item's crafting template is unavailable. Please inform a staff member.\r\n");
+  }
+  else if (ready && 20 + get_craft_check_modifier(ch, skill) < project->dc)
+  {
+    ready = FALSE;
+    if (verbose)
+      send_to_char(ch, "You don't have the skill to craft %s.\r\n",
+                   GET_CRAFT(ch).short_description);
+  }
+
   return ready;
+}
+
+bool is_craft_ready(struct char_data *ch, bool verbose)
+{
+  struct craft_project_details project = inspect_craft_project(ch);
+
+  return validate_craft_project(ch, &project, verbose);
 }
 
 /* The equipment slot that holds the tool for a crafting or harvesting skill, or -1. Hunting and
@@ -3263,33 +3265,17 @@ static int get_craft_check_modifier(struct char_data *ch, int skill)
 
 void begin_current_craft(struct char_data *ch)
 {
-  struct obj_data *preview;
-  int skill, dc, seconds;
+  struct craft_project_details project = inspect_craft_project(ch);
+  int seconds;
 
-  if (!is_craft_ready(ch, TRUE))
+  if (!validate_craft_project(ch, &project, TRUE))
   {
     send_to_char(ch, "\tCPlease fix the above errors before continuing.\tn\r\n");
     return;
   }
 
-  /* Setup records the skill and DC; refuse a DC no roll can reach before the timer starts. */
-  if ((preview = setup_craft_project_object(ch)) == NULL)
-  {
-    log("SYSERR: begin_current_craft could not build the project object");
-    send_to_char(ch, "Your project could not be prepared. Please inform a staff member.\r\n");
-    return;
-  }
-  extract_obj(preview);
-  skill = GET_CRAFT(ch).skill_type;
-  dc = GET_CRAFT(ch).dc + get_craft_level_adjust_dc_change(GET_CRAFT(ch).level_adjust);
-  if ((20 + get_craft_check_modifier(ch, skill)) < dc)
-  {
-    send_to_char(ch, "You don't have the skill to craft %s.\r\n", GET_CRAFT(ch).short_description);
-    return;
-  }
-
   /* Apply rapid talent reduction, but don't go below 1 second */
-  seconds = CREATE_BASE_TIME - get_rapid_talent_bonus(ch, skill);
+  seconds = CREATE_BASE_TIME - get_rapid_talent_bonus(ch, project.skill);
   if (seconds < 1)
     seconds = 1;
 
@@ -3302,7 +3288,7 @@ void begin_current_craft(struct char_data *ch)
   act("$n starts crafting.", FALSE, ch, 0, 0, TO_ROOM);
 }
 
-void set_craft_item_descs(struct char_data *ch, struct obj_data *obj)
+static void set_craft_item_descs(struct char_data *ch, struct obj_data *obj)
 {
   obj->name = strdup(GET_CRAFT(ch).keywords);
   obj->short_description = strdup(GET_CRAFT(ch).short_description);
@@ -3320,7 +3306,7 @@ void set_craft_item_descs(struct char_data *ch, struct obj_data *obj)
   }
 }
 
-void set_craft_item_affects(struct char_data *ch, struct obj_data *obj)
+static void set_craft_item_affects(struct char_data *ch, struct obj_data *obj)
 {
   int i = 0;
 
@@ -3336,7 +3322,7 @@ void set_craft_item_affects(struct char_data *ch, struct obj_data *obj)
   }
 }
 
-void set_craft_item_flags(struct char_data *ch __attribute__((unused)), struct obj_data *obj)
+static void set_craft_item_flags(struct obj_data *obj)
 {
   SET_OBJ_FLAG(obj, ITEM_CRAFTED);
   SET_OBJ_FLAG(obj, ITEM_IDENTIFIED);
@@ -4376,87 +4362,6 @@ bool craft_mote_add(struct char_data *ch, int mote, int quantity)
   return true;
 }
 
-struct obj_data *setup_craft_weapon(struct char_data *ch, int w_type)
-{
-  struct obj_data *obj;
-  int dc = 0;
-
-  if ((obj = read_object(WEAPON_PROTO, VIRTUAL)) == NULL)
-  {
-    return NULL;
-  }
-
-  // set up default values for the weapon type
-  set_weapon_object(obj, w_type);
-
-  // set descriptions
-  set_craft_item_descs(ch, obj);
-
-  // set obj affects
-  set_craft_item_affects(ch, obj);
-
-  // set enhancement bonus
-  GET_OBJ_VAL(obj, 4) = GET_CRAFT(ch).enhancement;
-
-  // set obj flags
-  set_craft_item_flags(ch, obj);
-
-  // set the obj material to the main craft material used
-  GET_OBJ_MATERIAL(obj) = craft_material_to_obj_material(
-      GET_CRAFT(ch).materials[crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                                  .materials[0][GET_CRAFT(ch).craft_variant][0]][0]);
-
-  GET_CRAFT(ch).obj_level = MAX(1, GET_OBJ_LEVEL(obj) = get_craft_obj_level(obj, ch));
-
-  dc = (CREATE_BASE_DC + GET_OBJ_LEVEL(obj) - GET_CRAFT(ch).level_adjust);
-
-  GET_CRAFT(ch).skill_type = get_craft_project_skill(ch);
-  GET_CRAFT(ch).dc = dc;
-
-  return obj;
-}
-
-struct obj_data *setup_craft_armor(struct char_data *ch, int a_type)
-{
-  struct obj_data *obj;
-  int dc = 0;
-
-  if ((obj = read_object(ARMOR_PROTO, VIRTUAL)) == NULL)
-  {
-    return NULL;
-  }
-
-  // set up default values for the weapon type
-  set_armor_object(obj, a_type);
-
-  // set descriptions
-  set_craft_item_descs(ch, obj);
-
-  // set obj affects
-  set_craft_item_affects(ch, obj);
-
-  // set enhancement bonus
-  GET_OBJ_VAL(obj, 4) = GET_CRAFT(ch).enhancement;
-
-  // set obj flags
-  set_craft_item_flags(ch, obj);
-
-  // set the obj material to the main craft material used
-  // GET_OBJ_MATERIAL(obj) = craft_material_to_obj_material(GET_CRAFT(ch).materials[0][0]);
-  GET_OBJ_MATERIAL(obj) = craft_material_to_obj_material(
-      GET_CRAFT(ch).materials[crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                                  .materials[0][GET_CRAFT(ch).craft_variant][0]][0]);
-
-  GET_CRAFT(ch).obj_level = MAX(1, GET_OBJ_LEVEL(obj) = get_craft_obj_level(obj, ch));
-
-  dc = (CREATE_BASE_DC + GET_OBJ_LEVEL(obj) - GET_CRAFT(ch).level_adjust);
-
-  GET_CRAFT(ch).skill_type = get_craft_project_skill(ch);
-  GET_CRAFT(ch).dc = dc;
-
-  return obj;
-}
-
 void set_craft_instrument_object(struct obj_data *obj, struct char_data *ch)
 {
   int wear_inc;
@@ -4516,83 +4421,9 @@ int craft_instrument_type_to_actual(int type)
   return INSTRUMENT_LYRE; // default to lyre if not found
 }
 
-struct obj_data *setup_craft_instrument(struct char_data *ch, int a_type __attribute__((unused)))
+static obj_vnum craft_misc_spec_to_vnum(int s_type)
 {
-  struct obj_data *obj;
-  int dc = 0;
-
-  if ((obj = read_object(INSTRUMENT_PROTO, VIRTUAL)) == NULL)
-  {
-    return NULL;
-  }
-
-  // set up default values for the weapon type
-  set_craft_instrument_object(obj, ch);
-
-  // set descriptions
-  set_craft_item_descs(ch, obj);
-
-  // set obj affects
-  set_craft_item_affects(ch, obj);
-
-  // set obj flags
-  set_craft_item_flags(ch, obj);
-
-  // set the obj material to the main craft material used
-  // GET_OBJ_MATERIAL(obj) = craft_material_to_obj_material(GET_CRAFT(ch).materials[0][0]);
-  GET_OBJ_MATERIAL(obj) = craft_material_to_obj_material(
-      GET_CRAFT(ch).materials[crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                                  .materials[0][GET_CRAFT(ch).craft_variant][0]][0]);
-
-  GET_CRAFT(ch).obj_level = MAX(1, GET_OBJ_LEVEL(obj) = (get_craft_obj_level(obj, ch) +
-                                                         get_crafting_instrument_dc_modifier(ch)));
-
-  dc = (CREATE_BASE_DC + GET_OBJ_LEVEL(obj) - GET_CRAFT(ch).level_adjust);
-
-  GET_CRAFT(ch).skill_type = get_craft_project_skill(ch);
-  GET_CRAFT(ch).dc = dc;
-
-  return obj;
-}
-
-struct obj_data *setup_craft_misc(struct char_data *ch, int vnum)
-{
-  struct obj_data *obj;
-  int dc = 0;
-
-  if ((obj = read_object(vnum, VIRTUAL)) == NULL)
-  {
-    return NULL;
-  }
-
-  // set descriptions
-  set_craft_item_descs(ch, obj);
-
-  // set obj affects
-  set_craft_item_affects(ch, obj);
-
-  // set obj flags
-  set_craft_item_flags(ch, obj);
-
-  // set the obj material to the main craft material used
-  // GET_OBJ_MATERIAL(obj) = craft_material_to_obj_material(GET_CRAFT(ch).materials[0][0]);
-  GET_OBJ_MATERIAL(obj) = craft_material_to_obj_material(
-      GET_CRAFT(ch).materials[crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                                  .materials[0][GET_CRAFT(ch).craft_variant][0]][0]);
-
-  GET_CRAFT(ch).obj_level = MAX(1, GET_OBJ_LEVEL(obj) = get_craft_obj_level(obj, ch));
-
-  dc = (CREATE_BASE_DC + GET_OBJ_LEVEL(obj) - GET_CRAFT(ch).level_adjust);
-
-  GET_CRAFT(ch).skill_type = get_craft_project_skill(ch);
-  GET_CRAFT(ch).dc = dc;
-
-  return obj;
-}
-
-int craft_misc_spec_to_vnum(int s_type)
-{
-  int vnum = 0;
+  obj_vnum vnum = NOTHING;
 
   switch (s_type)
   {
@@ -4631,7 +4462,6 @@ int craft_misc_spec_to_vnum(int s_type)
     break;
   case CRAFT_MISC_ANKLET:
     vnum = ANKLET_MOLD;
-    break;
     break;
   default:
     break;
@@ -4733,36 +4563,79 @@ void process_craft_critical_success(struct char_data *ch, struct obj_data *obj)
   (void)bonus_increases;
 }
 
+static struct obj_data *build_craft_project_object(struct char_data *ch,
+                                                   const struct craft_project_details *project)
+{
+  struct obj_data *obj = read_object(project->prototype, REAL);
+  int specific = project->recipe->practical_type;
+  int group = project->recipe->materials[0][GET_CRAFT(ch).craft_variant][0];
+
+  if (obj == NULL)
+    return NULL;
+
+  switch (project->recipe->object_type)
+  {
+  case ITEM_WEAPON:
+    set_weapon_object(obj, specific);
+    GET_OBJ_VAL(obj, 4) = GET_CRAFT(ch).enhancement;
+    break;
+  case ITEM_ARMOR:
+    set_armor_object(obj, specific);
+    GET_OBJ_VAL(obj, 4) = GET_CRAFT(ch).enhancement;
+    break;
+  case ITEM_INSTRUMENT:
+    set_craft_instrument_object(obj, ch);
+    break;
+  case ITEM_WORN:
+    if (GET_OBJ_VNUM(obj) == ITEM_PROTOTYPE)
+    {
+      GET_OBJ_TYPE(obj) = ITEM_WORN;
+      memset(GET_OBJ_WEAR(obj), 0, sizeof(obj->obj_flags.wear_flags));
+      SET_BIT_AR(GET_OBJ_WEAR(obj), ITEM_WEAR_TAKE);
+      SET_BIT_AR(GET_OBJ_WEAR(obj), project->recipe->object_subtype);
+    }
+    break;
+  }
+
+  set_craft_item_descs(ch, obj);
+  set_craft_item_affects(ch, obj);
+  set_craft_item_flags(obj);
+  GET_OBJ_MATERIAL(obj) = craft_material_to_obj_material(GET_CRAFT(ch).materials[group][0]);
+  GET_OBJ_LEVEL(obj) = project->level;
+
+  return obj;
+}
+
 static void create_craft_project_item(struct char_data *ch)
 {
+  struct craft_project_details project = inspect_craft_project(ch);
   struct obj_data *obj;
-  int skill, dc;
 
-  /* The project may have changed since it started; only a fully paid project yields an item. */
-  if (!is_craft_ready(ch, FALSE))
+  /* The project may have changed while the timer ran. */
+  if (!validate_craft_project(ch, &project, TRUE))
   {
     send_to_char(ch, "Your project is no longer complete, so nothing was made. Type 'craft check' "
                      "to see what is missing.\r\n");
     return;
   }
 
-  if ((obj = setup_craft_project_object(ch)) == NULL)
+  if ((obj = build_craft_project_object(ch, &project)) == NULL)
   {
-    log("SYSERR: craft_create_complete could not build the project object");
+    log("SYSERR: craft completion could not build project object from rnum %" PRI_IDX,
+        project.prototype);
+    send_to_char(ch, "Your project could not be completed. Please inform a staff member.\r\n");
     return;
   }
 
-  skill = GET_CRAFT(ch).skill_type;
-  dc = GET_CRAFT(ch).dc + get_craft_level_adjust_dc_change(GET_CRAFT(ch).level_adjust);
-
-  /* skill check to determine success or failure */
-  if (!create_craft_skill_check(ch, obj, skill, "craft", CREATE_BASE_EXP / 2, dc, CR_RESET_ITEM))
+  if (!create_craft_skill_check(ch, obj, project.skill, "craft", CREATE_BASE_EXP / 2, project.dc,
+                                CR_RESET_ITEM))
   {
     extract_obj(obj);
     return;
   }
 
-  gain_craft_exp(ch, MAX(CREATE_BASE_EXP, GET_OBJ_LEVEL(obj) * CREATE_BASE_EXP), skill, TRUE);
+  gain_craft_exp(ch, MAX(CREATE_BASE_EXP, GET_OBJ_LEVEL(obj) * CREATE_BASE_EXP), project.skill,
+                 TRUE);
 
   /* Check for critical success before giving to player */
   process_craft_critical_success(ch, obj);
@@ -7348,74 +7221,36 @@ int get_level_adjustment_by_enhancement_bonus(int bonus_amt)
   return (int)(bonus_amt * 3.75);
 }
 
-int get_craft_obj_level(struct obj_data *obj, struct char_data *ch)
+static int craft_project_base_level(struct char_data *ch, const struct obj_data *prototype)
 {
-  if (!obj)
-    return 1;
-
-  int i = 0, level = 0;
+  int i, level = 0;
+  int type = GET_CRAFT(ch).crafting_item_type;
 
   for (i = 0; i < MAX_OBJ_AFFECT; i++)
   {
-    if (!is_valid_apply(obj->affected[i].location))
+    const struct obj_affected_type *affect = &GET_CRAFT(ch).affected[i];
+    int bonus_type = affect->bonus_type;
+
+    /* A project only overrides allocated slots. Loading the carrier converts its untyped
+     * affects to enhancement bonuses. */
+    if (affect->location == APPLY_NONE)
+    {
+      affect = &prototype->affected[i];
+      bonus_type =
+          affect->bonus_type == BONUS_TYPE_UNDEFINED ? BONUS_TYPE_ENHANCEMENT : affect->bonus_type;
+    }
+    if (!is_valid_apply(affect->location) || affect->modifier == 0 ||
+        (bonus_type != BONUS_TYPE_UNIVERSAL && bonus_type != BONUS_TYPE_ENHANCEMENT))
       continue;
-    if (obj->affected[i].modifier == 0)
-      continue;
-    if (obj->affected[i].bonus_type != BONUS_TYPE_UNIVERSAL &&
-        obj->affected[i].bonus_type != BONUS_TYPE_ENHANCEMENT)
-      continue;
-    level += get_level_adjustment_by_apply_and_modifier(
-        obj->affected[i].location, obj->affected[i].modifier, obj->affected[i].bonus_type);
-    // send_to_char(ch, "%s (%s) +%d = %d\r\n",
-    //     apply_types[obj->affected[i].location], bonus_types[obj->affected[i].bonus_type], obj->affected[i].modifier,
-    //     get_level_adjustment_by_apply_and_modifier(obj->affected[i].location, obj->affected[i].modifier, obj->affected[i].bonus_type));
+    level +=
+        get_level_adjustment_by_apply_and_modifier(affect->location, affect->modifier, bonus_type);
   }
 
-  if (GET_OBJ_TYPE(obj) == ITEM_WEAPON || GET_OBJ_TYPE(obj) == ITEM_ARMOR)
-  {
-    level += get_level_adjustment_by_enhancement_bonus(GET_OBJ_VAL(obj, 4));
-    // send_to_char(ch, "Enh +%d = %d\r\n", GET_OBJ_VAL(obj, 4), get_level_adjustment_by_enhancement_bonus(GET_OBJ_VAL(obj, 4)));
-  }
-
-  // material adjustment
-  level += get_craft_material_final_level_adjustment(ch);
-  // send_to_char(ch, "Material Adjustment = %d\r\n", get_craft_material_final_level_adjustment(ch));
-
-  // crafdter's attempted level adjustment
-  level += GET_CRAFT(ch).level_adjust;
-
-  return level;
-}
-
-int get_craft_project_level(struct char_data *ch)
-{
-  int i = 0, level = 0;
-
-  // bonuses
-  for (i = 0; i < MAX_OBJ_AFFECT; i++)
-  {
-    if (!is_valid_apply(GET_CRAFT(ch).affected[i].location))
-      continue;
-    if (GET_CRAFT(ch).affected[i].modifier == 0)
-      continue;
-    if (GET_CRAFT(ch).affected[i].bonus_type != BONUS_TYPE_UNIVERSAL &&
-        GET_CRAFT(ch).affected[i].bonus_type != BONUS_TYPE_ENHANCEMENT)
-      continue;
-    level += get_level_adjustment_by_apply_and_modifier(GET_CRAFT(ch).affected[i].location,
-                                                        GET_CRAFT(ch).affected[i].modifier,
-                                                        GET_CRAFT(ch).affected[i].bonus_type);
-  }
-
-  // enhancement bonus
-  if (GET_CRAFT(ch).crafting_item_type == CRAFT_TYPE_WEAPON ||
-      GET_CRAFT(ch).crafting_item_type == CRAFT_TYPE_ARMOR)
+  if (type == CRAFT_TYPE_WEAPON || type == CRAFT_TYPE_ARMOR)
     level += get_level_adjustment_by_enhancement_bonus(GET_CRAFT(ch).enhancement);
-
-  // material adjustment
-  level += get_craft_material_final_level_adjustment(ch);
-
-  if (GET_CRAFT(ch).crafting_item_type == CRAFT_TYPE_INSTRUMENT)
+  if (type == CRAFT_TYPE_INSTRUMENT)
     level += get_crafting_instrument_dc_modifier(ch);
+  level += get_craft_material_final_level_adjustment(ch);
 
   return MAX(1, level);
 }
