@@ -1804,7 +1804,7 @@ void objsave_imbue_gear(struct char_data *ch, struct obj_data *item, struct obj_
   imbue->essence = domain_event_object_handle(essence);
   imbue->original = item->wpn_spells[0];
   imbue->original_source = item->gear_spell_source;
-  for (int i = 0; i < IMBUE_RECEIPT_BYTES; i++)
+  for (size_t i = 0; i < sizeof(receipt); i++)
   {
     imbue->receipt[2 * i] = hex[receipt[i] >> 4];
     imbue->receipt[2 * i + 1] = hex[receipt[i] & 15];
