@@ -250,6 +250,7 @@ bool wilderness_pool_material(int material);
 int determine_random_material_group_by_sector_type(room_rnum sector);
 bool is_valid_craft_ability(int ability);
 bool is_valid_craft_feat(int feat);
+bool craft_object_has_feat_apply(const struct obj_data *obj);
 bool is_valid_craft_class(int ch_class, int location);
 bool reset_current_craft(struct char_data *ch, const char *arg2, bool verbose, bool reimburse);
 int craft_recipe_by_type(int type);

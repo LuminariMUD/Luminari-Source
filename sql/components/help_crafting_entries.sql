@@ -307,8 +307,9 @@ VALUES ('craft-bonuses', 'Usage: craft bonuses <slot 1-6> <location> <type> <mod
 
 Adds one of up to six object affects. Valid slots are 1 through 6. The location
 is an APPLY name; type is normally enhancement or universal, with natural armor
-and deflection also allowed for armor class. SPECIFIC identifies a skill, feat,
-or spell-slot class when that location requires one.
+and deflection also allowed for armor class. SPECIFIC identifies a skill or
+spell-slot class when that location requires one. Crafting cannot grant feats.
+To clear an old Grant-Feat bonus, use CRAFT BONUSES <slot> RESET.
 
 Fund each slot afterwards with CRAFT MOTES ADD <slot> (or NEWCRAFT MOTES ADD
 <slot>). CRAFT CHECK fails until every bonus slot has its motes.

@@ -96,6 +96,12 @@ spent, rolled, or delivered before completion.
 `eCRAFTING`, `eCRAFT`, and `eBREWING` keep their event ids behind
 `event_retired`; nothing schedules them.
 
+Player crafting projects cannot grant feats. The editor refuses Grant-Feat
+bonuses, including on saved projects. Clear an old slot with
+`craft bonuses <slot> reset` before continuing. Mold crafting checks the
+mold and crystal for feat grants before starting and again at completion.
+Catalog recipes apply the same rule to the output prototype.
+
 ## Mold creation
 
 A mold (`ITEM_MOLD` extra flag) becomes an item through the kit's `create` or

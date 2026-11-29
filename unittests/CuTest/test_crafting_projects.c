@@ -509,8 +509,7 @@ void Test_craft_pauldron_without_a_mold_completes_and_round_trips(CuTest *tc)
   if (obj != NULL && (file = tmpfile()) != NULL)
   {
     wrote = test_objsave_save_obj_record(obj, ch, file, 0) == 1;
-    rewind(file);
-    record = objsave_parse_objects(file);
+    record = fseek(file, 0, SEEK_SET) == 0 ? objsave_parse_objects(file) : NULL;
     fclose(file);
     if (record != NULL)
       loaded = record->obj;
@@ -543,6 +542,75 @@ void Test_craft_pauldron_without_a_mold_completes_and_round_trips(CuTest *tc)
   CuAssertTrue(tc, created);
   CuAssertTrue(tc, wrote);
   CuAssertTrue(tc, persisted);
+}
+
+void Test_craft_feat_grants_are_disabled_for_new_and_saved_projects(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct primary_activity_snapshot snapshot;
+  struct obj_affected_type feat = {APPLY_FEAT, 1, BONUS_TYPE_UNIVERSAL, FEAT_TOUGHNESS};
+  bool zero_refused, abbrev_refused, funding_refused, hidden, shown, checked, blocked, no_item,
+      reset, template_refused;
+
+  craft_project_begin(&f);
+  craft_project_ready_long_sword(ch);
+  SET_ABILITY(ch, ABILITY_CRAFT_WEAPONSMITHING, 40);
+
+  do_craft(ch, "bonuses 3 grant-feat universal 0", 0, 0);
+  zero_refused = craft_project_output_has(&f, "Feat grants are disabled") &&
+                 GET_CRAFT(ch).affected[2].location == APPLY_NONE;
+  craft_project_reset_output(&f);
+  do_craft(ch, "bonuses 3 grant-f universal 1 toughness", 0, 0);
+  abbrev_refused = craft_project_output_has(&f, "Feat grants are disabled") &&
+                   GET_CRAFT(ch).affected[2].location == APPLY_NONE;
+  craft_project_reset_output(&f);
+  do_craftbonuses(ch, "", 0, 0);
+  hidden = !craft_project_output_has(&f, "Grant-Feat") && craft_project_output_has(&f, "Strength");
+
+  GET_CRAFT(ch).affected[2] = feat;
+  craft_project_reset_output(&f);
+  do_craft(ch, "motes add 3", 0, 0);
+  funding_refused = craft_project_output_has(&f, "Feat grants are disabled") &&
+                    GET_CRAFT(ch).motes_required[2] == 0;
+  GET_CRAFT(ch).motes_required[2] = craft_motes_required(APPLY_FEAT, 1, BONUS_TYPE_UNIVERSAL, 0);
+  craft_project_reset_output(&f);
+  do_craft(ch, "show", 0, 0);
+  shown = craft_project_output_has(&f, "Grant-Feat is disabled") &&
+          craft_project_output_has(&f, "not yet ready");
+  craft_project_reset_output(&f);
+  do_craft(ch, "check", 0, 0);
+  checked = craft_project_output_has(&f, "Clear slot 3 with 'craft bonuses 3 reset'") &&
+            craft_project_output_has(&f, "not yet ready");
+  craft_project_reset_output(&f);
+  do_craft(ch, "start", 0, 0);
+  blocked = craft_project_output_has(&f, "Feat grants are disabled") &&
+            !primary_activity_snapshot(ch, &snapshot);
+  craft_create_complete(ch);
+  no_item = craft_project_live_objects() == 0 && ch->carrying == NULL &&
+            GET_CRAFT(ch).materials[CRAFT_GROUP_HARD_METALS][1] == 6;
+
+  do_craft(ch, "bonuses 3 reset", 0, 0);
+  reset = GET_CRAFT(ch).affected[2].location == APPLY_NONE &&
+          GET_CRAFT(ch).motes_required[2] == 0 && is_craft_ready(ch, false);
+
+  f.object_proto[real_object(WEAPON_PROTO)].affected[2] = feat;
+  craft_project_reset_output(&f);
+  do_craft(ch, "check", 0, 0);
+  template_refused = craft_project_output_has(&f, "crafting template grants a feat") &&
+                     craft_project_output_has(&f, "not yet ready");
+  craft_project_end(&f);
+
+  CuAssertTrue(tc, zero_refused);
+  CuAssertTrue(tc, abbrev_refused);
+  CuAssertTrue(tc, funding_refused);
+  CuAssertTrue(tc, hidden);
+  CuAssertTrue(tc, shown);
+  CuAssertTrue(tc, checked);
+  CuAssertTrue(tc, blocked);
+  CuAssertTrue(tc, no_item);
+  CuAssertTrue(tc, reset);
+  CuAssertTrue(tc, template_refused);
 }
 
 void Test_craft_readiness_reports_missing_carrier_and_preserves_the_project(CuTest *tc)
@@ -3143,7 +3211,8 @@ void Test_kit_create_makes_equipment_from_a_mold_and_balances(CuTest *tc)
   struct obj_data *kit, *mold, *crystal, *essence, *wood_mold;
   enum domain_event_status runtime;
   int create_cmd, objects_before, objects_after;
-  bool created_commands = false;
+  struct primary_activity_snapshot snapshot;
+  bool created_commands = false, feat_crystal_refused, feat_mold_refused;
   int mold_at_admission = -1, steel_at_admission = -1, gold_at_admission = -1;
   int mold_after = -1, level_after = -1, material_after = -1, str_after = -1, bonus_after = -1;
   int enhancement_after = -1, masterwork_after = -1, steel_after = -1, gold_after = -1;
@@ -3176,14 +3245,27 @@ void Test_kit_create_makes_equipment_from_a_mold_and_balances(CuTest *tc)
   CuAssertPtrNotNull(tc, essence);
   GET_OBJ_TYPE(crystal) = ITEM_CRYSTAL;
   GET_OBJ_LEVEL(crystal) = 4;
-  crystal->affected[0].location = APPLY_STR;
-  crystal->affected[0].modifier = 1;
+  crystal->affected[0].location = APPLY_FEAT;
+  crystal->affected[0].modifier = FEAT_TOUGHNESS;
   GET_OBJ_TYPE(essence) = ITEM_ESSENCE;
   GET_OBJ_LEVEL(essence) = 5;
   obj_to_obj(mold, kit);
   obj_to_obj(crystal, kit);
   obj_to_obj(essence, kit);
   objects_before = craft_project_live_objects();
+
+  crafting_kit(ch, kit, create_cmd, "a steel breastplate");
+  feat_crystal_refused = craft_project_output_has(&f, "Remove the affected crystal") &&
+                         !primary_activity_snapshot(ch, &snapshot);
+  craft_project_reset_output(&f);
+  crystal->affected[0].location = APPLY_STR;
+  crystal->affected[0].modifier = 1;
+  mold->affected[1].location = APPLY_FEAT;
+  mold->affected[1].modifier = FEAT_TOUGHNESS;
+  crafting_kit(ch, kit, create_cmd, "a steel breastplate");
+  feat_mold_refused = craft_project_output_has(&f, "Remove the affected mold") &&
+                      !primary_activity_snapshot(ch, &snapshot);
+  mold->affected[1] = (struct obj_affected_type){0};
 
   crafting_kit(ch, kit, create_cmd, "a steel breastplate");
   mold_at_admission = OBJ_FLAGGED(mold, ITEM_MOLD) && mold->in_obj == kit;
@@ -3227,6 +3309,8 @@ void Test_kit_create_makes_equipment_from_a_mold_and_balances(CuTest *tc)
 
   CuAssertIntEquals(tc, DOMAIN_EVENT_OK, runtime);
   CuAssertTrue(tc, create_cmd >= 0);
+  CuAssertTrue(tc, feat_crystal_refused);
+  CuAssertTrue(tc, feat_mold_refused);
   CuAssertIntEquals(tc, 1, mold_at_admission);
   CuAssertIntEquals(tc, 10, steel_at_admission);
   CuAssertIntEquals(tc, 1000, gold_at_admission);
@@ -3402,6 +3486,9 @@ void Test_catalog_craft_resolves_success_retry_and_failure(CuTest *tc)
   struct primary_activity_snapshot snapshot;
   enum domain_event_status runtime;
   FILE *file;
+  struct obj_affected_type *proto_bonus;
+  struct obj_affected_type feat = {APPLY_FEAT, FEAT_TOUGHNESS, BONUS_TYPE_UNIVERSAL, 0};
+  bool feat_refused, feat_blocked_at_completion;
   unsigned long seed, retry_seed = 0, failure_seed = 0;
   int r, objects_before, success_objects = -1, success_exp = -1, retry_active = -1;
   int retry_objects = -1, failure_active = -1, failure_objects = -1;
@@ -3423,6 +3510,21 @@ void Test_catalog_craft_resolves_success_retry_and_failure(CuTest *tc)
 
   /* Rank 40 reads as 200 on the legacy scale: it beats any roll up to 40. */
   SET_ABILITY(ch, ABILITY_CRAFT_WEAPONSMITHING, 40);
+  proto_bonus = &obj_proto[real_object(WEAPON_PROTO)].affected[0];
+  *proto_bonus = feat;
+  do_craft_with_kits(ch, "Plain Dagger", 0, 0);
+  feat_refused = craft_project_output_has(&f, "This recipe grants a feat") &&
+                 !primary_activity_snapshot(ch, &snapshot);
+  craft_project_reset_output(&f);
+  *proto_bonus = (struct obj_affected_type){0};
+  do_craft_with_kits(ch, "Plain Dagger", 0, 0);
+  *proto_bonus = feat;
+  craft_project_advance_seconds(12);
+  feat_blocked_at_completion = craft_project_output_has(&f, "This recipe grants a feat") &&
+                               !primary_activity_snapshot(ch, &snapshot) &&
+                               craft_project_live_objects() == objects_before;
+  *proto_bonus = (struct obj_affected_type){0};
+
   do_craft_with_kits(ch, "Plain Dagger", 0, 0);
   CuAssertTrue(tc, primary_activity_snapshot(ch, &snapshot));
   craft_project_advance_seconds(12);
@@ -3460,6 +3562,8 @@ void Test_catalog_craft_resolves_success_retry_and_failure(CuTest *tc)
   craft_project_end(&f);
 
   CuAssertIntEquals(tc, DOMAIN_EVENT_OK, runtime);
+  CuAssertTrue(tc, feat_refused);
+  CuAssertTrue(tc, feat_blocked_at_completion);
   CuAssertTrue(tc, retry_seed && failure_seed);
   CuAssertIntEquals(tc, 1, success_objects);
   CuAssertTrue(tc, success_exp > 0);

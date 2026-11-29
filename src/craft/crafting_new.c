@@ -1441,6 +1441,11 @@ void set_crafting_motes(struct char_data *ch, const char *argument)
     // bonus array is 0-5, but for user simplicity we have them enter in 1-6
     slot--;
 
+    if (GET_CRAFT(ch).affected[slot].location == APPLY_FEAT && is_abbrev(arg1, "add"))
+    {
+      send_to_char(ch, "Feat grants are disabled for crafting.\r\n");
+      return;
+    }
     if (!is_valid_apply(GET_CRAFT(ch).affected[slot].location) ||
         GET_CRAFT(ch).affected[slot].modifier == 0)
     {
@@ -1899,6 +1904,11 @@ static void set_crafting_bonuses(struct char_data *ch, const char *argument)
   }
 
   location = i;
+  if (location == APPLY_FEAT)
+  {
+    send_to_char(ch, "Feat grants are disabled for crafting.\r\n");
+    return;
+  }
 
   wear_loc = get_craft_wear_loc(ch);
 
@@ -2039,33 +2049,6 @@ static void set_crafting_bonuses(struct char_data *ch, const char *argument)
       }
       specific = i;
       snprintf(spectext, sizeof(spectext), "%s", ability_names[specific]);
-      break;
-    case APPLY_FEAT:
-      for (i = 1; i < FEAT_LAST_FEAT; i++)
-      {
-        if (!is_valid_craft_feat(i))
-          continue;
-        snprintf(temp, sizeof(temp), "%s", feat_list[i].name);
-        for (j = 0; (size_t)j < strlen(temp); j++)
-        {
-          temp[j] = (char)tolower(temp[j]);
-        }
-        if (is_abbrev(arg5, temp))
-          break;
-      }
-      if (i >= FEAT_LAST_FEAT)
-      {
-        send_to_char(
-            ch,
-            "That is not a valid feat. For a list of feats type: feats all\r\n"
-            "Note that not all feats are allowed on gear. A general rule is:\r\n"
-            "-- not epic, not a class or race feat, doesn't require a specific subtype\r\n"
-            "-- such as weapon focus or skill focus, is of type general, combat, spellcasting,\r\n"
-            "psionic, metamagic and teamwork.\r\n");
-        return;
-      }
-      specific = i;
-      snprintf(spectext, sizeof(spectext), "%s", feat_list[specific].name);
       break;
     case APPLY_SPELL_CIRCLE_1:
     case APPLY_SPELL_CIRCLE_2:
@@ -2289,6 +2272,7 @@ struct craft_project_details
 {
   const struct craft_recipe_data *recipe;
   obj_rnum prototype;
+  int variant;
   int skill;
   int level;
   int dc;
@@ -2313,8 +2297,12 @@ static struct craft_project_details inspect_craft_project(struct char_data *ch)
   int type = GET_CRAFT(ch).crafting_item_type;
   int specific = GET_CRAFT(ch).crafting_specific;
   int recipe = GET_CRAFT(ch).crafting_recipe;
+  int variant = GET_CRAFT(ch).craft_variant;
   int adjust = GET_CRAFT(ch).level_adjust;
   obj_vnum vnum;
+
+  if (variant < 0 || variant >= NUM_CRAFT_VARIANTS)
+    return project;
 
   project.skill = get_craft_project_skill(ch);
   if (!project.skill || !specific ||
@@ -2326,6 +2314,7 @@ static struct craft_project_details inspect_craft_project(struct char_data *ch)
   }
 
   project.recipe = &crafting_recipes[recipe];
+  project.variant = variant;
   switch (type)
   {
   case CRAFT_TYPE_WEAPON:
@@ -2369,7 +2358,6 @@ void show_current_craft(struct char_data *ch)
   int difficulty_motes = 0, effectiveness_motes = 0, breakability_motes = 0;
   int type = GET_CRAFT(ch).crafting_item_type;
   int specific = GET_CRAFT(ch).crafting_specific;
-  int variant = GET_CRAFT(ch).craft_variant;
   int adjust = GET_CRAFT(ch).level_adjust;
   struct craft_project_details project = inspect_craft_project(ch);
 
@@ -2411,7 +2399,8 @@ void show_current_craft(struct char_data *ch)
                type >= 0 && type < NUM_CRAFT_TYPES ? crafting_types[type] : "unknown");
   send_to_char(ch, "-- item type : %s\r\n", spec_item_type);
   if (project.recipe != NULL)
-    send_to_char(ch, "-- variant   : %s\r\n", project.recipe->variant_descriptions[variant]);
+    send_to_char(ch, "-- variant   : %s\r\n",
+                 project.recipe->variant_descriptions[project.variant]);
   else if (type && specific)
     send_to_char(ch, "-- variant   : not-selected\r\n");
   send_to_char(ch, "\r\n");
@@ -2441,10 +2430,10 @@ void show_current_craft(struct char_data *ch)
     {
       int base_amount, project_amount, project_material, material_adjust;
 
-      base_group = project.recipe->materials[i][variant][0];
+      base_group = project.recipe->materials[i][project.variant][0];
       if (base_group == CRAFT_GROUP_NONE)
         continue;
-      base_amount = project.recipe->materials[i][variant][1];
+      base_amount = project.recipe->materials[i][project.variant][1];
       project_amount = GET_CRAFT(ch).materials[base_group][1];
       project_material = GET_CRAFT(ch).materials[base_group][0];
       material_adjust = -craft_material_level_adjustment(project_material);
@@ -2512,18 +2501,21 @@ void show_current_craft(struct char_data *ch)
   send_to_char(ch, "\r\n");
   send_to_char(ch, "\tc   BONUSES:\tn\r\n");
 
-  for (i = 0; i < 6; i++)
+  for (i = 0; i < MAX_OBJ_AFFECT; i++)
   {
     if (GET_CRAFT(ch).affected[i].location != APPLY_NONE)
     {
       found = TRUE;
+      if (GET_CRAFT(ch).affected[i].location == APPLY_FEAT)
+      {
+        send_to_char(
+            ch, "-- slot %d: Grant-Feat is disabled. Clear it with 'craft bonuses %d reset'.\r\n",
+            i + 1, i + 1);
+        continue;
+      }
       snprintf(spectext, sizeof(spectext), " ");
       switch (GET_CRAFT(ch).affected[i].location)
       {
-      case APPLY_FEAT:
-        snprintf(spectext, sizeof(spectext), " [%s]",
-                 feat_list[GET_CRAFT(ch).affected[i].specific].name);
-        break;
       case APPLY_SKILL:
         snprintf(spectext, sizeof(spectext), " [%s]",
                  ability_names[GET_CRAFT(ch).affected[i].specific]);
@@ -2978,7 +2970,7 @@ static bool validate_craft_project(struct char_data *ch,
   int i = 0;
   int required = 0;
   int location = 0, modifier = 0, bonus_type = 0, specific = 0;
-  int variant = GET_CRAFT(ch).craft_variant;
+  int variant = project->variant;
   int skill = project->skill;
 
   if (verbose)
@@ -3080,6 +3072,24 @@ static bool validate_craft_project(struct char_data *ch,
 
   for (i = 0; i < MAX_OBJ_AFFECT; i++)
   {
+    if (GET_CRAFT(ch).affected[i].location == APPLY_FEAT)
+    {
+      ready = FALSE;
+      if (verbose)
+        send_to_char(ch,
+                     "Feat grants are disabled. Clear slot %d with 'craft bonuses %d reset'.\r\n",
+                     i + 1, i + 1);
+      continue;
+    }
+    if (GET_CRAFT(ch).affected[i].location == APPLY_NONE && project->prototype != NOTHING &&
+        obj_proto[project->prototype].affected[i].location == APPLY_FEAT)
+    {
+      ready = FALSE;
+      if (verbose)
+        send_to_char(
+            ch, "This item's crafting template grants a feat. Please inform a staff member.\r\n");
+      continue;
+    }
     if (GET_CRAFT(ch).affected[i].location != APPLY_NONE || GET_CRAFT(ch).affected[i].modifier != 0)
     {
       if (GET_CRAFT(ch).motes_required[i] !=
@@ -4566,10 +4576,15 @@ void process_craft_critical_success(struct char_data *ch, struct obj_data *obj)
 static struct obj_data *build_craft_project_object(struct char_data *ch,
                                                    const struct craft_project_details *project)
 {
-  struct obj_data *obj = read_object(project->prototype, REAL);
-  int specific = project->recipe->practical_type;
-  int group = project->recipe->materials[0][GET_CRAFT(ch).craft_variant][0];
+  struct obj_data *obj;
+  int specific, group;
 
+  if (project->recipe == NULL)
+    return NULL;
+
+  specific = project->recipe->practical_type;
+  group = project->recipe->materials[0][project->variant][0];
+  obj = read_object(project->prototype, REAL);
   if (obj == NULL)
     return NULL;
 
@@ -4595,6 +4610,9 @@ static struct obj_data *build_craft_project_object(struct char_data *ch,
       SET_BIT_AR(GET_OBJ_WEAR(obj), project->recipe->object_subtype);
     }
     break;
+  default:
+    extract_obj(obj);
+    return NULL;
   }
 
   set_craft_item_descs(ch, obj);
@@ -6205,6 +6223,18 @@ int crafting_skill_type(int skill)
   return CRAFT_SKILL_TYPE_NONE;
 }
 
+bool craft_object_has_feat_apply(const struct obj_data *obj)
+{
+  int i;
+
+  if (obj == NULL)
+    return false;
+  for (i = 0; i < MAX_OBJ_AFFECT; i++)
+    if (obj->affected[i].location == APPLY_FEAT)
+      return true;
+  return false;
+}
+
 bool is_valid_craft_feat(int feat)
 {
   if (feat <= FEAT_UNDEFINED || feat >= FEAT_LAST_FEAT)
@@ -7239,7 +7269,8 @@ static int craft_project_base_level(struct char_data *ch, const struct obj_data 
       bonus_type =
           affect->bonus_type == BONUS_TYPE_UNDEFINED ? BONUS_TYPE_ENHANCEMENT : affect->bonus_type;
     }
-    if (!is_valid_apply(affect->location) || affect->modifier == 0 ||
+    if (affect->location == APPLY_FEAT || !is_valid_apply(affect->location) ||
+        affect->modifier == 0 ||
         (bonus_type != BONUS_TYPE_UNIVERSAL && bonus_type != BONUS_TYPE_ENHANCEMENT))
       continue;
     level +=
@@ -7287,7 +7318,7 @@ ACMD(do_craftbonuses)
 
   for (i = 0; i < NUM_APPLIES; i++)
   {
-    if (!is_valid_apply(i))
+    if (i == APPLY_FEAT || !is_valid_apply(i))
       continue;
     send_to_char(ch, "%-25s ", apply_types[i]);
     if ((count % 3) == 2)
@@ -8255,7 +8286,6 @@ bool does_craft_apply_type_have_specific_value(int location)
   switch (location)
   {
   case APPLY_SKILL:
-  case APPLY_FEAT:
   case APPLY_SPELL_CIRCLE_1:
   case APPLY_SPELL_CIRCLE_2:
   case APPLY_SPELL_CIRCLE_3:
