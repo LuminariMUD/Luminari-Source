@@ -40,12 +40,20 @@ an entry script rolls back, or a reachable surveying command.
 
 While craft work runs, `craft` subcommands that change the project are refused
 (show, check and score still work), and completion makes an item only if the
-project still passes `craft check`. While a supply order is held, the
-subcommands that read or change the project are refused and golem construction
-cannot start; `craft score` and the other golem commands still work. The recipe
-variant's skill decides the project's tool, station, talents, roll and
-experience; check, start, timer rechecks and completion all use that skill's
-station. Equipment readiness and admission check tool-slot occupancy
+project still passes `craft check`. For equipment projects, `craft show`,
+`craft check` and `craft start` share the recipe, object level, DC, and
+readiness checks. The adjusted level starts from a minimum base level of 1.
+The commands inspect the carrier without instantiating an item. Completion
+builds the item and applies the skill roll. A miscellaneous recipe with a
+missing mold uses the generic item prototype and the recipe's wear slot.
+An instrument with a missing instrument prototype also uses the generic
+item prototype.
+
+While a supply order is held, the subcommands that read or change the project
+are refused and golem construction cannot start. `craft score` and the other
+golem commands still work. The recipe variant's skill decides the project's
+tool, station, talents, roll, and experience. Check, start, timer rechecks, and
+completion all use that skill's station. Equipment readiness and admission check tool-slot occupancy
 (woodworking needs no tool); the timer does not recheck the tool, but
 completion does. Wilderness harvesting has no tool requirement or tool recheck;
 a carried or worn harvest-tool prototype is only one input to the quality tier
@@ -87,9 +95,7 @@ membership, offline suspension/resume through a directly called helper,
 cancellation after scripted relocation, and lazy refresh preserving existing
 offers. Existing activity-manager tests cover single-primary admission,
 capability checks, cancellation and owner lifecycle.
-`unittests/CuTest/test_crafting_projects.c` starts equipment work through the
-`craft start` handler and golem work through `begin_golem_craft()`, covers the
-edit lock while work runs and the supply-order and golem work rules, and calls
-the create and golem completion routines directly. The kit resize coverage above
-does not establish the timed equipment-project, material-golem and supply-order
-lifecycles end to end.
+`unittests/CuTest/test_crafting_projects.c` runs a pauldron project through
+`craft show`, `check`, `start`, the native timer, and an object save and reload.
+It also covers the edit lock and supply-order and golem work rules, including
+direct calls to the relevant completion routines.
