@@ -93,7 +93,7 @@
       "sources": ["src/dgscript/dg_olc.c", "src/olc/gen*.c"],
       "owner": "unittests/CuTest/test_world_loading_production.c",
       "tests": [
-        "Test_olc_zone_and_shop_files_round_trip_through_the_loaders",
+        "Test_olc_world_files_round_trip_through_the_loaders",
         "TestSpecBindingAliasAndOverrideRoundTrip",
         "TestSpecBindingExplicitSelectionRoundTrip",
         "Test_zedit_skipped_dependency_preserves_later_commands",

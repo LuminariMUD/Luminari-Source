@@ -937,6 +937,26 @@ void show_craft(struct char_data *ch, struct craft_data *craft, int mode)
   }
 }
 
+static obj_rnum catalog_craft_output(struct char_data *ch, struct craft_data *craft)
+{
+  obj_rnum output = real_object(CRAFT_OBJVNUM(craft));
+
+  if (output == NOTHING)
+  {
+    send_to_char(ch, "That craft has no usable result; please report it.\r\n");
+    mudlog(CMP, LVL_STAFF, TRUE, "SYSERR: Craft %d (%s) has missing output prototype %d.",
+           CRAFT_ID(craft), CRAFT_NAME(craft), (int)CRAFT_OBJVNUM(craft));
+    return NOTHING;
+  }
+  if (craft_object_has_feat_apply(&obj_proto[output]))
+  {
+    send_to_char(ch, "Feat grants are disabled for crafting. This recipe grants a feat.\r\n");
+    return NOTHING;
+  }
+
+  return output;
+}
+
 /* One catalog attempt on the activity manager: the timer runs as a timed step, a "struggle"
  * result retries with the same delay, success or failure ends the work. Nothing is consumed
  * before the attempt resolves; a cancellation spends nothing. */
@@ -944,6 +964,7 @@ static long catalog_craft_step(struct char_data *ch, void *target, void *context
 {
   struct craft_data *craft = get_craft_from_id((int)(intptr_t)context);
   struct obj_data *obj;
+  obj_rnum output;
   int missing, skill, rand;
 
   (void)target;
@@ -972,13 +993,8 @@ static long catalog_craft_step(struct char_data *ch, void *target, void *context
     send_to_char(ch, "You are no longer able to craft that.\r\n");
     return 0;
   }
-  if (real_object(CRAFT_OBJVNUM(craft)) == NOTHING)
-  {
-    send_to_char(ch, "That craft has no usable result; please report it.\r\n");
-    mudlog(CMP, LVL_STAFF, TRUE, "SYSERR: Craft %d (%s) has missing output prototype %d.",
-           CRAFT_ID(craft), CRAFT_NAME(craft), (int)CRAFT_OBJVNUM(craft));
+  if ((output = catalog_craft_output(ch, craft)) == NOTHING)
     return 0;
-  }
 
   /* The roll keeps its legacy 1 to 99 scale: the rank and the threshold both read through the
    * legacy equivalent, so converting a record does not change its odds. */
@@ -996,7 +1012,7 @@ static long catalog_craft_step(struct char_data *ch, void *target, void *context
 
   if (skill > rand)
   {
-    if ((obj = read_object(CRAFT_OBJVNUM(craft), VIRTUAL)) == NULL)
+    if ((obj = read_object(output, REAL)) == NULL)
     {
       send_to_char(ch, "You seem to have an issue with your crafting.\r\n");
       mudlog(CMP, LVL_STAFF, TRUE, "SYSERR: catalog craft could not create its object.");
@@ -1123,6 +1139,8 @@ ACMDU(do_craft_with_kits)
     return;
   }
 
+  if (catalog_craft_output(ch, craft) == NOTHING)
+    return;
   if (IN_ROOM(ch) == NOWHERE || !start_catalog_craft(ch, craft))
   {
     send_to_char(ch, "You cannot begin crafting right now.\r\n");
