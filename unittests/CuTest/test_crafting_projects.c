@@ -22,6 +22,7 @@
 #include "../../src/craft/craft.h"
 #include "../../src/craft/crafting_new.h"
 #include "../../src/craft/crafting_recipes.h"
+#include "../../src/craft/crafts.h"
 #include "../../src/dgscript/dg_event.h"
 #include "../../src/events/activity_manager.h"
 #include "../../src/events/domain_event_runtime.h"
@@ -427,6 +428,262 @@ void Test_craft_show_and_failed_completion_release_their_objects(CuTest *tc)
   CuAssertIntEquals(tc, 0, live_after_failure);
 }
 
+void Test_craft_pauldron_without_a_mold_completes_and_round_trips(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct primary_activity_snapshot snapshot;
+  struct obj_data *obj, *loaded = NULL;
+  obj_save_data *record;
+  FILE *file;
+  const int level = 11;
+  int seconds, roll, crit;
+  unsigned int seed = 0;
+  enum domain_event_status runtime;
+  bool shown, checked, started, created, wrote = false, persisted = false;
+
+  craft_project_begin(&f);
+  craft_project_start_events();
+  runtime = domain_event_runtime_init();
+  SET_OBJ_FLAG(&f.forge, ITEM_CRAFTING_LOOM);
+  GET_OBJ_VAL(&f.hammer, 0) = ABILITY_CRAFT_TAILORING;
+  GET_EQ(ch, WEAR_CRAFT_WEAPON_HAMMER) = NULL;
+  GET_EQ(ch, WEAR_CRAFT_NEEDLE) = &f.hammer;
+  SET_ABILITY(ch, ABILITY_CRAFT_TAILORING, 40);
+  GET_CRAFT_MAT(ch, CRAFT_MAT_ALCHEMAL_SILVER) = 4;
+  GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE) = 16;
+
+  do_craft(ch, "itemtype misc", 0, 0);
+  do_craft(ch, "specifictype pauldrons", 0, 0);
+  do_craft(ch, "variant pauldron", 0, 0);
+  do_craft(ch, "materials add alchemical silver", 0, 0);
+  do_craft(ch, "keywords alchemical silver pauldron wings", 0, 0);
+  do_craft(ch, "shortdesc an alchemical silver pauldron", 0, 0);
+  do_craft(ch, "roomdesc An alchemical silver pauldron lies here.", 0, 0);
+  GET_CRAFT(ch).ex_description = strdup("A pair of silvery angel's wings.");
+  do_craft(ch, "bonuses 1 hp-regen enhancement 3", 0, 0);
+  do_craft(ch, "bonuses 2 max-hp enhancement 30", 0, 0);
+  do_craft(ch, "motes add 1", 0, 0);
+  do_craft(ch, "motes add 2", 0, 0);
+
+  craft_project_reset_output(&f);
+  do_craft(ch, "show", 0, 0);
+  shown = craft_project_output_has(&f, "4 alchemical silver allocated (-5 level adjustment)") &&
+          craft_project_output_has(&f, "Skill Required: tailoring") &&
+          craft_project_output_has(&f, "This craft is ready to begin") &&
+          craft_project_output_has(&f, "Project DC    : 21.") &&
+          craft_project_output_has(&f, "Object Level  : 11.") && craft_project_live_objects() == 0;
+  craft_project_reset_output(&f);
+  do_craft(ch, "check", 0, 0);
+  checked = craft_project_output_has(&f, "This craft is ready to begin");
+  craft_project_reset_output(&f);
+  do_craft(ch, "start", 0, 0);
+  started = primary_activity_snapshot(ch, &snapshot) && snapshot.type == PRIMARY_ACTIVITY_CRAFT &&
+            craft_project_output_has(&f, "You begin creating") && craft_project_live_objects() == 0;
+
+  if (started)
+  {
+    seconds = GET_CRAFT(ch).craft_duration;
+    /* Pick a successful noncritical roll so this test can also verify the exact bonus values. */
+    do
+    {
+      circle_srandom(++seed);
+      roll = d20(ch);
+      crit = rand_number(1, 100);
+    } while (roll < 2 || roll > 19 || crit <= 5);
+    circle_srandom(seed);
+    craft_project_advance_seconds(seconds);
+  }
+
+  obj = ch->carrying;
+  created = obj != NULL && GET_OBJ_VNUM(obj) == ITEM_PROTOTYPE && GET_OBJ_TYPE(obj) == ITEM_WORN &&
+            CAN_WEAR(obj, ITEM_WEAR_TAKE) && CAN_WEAR(obj, ITEM_WEAR_SHOULDERS) &&
+            GET_OBJ_LEVEL(obj) == level && GET_OBJ_MATERIAL(obj) == MATERIAL_ALCHEMAL_SILVER &&
+            obj->affected[0].location == APPLY_HP_REGEN && obj->affected[0].modifier == 3 &&
+            obj->affected[1].location == APPLY_HIT && obj->affected[1].modifier == 30 &&
+            !primary_activity_snapshot(ch, &snapshot) &&
+            GET_CRAFT(ch).crafting_item_type == CRAFT_TYPE_NONE &&
+            GET_CRAFT_MAT(ch, CRAFT_MAT_ALCHEMAL_SILVER) == 0 &&
+            GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE) == 0;
+
+  if (obj != NULL && (file = tmpfile()) != NULL)
+  {
+    wrote = test_objsave_save_obj_record(obj, ch, file, 0) == 1;
+    record = fseek(file, 0, SEEK_SET) == 0 ? objsave_parse_objects(file) : NULL;
+    fclose(file);
+    if (record != NULL)
+      loaded = record->obj;
+    persisted = loaded != NULL && GET_OBJ_TYPE(loaded) == ITEM_WORN &&
+                CAN_WEAR(loaded, ITEM_WEAR_SHOULDERS) && GET_OBJ_LEVEL(loaded) == level &&
+                GET_OBJ_MATERIAL(loaded) == MATERIAL_ALCHEMAL_SILVER &&
+                loaded->affected[0].modifier == 3 && loaded->affected[1].modifier == 30 &&
+                strcmp(loaded->short_description, "an alchemical silver pauldron") == 0 &&
+                loaded->ex_description != NULL &&
+                strstr(loaded->ex_description->description, "silvery angel's wings") != NULL;
+    while (record != NULL)
+    {
+      obj_save_data *next = record->next;
+
+      if (record->obj != NULL)
+        extract_obj(record->obj);
+      free(record);
+      record = next;
+    }
+  }
+
+  domain_event_runtime_shutdown();
+  event_free_all();
+  craft_project_end(&f);
+
+  CuAssertIntEquals(tc, DOMAIN_EVENT_OK, runtime);
+  CuAssertTrue(tc, shown);
+  CuAssertTrue(tc, checked);
+  CuAssertTrue(tc, started);
+  CuAssertTrue(tc, created);
+  CuAssertTrue(tc, wrote);
+  CuAssertTrue(tc, persisted);
+}
+
+void Test_craft_feat_grants_are_disabled_for_new_and_saved_projects(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct primary_activity_snapshot snapshot;
+  struct obj_affected_type feat = {APPLY_FEAT, 1, BONUS_TYPE_UNIVERSAL, FEAT_TOUGHNESS};
+  bool zero_refused, abbrev_refused, funding_refused, hidden, shown, checked, blocked, no_item,
+      reset, template_refused;
+
+  craft_project_begin(&f);
+  craft_project_ready_long_sword(ch);
+  SET_ABILITY(ch, ABILITY_CRAFT_WEAPONSMITHING, 40);
+
+  do_craft(ch, "bonuses 3 grant-feat universal 0", 0, 0);
+  zero_refused = craft_project_output_has(&f, "Feat grants are disabled") &&
+                 GET_CRAFT(ch).affected[2].location == APPLY_NONE;
+  craft_project_reset_output(&f);
+  do_craft(ch, "bonuses 3 grant-f universal 1 toughness", 0, 0);
+  abbrev_refused = craft_project_output_has(&f, "Feat grants are disabled") &&
+                   GET_CRAFT(ch).affected[2].location == APPLY_NONE;
+  craft_project_reset_output(&f);
+  do_craftbonuses(ch, "", 0, 0);
+  hidden = !craft_project_output_has(&f, "Grant-Feat") && craft_project_output_has(&f, "Strength");
+
+  GET_CRAFT(ch).affected[2] = feat;
+  craft_project_reset_output(&f);
+  do_craft(ch, "motes add 3", 0, 0);
+  funding_refused = craft_project_output_has(&f, "Feat grants are disabled") &&
+                    GET_CRAFT(ch).motes_required[2] == 0;
+  GET_CRAFT(ch).motes_required[2] = craft_motes_required(APPLY_FEAT, 1, BONUS_TYPE_UNIVERSAL, 0);
+  craft_project_reset_output(&f);
+  do_craft(ch, "show", 0, 0);
+  shown = craft_project_output_has(&f, "Grant-Feat is disabled") &&
+          craft_project_output_has(&f, "not yet ready");
+  craft_project_reset_output(&f);
+  do_craft(ch, "check", 0, 0);
+  checked = craft_project_output_has(&f, "Clear slot 3 with 'craft bonuses 3 reset'") &&
+            craft_project_output_has(&f, "not yet ready");
+  craft_project_reset_output(&f);
+  do_craft(ch, "start", 0, 0);
+  blocked = craft_project_output_has(&f, "Feat grants are disabled") &&
+            !primary_activity_snapshot(ch, &snapshot);
+  craft_create_complete(ch);
+  no_item = craft_project_live_objects() == 0 && ch->carrying == NULL &&
+            GET_CRAFT(ch).materials[CRAFT_GROUP_HARD_METALS][1] == 6;
+
+  do_craft(ch, "bonuses 3 reset", 0, 0);
+  reset = GET_CRAFT(ch).affected[2].location == APPLY_NONE &&
+          GET_CRAFT(ch).motes_required[2] == 0 && is_craft_ready(ch, false);
+
+  f.object_proto[real_object(WEAPON_PROTO)].affected[2] = feat;
+  craft_project_reset_output(&f);
+  do_craft(ch, "check", 0, 0);
+  template_refused = craft_project_output_has(&f, "crafting template grants a feat") &&
+                     craft_project_output_has(&f, "not yet ready");
+  craft_project_end(&f);
+
+  CuAssertTrue(tc, zero_refused);
+  CuAssertTrue(tc, abbrev_refused);
+  CuAssertTrue(tc, funding_refused);
+  CuAssertTrue(tc, hidden);
+  CuAssertTrue(tc, shown);
+  CuAssertTrue(tc, checked);
+  CuAssertTrue(tc, blocked);
+  CuAssertTrue(tc, no_item);
+  CuAssertTrue(tc, reset);
+  CuAssertTrue(tc, template_refused);
+}
+
+void Test_craft_readiness_reports_missing_carrier_and_preserves_the_project(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct primary_activity_snapshot snapshot;
+  bool shown, checked, refused, kept;
+
+  craft_project_begin(&f);
+  craft_project_ready_long_sword(ch);
+  /* Only the generic item carrier is loaded. A weapon still needs its weapon carrier. */
+  f.object_index[real_object(WEAPON_PROTO)].vnum = ITEM_PROTOTYPE;
+
+  do_craft(ch, "show", 0, 0);
+  shown =
+      craft_project_output_has(&f, "not yet ready") && !craft_project_output_has(&f, "Project DC");
+  craft_project_reset_output(&f);
+  do_craft(ch, "check", 0, 0);
+  checked = craft_project_output_has(&f, "crafting template is unavailable") &&
+            craft_project_output_has(&f, "not yet ready");
+  craft_project_reset_output(&f);
+  do_craft(ch, "start", 0, 0);
+  refused = craft_project_output_has(&f, "crafting template is unavailable") &&
+            !primary_activity_snapshot(ch, &snapshot);
+  kept = craft_project_live_objects() == 0 && GET_CRAFT(ch).craft_duration == 0 &&
+         GET_CRAFT(ch).materials[CRAFT_GROUP_HARD_METALS][1] == 6 &&
+         GET_CRAFT(ch).crafting_recipe == CRAFT_RECIPE_WEAPON_LONG_SWORD;
+  craft_project_end(&f);
+
+  CuAssertTrue(tc, shown);
+  CuAssertTrue(tc, checked);
+  CuAssertTrue(tc, refused);
+  CuAssertTrue(tc, kept);
+}
+
+void Test_craft_instrument_without_a_template_uses_the_generic_carrier(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct obj_data *obj;
+  bool ready, made;
+
+  craft_project_begin(&f);
+  SET_OBJ_FLAG(&f.forge, ITEM_CRAFTING_CARPENTRY_TABLE);
+  SET_ABILITY(ch, ABILITY_CRAFT_WOODWORKING, 40);
+  GET_CRAFT_MAT(ch, CRAFT_MAT_ASH_WOOD) = 4;
+  GET_CRAFT_MAT(ch, CRAFT_MAT_STEEL) = 1;
+
+  do_craft(ch, "itemtype instrument", 0, 0);
+  do_craft(ch, "specifictype lyre", 0, 0);
+  do_craft(ch, "variant lyre", 0, 0);
+  do_craft(ch, "materials add ash wood", 0, 0);
+  do_craft(ch, "materials add steel", 0, 0);
+  do_craft(ch, "keywords ash lyre", 0, 0);
+  do_craft(ch, "shortdesc an ash lyre", 0, 0);
+  do_craft(ch, "roomdesc An ash lyre lies here.", 0, 0);
+  ready = is_craft_ready(ch, FALSE);
+
+  circle_srandom(1);
+  craft_create_complete(ch);
+  obj = ch->carrying;
+  made = obj != NULL && GET_OBJ_VNUM(obj) == ITEM_PROTOTYPE &&
+         GET_OBJ_TYPE(obj) == ITEM_INSTRUMENT && CAN_WEAR(obj, ITEM_WEAR_TAKE) &&
+         CAN_WEAR(obj, ITEM_WEAR_INSTRUMENT) &&
+         GET_OBJ_VAL(obj, INSTRUMENT_VALUE_TYPE) == INSTRUMENT_LYRE &&
+         GET_OBJ_VAL(obj, INSTRUMENT_VALUE_BREAKABILITY) == INSTRUMENT_BREAKABILITY_DEFAULT;
+  craft_project_end(&f);
+
+  CuAssertTrue(tc, ready);
+  CuAssertTrue(tc, made);
+}
+
 void Test_craft_released_materials_forfeit_efficient_savings(CuTest *tc)
 {
   struct craft_project_fixture f;
@@ -548,13 +805,21 @@ void Test_craft_start_and_check_report_skill_and_station_first(CuTest *tc)
   struct craft_project_fixture f;
   struct char_data *ch = &f.ch;
   struct primary_activity_snapshot snapshot;
-  bool refused, idle, station_reported;
+  bool shown, checked, refused, idle, station_reported;
   int objects;
 
   craft_project_begin(&f);
   craft_project_ready_long_sword(ch);
   craft_project_raise_level_past_any_roll(ch);
 
+  newcraft_create(ch, "show");
+  shown =
+      craft_project_output_has(&f, "Project DC") && craft_project_output_has(&f, "not yet ready");
+  craft_project_reset_output(&f);
+  newcraft_create(ch, "check");
+  checked = craft_project_output_has(&f, "don't have the skill to craft") &&
+            craft_project_output_has(&f, "not yet ready");
+  craft_project_reset_output(&f);
   newcraft_create(ch, "start");
   refused = craft_project_output_has(&f, "don't have the skill to craft");
   idle = GET_CRAFT(ch).craft_duration == 0 && !primary_activity_snapshot(ch, &snapshot);
@@ -567,6 +832,8 @@ void Test_craft_start_and_check_report_skill_and_station_first(CuTest *tc)
                      craft_project_output_has(&f, "not yet ready");
   craft_project_end(&f);
 
+  CuAssertTrue(tc, shown);
+  CuAssertTrue(tc, checked);
   CuAssertTrue(tc, refused);
   CuAssertTrue(tc, idle);
   CuAssertIntEquals(tc, 0, objects);
@@ -1821,7 +2088,6 @@ void Test_crafting_kit_reforge_needs_exactly_one_item(CuTest *tc)
 /* ---- Material identity and checked balance credits (crafting consolidation, Phase 1) ---- */
 
 #include "../../src/craft/brew.h"
-#include "../../src/craft/crafts.h"
 #include "../../src/obj/objsave.h"
 
 #include <limits.h>
@@ -2306,7 +2572,7 @@ void Test_craft_level_adjust_is_bounded(CuTest *tc)
   newcraft_create(ch, "leveladjust 3");
   accepted = GET_CRAFT(ch).level_adjust == 3 && is_craft_ready(ch, FALSE);
 
-  base = get_craft_project_level(ch);
+  base = 1;
   GET_CRAFT(ch).level_adjust = -base;
   low_refused = base <= 5 && !is_craft_ready(ch, FALSE);
   GET_CRAFT(ch).level_adjust = 9;
@@ -2316,7 +2582,9 @@ void Test_craft_level_adjust_is_bounded(CuTest *tc)
    * of the cap. */
   GET_CRAFT(ch).enhancement = 8;
   GET_CRAFT(ch).enhancement_motes_required = craft_motes_required(0, 0, 0, 8);
-  base = get_craft_project_level(ch);
+  base =
+      get_level_adjustment_by_enhancement_bonus(8) + get_craft_material_final_level_adjustment(ch);
+  SET_ABILITY(ch, ABILITY_CRAFT_WEAPONSMITHING, 40);
   GET_CRAFT(ch).level_adjust = 31 - base;
   cap_refused = !is_craft_ready(ch, FALSE);
   GET_CRAFT(ch).level_adjust = 30 - base;
@@ -2943,7 +3211,8 @@ void Test_kit_create_makes_equipment_from_a_mold_and_balances(CuTest *tc)
   struct obj_data *kit, *mold, *crystal, *essence, *wood_mold;
   enum domain_event_status runtime;
   int create_cmd, objects_before, objects_after;
-  bool created_commands = false;
+  struct primary_activity_snapshot snapshot;
+  bool created_commands = false, feat_crystal_refused, feat_mold_refused;
   int mold_at_admission = -1, steel_at_admission = -1, gold_at_admission = -1;
   int mold_after = -1, level_after = -1, material_after = -1, str_after = -1, bonus_after = -1;
   int enhancement_after = -1, masterwork_after = -1, steel_after = -1, gold_after = -1;
@@ -2976,14 +3245,27 @@ void Test_kit_create_makes_equipment_from_a_mold_and_balances(CuTest *tc)
   CuAssertPtrNotNull(tc, essence);
   GET_OBJ_TYPE(crystal) = ITEM_CRYSTAL;
   GET_OBJ_LEVEL(crystal) = 4;
-  crystal->affected[0].location = APPLY_STR;
-  crystal->affected[0].modifier = 1;
+  crystal->affected[0].location = APPLY_FEAT;
+  crystal->affected[0].modifier = FEAT_TOUGHNESS;
   GET_OBJ_TYPE(essence) = ITEM_ESSENCE;
   GET_OBJ_LEVEL(essence) = 5;
   obj_to_obj(mold, kit);
   obj_to_obj(crystal, kit);
   obj_to_obj(essence, kit);
   objects_before = craft_project_live_objects();
+
+  crafting_kit(ch, kit, create_cmd, "a steel breastplate");
+  feat_crystal_refused = craft_project_output_has(&f, "Remove the affected crystal") &&
+                         !primary_activity_snapshot(ch, &snapshot);
+  craft_project_reset_output(&f);
+  crystal->affected[0].location = APPLY_STR;
+  crystal->affected[0].modifier = 1;
+  mold->affected[1].location = APPLY_FEAT;
+  mold->affected[1].modifier = FEAT_TOUGHNESS;
+  crafting_kit(ch, kit, create_cmd, "a steel breastplate");
+  feat_mold_refused = craft_project_output_has(&f, "Remove the affected mold") &&
+                      !primary_activity_snapshot(ch, &snapshot);
+  mold->affected[1] = (struct obj_affected_type){0};
 
   crafting_kit(ch, kit, create_cmd, "a steel breastplate");
   mold_at_admission = OBJ_FLAGGED(mold, ITEM_MOLD) && mold->in_obj == kit;
@@ -3027,6 +3309,8 @@ void Test_kit_create_makes_equipment_from_a_mold_and_balances(CuTest *tc)
 
   CuAssertIntEquals(tc, DOMAIN_EVENT_OK, runtime);
   CuAssertTrue(tc, create_cmd >= 0);
+  CuAssertTrue(tc, feat_crystal_refused);
+  CuAssertTrue(tc, feat_mold_refused);
   CuAssertIntEquals(tc, 1, mold_at_admission);
   CuAssertIntEquals(tc, 10, steel_at_admission);
   CuAssertIntEquals(tc, 1000, gold_at_admission);
@@ -3202,6 +3486,9 @@ void Test_catalog_craft_resolves_success_retry_and_failure(CuTest *tc)
   struct primary_activity_snapshot snapshot;
   enum domain_event_status runtime;
   FILE *file;
+  struct obj_affected_type *proto_bonus;
+  struct obj_affected_type feat = {APPLY_FEAT, FEAT_TOUGHNESS, BONUS_TYPE_UNIVERSAL, 0};
+  bool feat_refused, feat_blocked_at_completion;
   unsigned long seed, retry_seed = 0, failure_seed = 0;
   int r, objects_before, success_objects = -1, success_exp = -1, retry_active = -1;
   int retry_objects = -1, failure_active = -1, failure_objects = -1;
@@ -3223,6 +3510,21 @@ void Test_catalog_craft_resolves_success_retry_and_failure(CuTest *tc)
 
   /* Rank 40 reads as 200 on the legacy scale: it beats any roll up to 40. */
   SET_ABILITY(ch, ABILITY_CRAFT_WEAPONSMITHING, 40);
+  proto_bonus = &obj_proto[real_object(WEAPON_PROTO)].affected[0];
+  *proto_bonus = feat;
+  do_craft_with_kits(ch, "Plain Dagger", 0, 0);
+  feat_refused = craft_project_output_has(&f, "This recipe grants a feat") &&
+                 !primary_activity_snapshot(ch, &snapshot);
+  craft_project_reset_output(&f);
+  *proto_bonus = (struct obj_affected_type){0};
+  do_craft_with_kits(ch, "Plain Dagger", 0, 0);
+  *proto_bonus = feat;
+  craft_project_advance_seconds(12);
+  feat_blocked_at_completion = craft_project_output_has(&f, "This recipe grants a feat") &&
+                               !primary_activity_snapshot(ch, &snapshot) &&
+                               craft_project_live_objects() == objects_before;
+  *proto_bonus = (struct obj_affected_type){0};
+
   do_craft_with_kits(ch, "Plain Dagger", 0, 0);
   CuAssertTrue(tc, primary_activity_snapshot(ch, &snapshot));
   craft_project_advance_seconds(12);
@@ -3260,6 +3562,8 @@ void Test_catalog_craft_resolves_success_retry_and_failure(CuTest *tc)
   craft_project_end(&f);
 
   CuAssertIntEquals(tc, DOMAIN_EVENT_OK, runtime);
+  CuAssertTrue(tc, feat_refused);
+  CuAssertTrue(tc, feat_blocked_at_completion);
   CuAssertTrue(tc, retry_seed && failure_seed);
   CuAssertIntEquals(tc, 1, success_objects);
   CuAssertTrue(tc, success_exp > 0);
