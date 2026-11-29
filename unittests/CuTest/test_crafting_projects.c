@@ -2204,7 +2204,7 @@ void Test_craft_imbue_lists_the_curated_catalog(CuTest *tc)
     do_craft(&f.ch, CuMutableString("imbue list"), 0, 0);
     circle = count = listed = 0;
     hit = false;
-    rewind(catalog);
+    CuAssertIntEquals(tc, 0, fseek(catalog, 0, SEEK_SET));
     while (fgets(line, sizeof(line), catalog) != NULL)
     {
       if (strncmp(line, "## 1st circle", 13) == 0)

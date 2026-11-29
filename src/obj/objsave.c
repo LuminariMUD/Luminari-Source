@@ -354,7 +354,7 @@ static bool objsave_read_gear_spells(struct obj_data *obj, const char *text)
       count > MAX_WEAPON_SPELLS || (source == GEAR_SPELL_CRAFTED && count != 1))
     return false;
 
-  expected = (size_t)(2 + 5 * count);
+  expected = 2 + 5 * (size_t)count;
   if (!objsave_read_integers(text, values, expected, expected))
     return false;
 
@@ -1666,6 +1666,15 @@ static enum mysql_commit_result objsave_write_player_save(struct char_data *ch, 
   return result;
 }
 
+#ifdef LUMINARI_CUTEST
+static bool test_imbue_receipt_held;
+
+void test_objsave_hold_imbue_receipt(bool hold)
+{
+  test_imbue_receipt_held = hold;
+}
+#endif
+
 /* Read past the lost transaction's row lock before deciding whether to
  * refund the essence. An unreadable receipt leaves both objects in escrow. */
 static enum mysql_commit_result objsave_read_imbue_receipt(struct char_data *ch,
@@ -1674,6 +1683,10 @@ static enum mysql_commit_result objsave_read_imbue_receipt(struct char_data *ch,
   PREPARED_STMT *statement;
   enum mysql_commit_result result = MYSQL_COMMIT_UNANSWERED;
 
+#ifdef LUMINARI_CUTEST
+  if (test_imbue_receipt_held)
+    return result;
+#endif
   if (!ensure_mysql_connection(conn, __func__))
     return result;
   statement = mysql_stmt_create(conn);
@@ -1791,7 +1804,7 @@ void objsave_imbue_gear(struct char_data *ch, struct obj_data *item, struct obj_
   imbue->essence = domain_event_object_handle(essence);
   imbue->original = item->wpn_spells[0];
   imbue->original_source = item->gear_spell_source;
-  for (int i = 0; i < IMBUE_RECEIPT_BYTES; i++)
+  for (size_t i = 0; i < sizeof(receipt); i++)
   {
     imbue->receipt[2 * i] = hex[receipt[i] >> 4];
     imbue->receipt[2 * i + 1] = hex[receipt[i] & 15];
@@ -1836,6 +1849,11 @@ static void objsave_save_and_extract(struct char_data *ch, int rentcode, int cos
            "SYSERR: %s's objects could not be saved as the character left the game; the "
            "database keeps the last save that reached it.",
            GET_NAME(ch));
+
+  /* The player will reload from the database. Discard any remaining escrow
+   * together with the ordinary inventory so extraction cannot restore only
+   * the escrowed objects and replace the player's complete snapshot. */
+  objsave_forget_pending_imbue(ch);
 
   /* recursively remove objects and their contents */
   for (j = 0; j < NUM_WEARS; j++)
@@ -4588,7 +4606,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
         }
         break;
       case 'G':
-        if (strcmp(tag, "GSpL") || !objsave_read_gear_spells(temp, *line))
+        if (strcmp(tag, "GSpL") != 0 || !objsave_read_gear_spells(temp, *line))
           goto malformed;
         break;
       case 'L':

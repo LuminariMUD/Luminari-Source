@@ -4277,7 +4277,7 @@ const char *parse_object(FILE *obj_f, int nr)
         log("SYSERR: Gear spell slot %d, %s: missing S row", wsplnum + 1, buf2);
         exit(1);
       }
-      if ((retval = strict_sscanf(line, " %d %d %d %d ", t, t + 1, t + 2, t + 3)) != 4)
+      if (strict_sscanf(line, " %d %d %d %d ", t, t + 1, t + 2, t + 3) != 4)
       {
         log("SYSERR: Gear spell slot %d, %s: expected four integers: '%s'", wsplnum + 1, buf2,
             line);
