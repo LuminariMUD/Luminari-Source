@@ -8249,6 +8249,8 @@ void Test_gameplay_object_prototype_save_keeps_what_each_object_made_its_own(CuT
   /* Made from the prototype as a carrier, as treasure and crafting do. */
   generated = read_object(0, REAL);
   generated->name = strdup("sword flaming");
+  generated->gear_spell_source = GEAR_SPELL_CRAFTED;
+  generated->wpn_spells[0] = (struct weapon_spells){SPELL_MAGIC_MISSILE, 5, 1, 1, 0};
   generated->short_description = strdup("a flaming sword");
   GET_OBJ_VAL(generated, 1) = 2;
   GET_OBJ_VAL(generated, 2) = 8;
@@ -8275,6 +8277,7 @@ void Test_gameplay_object_prototype_save_keeps_what_each_object_made_its_own(CuT
   GET_OBJ_LEVEL(edit) = 6;
   GET_OBJ_COST(edit) = 150;
   GET_OBJ_WEIGHT(edit) = 5;
+  edit->wpn_spells[0] = (struct weapon_spells){SPELL_BARKSKIN, 5, 1, 0, 0};
   CREATE(added, struct obj_special_ability, 1);
   added->ability = WEAPON_SPECAB_FLAMING_BURST;
   added->next = edit->special_abilities;
@@ -8291,14 +8294,16 @@ void Test_gameplay_object_prototype_save_keeps_what_each_object_made_its_own(CuT
   given_up_pages[2] = generated->sbinfo;
   CuAssertIntEquals(tc, 0, (int)add_object(edit, 91001));
   plain_follows =
-      plain->name == proto->name && !strcmp(plain->name, "sword steel") &&
-      plain->ex_description == proto->ex_description && GET_OBJ_VAL(plain, 2) == 8 &&
-      GET_OBJ_LEVEL(plain) == 6 && GET_OBJ_COST(plain) == 150 && GET_OBJ_WEIGHT(plain) == 5 &&
-      plain->special_abilities != proto->special_abilities && plain->special_abilities != NULL &&
-      plain->special_abilities->next != NULL && plain->sbinfo != NULL &&
-      plain->sbinfo != given_up_pages[0] && plain->sbinfo != proto->sbinfo &&
-      plain->sbinfo[0].spellname == SPELL_MAGIC_MISSILE;
-  generated_kept = !strcmp(generated->name, "sword flaming") &&
+      plain->wpn_spells[0].spellnum == SPELL_BARKSKIN && plain->name == proto->name &&
+      !strcmp(plain->name, "sword steel") && plain->ex_description == proto->ex_description &&
+      GET_OBJ_VAL(plain, 2) == 8 && GET_OBJ_LEVEL(plain) == 6 && GET_OBJ_COST(plain) == 150 &&
+      GET_OBJ_WEIGHT(plain) == 5 && plain->special_abilities != proto->special_abilities &&
+      plain->special_abilities != NULL && plain->special_abilities->next != NULL &&
+      plain->sbinfo != NULL && plain->sbinfo != given_up_pages[0] &&
+      plain->sbinfo != proto->sbinfo && plain->sbinfo[0].spellname == SPELL_MAGIC_MISSILE;
+  generated_kept = generated->gear_spell_source == GEAR_SPELL_CRAFTED &&
+                   generated->wpn_spells[0].spellnum == SPELL_MAGIC_MISSILE &&
+                   !strcmp(generated->name, "sword flaming") &&
                    !strcmp(generated->short_description, "a flaming sword") &&
                    GET_OBJ_VAL(generated, 1) == 2 && GET_OBJ_VAL(generated, 2) == 8 &&
                    GET_OBJ_LEVEL(generated) == 20 && generated->affected[0].modifier == 2 &&
@@ -8442,6 +8447,43 @@ void Test_gameplay_gear_spells_apply_one_defensive_effect_per_pulse(CuTest *tc)
   CuAssertTrue(tc, blocked);
   CuAssertTrue(tc, first);
   CuAssertTrue(tc, both);
+}
+
+void Test_gameplay_gear_spells_crafted_armor_uses_its_actual_slot(CuTest *tc)
+{
+  struct gameplay_fixture f;
+  struct obj_data armor = {0};
+  bool excluded_slot, missing_wear_flag, lower_arms;
+
+  begin_gameplay_fixture(&f);
+  if (spell_info[SPELL_BARKSKIN].name == NULL)
+    mag_assign_spells();
+  clear_object(&armor);
+  armor.short_description = CuMutableString("a magic vambrace");
+  armor.gear_spell_source = GEAR_SPELL_CRAFTED;
+  armor.wpn_spells[0] = (struct weapon_spells){SPELL_BARKSKIN, 5, 100, 0, 0};
+  SET_BIT_AR(GET_OBJ_WEAR(&armor), ITEM_WEAR_ARMS);
+  SET_BIT_AR(GET_OBJ_WEAR(&armor), ITEM_WEAR_ABOUT);
+
+  GET_EQ(&f.actor, WEAR_ABOUT) = &armor;
+  idle_weapon_spells(&f.actor);
+  excluded_slot = f.actor.affected == NULL;
+  GET_EQ(&f.actor, WEAR_ABOUT) = NULL;
+  GET_EQ(&f.actor, WEAR_ARMS_2) = &armor;
+
+  REMOVE_BIT_AR(GET_OBJ_WEAR(&armor), ITEM_WEAR_ARMS);
+  idle_weapon_spells(&f.actor);
+  missing_wear_flag = f.actor.affected == NULL;
+
+  SET_BIT_AR(GET_OBJ_WEAR(&armor), ITEM_WEAR_ARMS);
+  idle_weapon_spells(&f.actor);
+  lower_arms = affected_by_spell(&f.actor, SPELL_BARKSKIN);
+  GET_EQ(&f.actor, WEAR_ARMS_2) = NULL;
+  end_gameplay_fixture(&f);
+
+  CuAssertTrue(tc, excluded_slot);
+  CuAssertTrue(tc, missing_wear_flag);
+  CuAssertTrue(tc, lower_arms);
 }
 
 void Test_gameplay_oedit_gear_spells_commit_a_whole_row(CuTest *tc)

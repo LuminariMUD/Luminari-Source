@@ -2149,6 +2149,44 @@ bool corpse_can_be_animated(struct obj_data *corpse);
 /** Can the obj be worn on body part? */
 #define CAN_WEAR(obj, part) OBJWEAR_FLAGGED((obj), (part))
 
+enum gear_spell_trigger
+{
+  GEAR_SPELL_INELIGIBLE = -1,
+  GEAR_SPELL_PERIODIC = 0,
+  GEAR_SPELL_ON_HIT = 1
+};
+
+static inline bool obj_is_gear_spell_weapon(const struct obj_data *obj)
+{
+  return GET_OBJ_TYPE(obj) == ITEM_WEAPON && CAN_WEAR(obj, ITEM_WEAR_WIELD) &&
+         GET_WEAPON_TYPE(obj) > WEAPON_TYPE_UNDEFINED && GET_WEAPON_TYPE(obj) < NUM_WEAPON_TYPES;
+}
+
+static inline bool obj_can_roll_periodic_gear_spell(const struct obj_data *obj, int slot)
+{
+  if (obj == NULL || !obj_has_gear_spells(obj))
+    return false;
+  if (obj->gear_spell_source != GEAR_SPELL_CRAFTED)
+    return true;
+  if (obj_is_gear_spell_weapon(obj))
+    return false;
+
+  switch (slot)
+  {
+  case WEAR_BODY:
+    return CAN_WEAR(obj, ITEM_WEAR_BODY);
+  case WEAR_HEAD:
+    return CAN_WEAR(obj, ITEM_WEAR_HEAD);
+  case WEAR_ARMS:
+  case WEAR_ARMS_2:
+    return CAN_WEAR(obj, ITEM_WEAR_ARMS);
+  case WEAR_LEGS:
+    return CAN_WEAR(obj, ITEM_WEAR_LEGS);
+  default:
+    return false;
+  }
+}
+
 /** Return short description of obj. */
 #define GET_OBJ_SHORT(obj) ((obj)->short_description)
 

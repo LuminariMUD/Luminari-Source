@@ -2360,13 +2360,16 @@ void Test_pet_object_record_leaves_out_an_extra_description_that_does_not_fit(Cu
   extra.keyword = filled_string('k', 40000);
   extra.description = CuMutableString("A description.");
   fixture.equipped_object.ex_description = &extra;
+  fixture.equipped_object.gear_spell_source = GEAR_SPELL_CRAFTED;
+  fixture.equipped_object.wpn_spells[0] = (struct weapon_spells){SPELL_BARKSKIN, 5, 1, 0, 0};
 
   schema_created = create_pet_snapshot_temporary_schema(connection);
   saved = schema_created && save_char_pets(&fixture.owner);
   object_rows = query_single_int(connection, "SELECT COUNT(*) FROM pet_save_objs", -1);
   collar_rows = query_single_int(connection,
                                  "SELECT COUNT(*) FROM pet_save_objs WHERE serialized_obj LIKE "
-                                 "'%test collar%' AND serialized_obj NOT LIKE '%EDes:%'",
+                                 "'%test collar%' AND serialized_obj NOT LIKE '%EDes:%' "
+                                 "AND serialized_obj LIKE '%GSpL: 2 1 1 %'",
                                  -1);
 
   fixture.equipped_object.ex_description = NULL;
@@ -3600,7 +3603,13 @@ static bool same_special_ability_order(const struct obj_data *saved, const struc
   return a == NULL && b == NULL;
 }
 
-void Test_object_full_ability_list_round_trips_across_save_paths(CuTest *tc)
+static bool same_gear_spell_override(const struct obj_data *expected, const struct obj_data *loaded)
+{
+  return expected->gear_spell_source == loaded->gear_spell_source &&
+         memcmp(expected->wpn_spells, loaded->wpn_spells, sizeof(expected->wpn_spells)) == 0;
+}
+
+void Test_object_ability_and_gear_spells_round_trip_across_save_paths(CuTest *tc)
 {
   const char *enabled = getenv("LUMINARI_TEST_MYSQL_ENABLE");
   struct obj_special_ability bane = {.ability = WEAPON_SPECAB_BANE, .level = 8};
@@ -3613,7 +3622,7 @@ void Test_object_full_ability_list_round_trips_across_save_paths(CuTest *tc)
   struct obj_data prototype;
   struct index_data index = {.vnum = 91001};
   struct zone_data zone = {.number = 910, .bot = 91000, .top = 91099};
-  struct obj_data *saved_proto = obj_proto, *objects[3], *oversized;
+  struct obj_data *saved_proto = obj_proto, *objects[4], *oversized;
   struct obj_special_ability *ability;
   struct index_data *saved_index = obj_index;
   struct zone_data *saved_zones = zone_table;
@@ -3627,6 +3636,8 @@ void Test_object_full_ability_list_round_trips_across_save_paths(CuTest *tc)
   FILE *fixture;
   int i;
 
+  if (spell_info[SPELL_BARKSKIN].name == NULL)
+    mag_assign_spells();
   clear_char(&owner);
   owner.player_specials = &specials;
   owner.player.name = CuMutableString("FullAbilityOwner");
@@ -3638,6 +3649,7 @@ void Test_object_full_ability_list_round_trips_across_save_paths(CuTest *tc)
   prototype.short_description = CuMutableString("a sword");
   prototype.description = CuMutableString("A sword lies here.");
   prototype.special_abilities = &burst;
+  prototype.wpn_spells[0] = (struct weapon_spells){SPELL_DEATH_WARD, 30, 3, 0, 0};
   obj_proto = &prototype;
   obj_index = &index;
   top_of_objt = 0;
@@ -3666,6 +3678,15 @@ void Test_object_full_ability_list_round_trips_across_save_paths(CuTest *tc)
   free_obj_special_abilities(objects[2]->special_abilities);
   objects[2]->special_abilities = NULL;
 
+  objects[0]->gear_spell_source = GEAR_SPELL_OVERRIDE;
+  objects[0]->wpn_spells[0] = (struct weapon_spells){SPELL_BARKSKIN, 0, 3, 0, 0};
+  objects[0]->wpn_spells[2] = (struct weapon_spells){SPELL_MAGIC_MISSILE, 12, 5, 1, 0};
+  objects[1]->gear_spell_source = GEAR_SPELL_CRAFTED;
+  objects[1]->wpn_spells[0] = (struct weapon_spells){SPELL_BARKSKIN, 5, 1, 0, 0};
+  objects[2]->gear_spell_source = GEAR_SPELL_OVERRIDE;
+  memset(objects[2]->wpn_spells, 0, sizeof(objects[2]->wpn_spells));
+  objects[3] = read_object(index.vnum, VIRTUAL); /* Old record without an override tag. */
+
   if (enabled != NULL && strcmp(enabled, "1") == 0)
   {
     connection = open_test_database();
@@ -3686,7 +3707,7 @@ void Test_object_full_ability_list_round_trips_across_save_paths(CuTest *tc)
     pet_ok = create_pet_snapshot_temporary_schema(connection);
   }
 
-  for (i = 0; i < 3; i++)
+  for (i = 0; i < 4; i++)
   {
     fixture = tmpfile();
     CuAssertPtrNotNull(tc, fixture);
@@ -3696,7 +3717,8 @@ void Test_object_full_ability_list_round_trips_across_save_paths(CuTest *tc)
     {
       loaded = objsave_parse_objects(fixture);
       file_ok = file_ok && loaded != NULL && loaded->next == NULL &&
-                same_special_ability_order(objects[i], loaded->obj);
+                same_special_ability_order(objects[i], loaded->obj) &&
+                same_gear_spell_override(objects[i], loaded->obj);
       extract_loaded_objects(loaded);
     }
     if (connection != NULL)
@@ -3708,7 +3730,8 @@ void Test_object_full_ability_list_round_trips_across_save_paths(CuTest *tc)
       {
         loaded = objsave_parse_objects_db(GET_NAME(&owner), NOWHERE);
         player_ok = player_ok && loaded != NULL && loaded->next == NULL &&
-                    same_special_ability_order(objects[i], loaded->obj);
+                    same_special_ability_order(objects[i], loaded->obj) &&
+                    same_gear_spell_override(objects[i], loaded->obj);
         extract_loaded_objects(loaded);
       }
       if (mysql_query(connection, "DELETE FROM house_data") ||
@@ -3718,7 +3741,8 @@ void Test_object_full_ability_list_round_trips_across_save_paths(CuTest *tc)
       {
         loaded = objsave_parse_objects_db(NULL, 900);
         house_ok = house_ok && loaded != NULL && loaded->next == NULL &&
-                   same_special_ability_order(objects[i], loaded->obj);
+                   same_special_ability_order(objects[i], loaded->obj) &&
+                   same_gear_spell_override(objects[i], loaded->obj);
         extract_loaded_objects(loaded);
       }
       if (mysql_query(connection, "DELETE FROM player_save_objs_sheathed") ||
@@ -3728,7 +3752,8 @@ void Test_object_full_ability_list_round_trips_across_save_paths(CuTest *tc)
       {
         loaded = objsave_parse_objects_db_sheath(GET_NAME(&owner), 77, 1, NULL);
         sheath_ok = sheath_ok && loaded != NULL && loaded->next == NULL &&
-                    same_special_ability_order(objects[i], loaded->obj);
+                    same_special_ability_order(objects[i], loaded->obj) &&
+                    same_gear_spell_override(objects[i], loaded->obj);
         extract_loaded_objects(loaded);
       }
       if (mysql_query(connection, "DELETE FROM pet_save_objs") ||
@@ -3736,13 +3761,29 @@ void Test_object_full_ability_list_round_trips_across_save_paths(CuTest *tc)
           pet_load_objs(&pet, &owner, 701) != PET_OBJECT_LOAD_OK)
         pet_ok = false;
       else
-        pet_ok =
-            pet_ok && pet.carrying != NULL && same_special_ability_order(objects[i], pet.carrying);
+        pet_ok = pet_ok && pet.carrying != NULL &&
+                 same_special_ability_order(objects[i], pet.carrying) &&
+                 same_gear_spell_override(objects[i], pet.carrying);
       while (pet.carrying != NULL)
         extract_obj(pet.carrying);
     }
     fclose(fixture);
   }
+
+  fixture = tmpfile();
+  CuAssertPtrNotNull(tc, fixture);
+  fprintf(fixture,
+          "#%u\nGSpL: 1 4\n"
+          "#%u\nGSpL: 1 1 1 %d 5 1 0\n"
+          "#%u\nGSpL: 2 1 1 %d 5 1\n"
+          "#%u\n",
+          index.vnum, index.vnum, TOP_SPELL_DEFINE + 1, index.vnum, SPELL_BARKSKIN, index.vnum);
+  CuAssertTrue(tc, rewind_stream(fixture));
+  loaded = objsave_parse_objects(fixture);
+  file_ok = file_ok && loaded != NULL && loaded->next == NULL &&
+            same_gear_spell_override(&prototype, loaded->obj);
+  extract_loaded_objects(loaded);
+  fclose(fixture);
 
   /* The database record has a finite limit. No writer may store a partial
    * ability list when the complete list will not fit. */
@@ -3772,7 +3813,7 @@ void Test_object_full_ability_list_round_trips_across_save_paths(CuTest *tc)
     extract_obj(oversized);
   }
 
-  for (i = 0; i < 3; i++)
+  for (i = 0; i < 4; i++)
     extract_obj(objects[i]);
   obj_proto = saved_proto;
   obj_index = saved_index;

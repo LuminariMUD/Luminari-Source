@@ -517,6 +517,10 @@ static int same_obj(struct obj_data *obj1, struct obj_data *obj2)
   if (GET_OBJ_RNUM(obj1) != GET_OBJ_RNUM(obj2))
     return (FALSE);
 
+  if (obj1->gear_spell_source != obj2->gear_spell_source ||
+      memcmp(obj1->wpn_spells, obj2->wpn_spells, sizeof(obj1->wpn_spells)) != 0)
+    return FALSE;
+
   // log("Obj1 cost: %d Obj2 cost: %d", GET_OBJ_COST(obj1), GET_OBJ_COST(obj2));
 
   if (GET_OBJ_COST(obj1) != GET_OBJ_COST(obj2))

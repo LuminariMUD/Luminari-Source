@@ -145,7 +145,8 @@ static void follow_prototype(struct obj_data *obj, const struct obj_data *proto,
   FOLLOW_POINTER(short_description);
   FOLLOW_POINTER(action_description);
   FOLLOW_POINTER(ex_description);
-  FOLLOW(wpn_spells);
+  if (obj->gear_spell_source == GEAR_SPELL_INHERITED)
+    memcpy(obj->wpn_spells, proto->wpn_spells, sizeof(obj->wpn_spells));
   FOLLOW(channel_spells);
   FOLLOW(mob_recepient);
   FOLLOW(activate_spell);

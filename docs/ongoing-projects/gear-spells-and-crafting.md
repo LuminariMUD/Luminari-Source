@@ -162,7 +162,7 @@ four-integer format and caster-level fallback, and identify a bad row by
 vnum and slot. Keep the combat and periodic dispatchers. Replace misleading
 player-facing combat yes/no text with "periodic self-cast" or "on weapon hit".
 
-**Implemented on the foundation branch.** Presence now comes from the three
+**Implemented in [PR #296](https://github.com/LuminariMUD/Luminari-Source/pull/296).** Presence now comes from the three
 spell IDs. OEDIT F accepts a row number, with 0 to return. Enter -1 at the spell
 prompt to clear the selected row or Q at any step to cancel a pending edit.
 World saves preserve an empty slot before an occupied slot using an all-zero
@@ -183,13 +183,26 @@ Resynchronize the wearer's periodic work on live OEDIT changes where needed.
 
 ### 2. Round-trip per-item changes before enabling a craft
 
-**Handoff.** The next PR stacks on the foundation branch
+**Implementation.** The persistence PR stacks on the foundation branch
 `branch/gear-spell-crafting`. The object record has three writer paths
 (player/house and file mirror, pet, and sheath) and four readers (file,
 player/house, pet, and sheath). Reuse one bounded tagged payload for all
 paths. A single line can contain the marker, count, positions and rows and
-can be validated before any object fields change. Keep the existing SQL
-columns and transaction boundaries for this persistence change.
+can be validated before any object fields change. The GSpL tag is written
+immediately after the vnum so every writer reserves room before variable
+fields. It stores the source (1 for an instance override, 2 for a crafted
+spell), the row count and then each occupied position and its four values.
+An IEDIT change to gear-spell rows makes the spell list builder-authored.
+The writers use the existing SQL columns and save transactions. File,
+player, house and sheath readers discard malformed override records. The
+pet reader refuses the snapshot through its existing malformed-record path.
+
+The production-linked round-trip test exercises inherited, crafted, empty and
+sparse lists through all five storage contexts, including legacy records.
+The live prototype test changes an inheriting copy while preserving the
+crafted sibling. A lower-arm test covers dual-position armor and changes to
+its wear flags. Final journey coverage for player trade, shop buyback,
+downgrade and reload remains in section 4.
 
 Represent instance spells as an optional override of the prototype's ordered
 rows. Record whether the one installed row is player-crafted so that only it

@@ -8924,6 +8924,7 @@ static void downgrade_item(struct char_data *ch, struct obj_data *obj, int level
 
   // downgrade items lose any weapon spells
   memset(obj->wpn_spells, 0, sizeof(obj->wpn_spells));
+  obj->gear_spell_source = GEAR_SPELL_OVERRIDE;
   if (obj->worn_by != NULL)
     character_periodic_sync(obj->worn_by);
 
