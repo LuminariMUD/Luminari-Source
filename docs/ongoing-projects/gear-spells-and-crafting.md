@@ -139,7 +139,17 @@ and [crafting economy](../world_game-data/CRAFTING_SYSTEM_NOTES.md).
 
 ## Implementation order and proof
 
+Worktree `/home/aiwithapex/projects/luminari-gear-spell-crafting`, branch
+`branch/gear-spell-crafting`. Review the authored-spell fixes first,
+then stack persistence and crafting in that order.
+
 ### 1. Make the three rows authoritative
+
+**Implementation scope.** Keep the existing four-step OEDIT flow with a
+single pending row. Keep both proc dispatchers and the four-integer world
+format. The indexed development world has 159 rows on 98 prototypes. Two
+use the retired Armor registration (vnums 226 and 40606). Preserve their
+rows and log the vnum and slot. Reject out-of-range rows during world load.
 
 Replace reads of the mutable presence flag with a bounded check for a nonzero
 spell ID. Remove its independent writes and prototype propagation after
@@ -152,7 +162,18 @@ four-integer format and caster-level fallback, and identify a bad row by
 vnum and slot. Keep the combat and periodic dispatchers. Replace misleading
 player-facing combat yes/no text with "periodic self-cast" or "on weapon hit".
 
-**Proof.** Load, edit, save and reload 132106 and a three-row weapon. Clear
+**Implemented on the foundation branch.** Presence now comes from the three
+spell IDs. OEDIT F accepts a row number, with 0 to return. Enter -1 at the spell
+prompt to clear the selected row or Q at any step to cancel a pending edit.
+World saves preserve an empty slot before an occupied slot using an all-zero
+S row. Identify and group lore display the actual trigger. Live editor saves
+resynchronize a wearer. The dispatchers suppress magic in all indexed
+no-magic rooms, including the first and last rooms. The authored cloak
+regression verifies row priority and the one-cast limit using fixed chances.
+The production-linked suite passed all 2,093 tests against isolated MariaDB.
+
+**Remaining gameplay proof.** The final journey should load, edit, save and
+reload 132106 and a three-row weapon. Clear
 the first, middle and final row separately. Check OEDIT, identify, group lore,
 oil eligibility and scoring. Verify defensive ordering, duplicate-effect
 suppression, at most one defensive cast per wearer check, offensive multi-row
@@ -161,6 +182,14 @@ including an NPC already wearing gear when a builder adds a defensive row.
 Resynchronize the wearer's periodic work on live OEDIT changes where needed.
 
 ### 2. Round-trip per-item changes before enabling a craft
+
+**Handoff.** The next PR stacks on the foundation branch
+`branch/gear-spell-crafting`. The object record has three writer paths
+(player/house and file mirror, pet, and sheath) and four readers (file,
+player/house, pet, and sheath). Reuse one bounded tagged payload for all
+paths. A single line can contain the marker, count, positions and rows and
+can be validated before any object fields change. Keep the existing SQL
+columns and transaction boundaries for this persistence change.
 
 Represent instance spells as an optional override of the prototype's ordered
 rows. Record whether the one installed row is player-crafted so that only it

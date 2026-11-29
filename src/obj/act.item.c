@@ -18,6 +18,7 @@
 #include "core/screen.h"
 #include "core/interpreter.h"
 #include "core/handler.h"
+#include "events/character_periodic.h"
 #include "events/domain_object_transfer.h"
 #include "events/domain_event_world.h"
 #include "core/db.h"
@@ -1298,9 +1299,7 @@ void display_item_object_values(struct char_data *ch, struct obj_data *item, int
   }
 
   /* gear spells */
-  if (!item->has_spells)
-    ; // send_to_char(ch, "No weapon spells on this weapon!\r\n");
-  else
+  if (obj_has_gear_spells(item))
   {
     if (mode == ITEM_STAT_MODE_G_LORE)
       send_to_group(NULL, GROUP(ch), "Gear Spells:\r\n");
@@ -1312,14 +1311,15 @@ void display_item_object_values(struct char_data *ch, struct obj_data *item, int
       if (GET_WEAPON_SPELL(item, i))
       {
         if (mode == ITEM_STAT_MODE_G_LORE)
-          send_to_group(
-              NULL, GROUP(ch), "Spell: %s, Level: %d, Percent: %d, Procs in combat?: %s\r\n",
-              spell_info[GET_WEAPON_SPELL(item, i)].name, GET_WEAPON_SPELL_LVL(item, i),
-              GET_WEAPON_SPELL_PCT(item, i), GET_WEAPON_SPELL_AGG(item, i) ? "Yes" : "No");
+          send_to_group(NULL, GROUP(ch), "Spell: %s, Level: %d, Percent: %d, Trigger: %s\r\n",
+                        spell_info[GET_WEAPON_SPELL(item, i)].name, GET_WEAPON_SPELL_LVL(item, i),
+                        GET_WEAPON_SPELL_PCT(item, i),
+                        GET_WEAPON_SPELL_AGG(item, i) ? "on weapon hit" : "periodic self-cast");
         else
-          send_to_char(ch, "Spell: %s, Level: %d, Percent: %d, Procs in combat?: %s\r\n",
+          send_to_char(ch, "Spell: %s, Level: %d, Percent: %d, Trigger: %s\r\n",
                        spell_info[GET_WEAPON_SPELL(item, i)].name, GET_WEAPON_SPELL_LVL(item, i),
-                       GET_WEAPON_SPELL_PCT(item, i), GET_WEAPON_SPELL_AGG(item, i) ? "Yes" : "No");
+                       GET_WEAPON_SPELL_PCT(item, i),
+                       GET_WEAPON_SPELL_AGG(item, i) ? "on weapon hit" : "periodic self-cast");
       }
     }
   }
@@ -6075,7 +6075,7 @@ ACMD(do_applyoil)
     send_to_char(ch, "That particular weapon is too powerful for the weapon oil.\r\n");
     return;
   }
-  if (HAS_SPELLS(weapon))
+  if (obj_has_gear_spells(weapon))
   {
     send_to_char(ch, "This weapon is too powerful for the weapon oil.\r\n");
     return;
@@ -8923,14 +8923,9 @@ static void downgrade_item(struct char_data *ch, struct obj_data *obj, int level
   obj->special_abilities = NULL;
 
   // downgrade items lose any weapon spells
-  HAS_SPELLS(obj) = 0;
-  for (i = 0; i < MAX_WEAPON_SPELLS; i++)
-  {
-    obj->wpn_spells[i].level = 0;
-    obj->wpn_spells[i].percent = 0;
-    obj->wpn_spells[i].inCombat = 0;
-    obj->wpn_spells[i].spellnum = 0;
-  }
+  memset(obj->wpn_spells, 0, sizeof(obj->wpn_spells));
+  if (obj->worn_by != NULL)
+    character_periodic_sync(obj->worn_by);
 
   // downgraded items lose all perm affects
   obj->obj_flags.bitvector[0] = obj->obj_flags.bitvector[1] = obj->obj_flags.bitvector[2] =

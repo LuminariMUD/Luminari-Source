@@ -8,6 +8,7 @@
 #include "../../src/core/constants.h"
 #include "../../src/core/comm.h"
 #include "../../src/core/handler.h"
+#include "../../src/magic/spells.h"
 #include "../../src/dgscript/dg_scripts.h"
 #include "../../src/movement/movement_validation.h"
 #include "../../src/obj/shop.h"
@@ -23,6 +24,57 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+
+void Test_world_loading_gear_spells_keep_legacy_and_ordered_rows(CuTest *tc)
+{
+  struct obj_data fixture[2], *saved_proto = obj_proto;
+  struct index_data index[2], *saved_index = obj_index;
+  obj_rnum saved_top = top_of_objt;
+  FILE *record;
+  bool legacy, cloak;
+
+  if (spell_info[SPELL_BARKSKIN].name == NULL)
+    mag_assign_spells();
+  obj_index = index;
+  obj_proto = fixture;
+  world_loader_reset_for_test();
+
+  record = tmpfile();
+  CuAssertPtrNotNull(tc, record);
+  fprintf(
+      record,
+      "legacy~\na legacy item~\nA legacy item is here.~\n~\n"
+      "1 0 0 0 0 a 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n1 0 0 0 1\nS\n%d 0 2 0\n$~\n",
+      SPELL_ARMOR);
+  rewind(record);
+  parse_object(record, 226);
+  fclose(record);
+  legacy = obj_has_gear_spells(&fixture[0]) && GET_WEAPON_SPELL(&fixture[0], 0) == SPELL_ARMOR &&
+           GET_WEAPON_SPELL_LVL(&fixture[0], 0) == LVL_IMMORT / 2;
+
+  record = tmpfile();
+  CuAssertPtrNotNull(tc, record);
+  fprintf(record,
+          "cloak~\na mystical elven cloak~\nA cloak is here.~\n~\n"
+          "1 0 0 0 0 a 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n1 0 0 0 1\nS\n%d 30 3 "
+          "0\nS\n%d 30 3 0\n$~\n",
+          SPELL_DEATH_WARD, SPELL_BARKSKIN);
+  rewind(record);
+  parse_object(record, 132106);
+  fclose(record);
+  cloak = index[1].vnum == 132106 && GET_WEAPON_SPELL(&fixture[1], 0) == SPELL_DEATH_WARD &&
+          GET_WEAPON_SPELL(&fixture[1], 1) == SPELL_BARKSKIN &&
+          GET_WEAPON_SPELL(&fixture[1], 2) == 0 && GET_WEAPON_SPELL_PCT(&fixture[1], 1) == 3;
+
+  free_object_strings(&fixture[0]);
+  free_object_strings(&fixture[1]);
+  world_loader_reset_for_test();
+  obj_proto = saved_proto;
+  obj_index = saved_index;
+  top_of_objt = saved_top;
+  CuAssertTrue(tc, legacy);
+  CuAssertTrue(tc, cloak);
+}
 
 void Test_world_loading_production_real_room_lookup(CuTest *tc)
 {
@@ -720,18 +772,14 @@ void Test_world_loading_production_exit_diagnostics(CuTest *tc)
   }
 }
 
-/* Every file the zone and shop round trip creates inside its sandbox. */
-static const char *const olc_round_trip_files[] = {"world/zon/1.zon",
-                                                   "world/zon/1.new",
-                                                   "world/zon/index",
-                                                   "world/zon/newindex",
-                                                   "world/shp/1.shp",
-                                                   "world/shp/1.new",
-                                                   "world/shp/index",
-                                                   "world/shp/newindex",
-                                                   "world/zon",
-                                                   "world/shp",
-                                                   "world"};
+/* Every file the OLC round trip creates inside its sandbox. */
+static const char *const olc_round_trip_files[] = {"world/zon/1.zon", "world/zon/1.new",
+                                                   "world/zon/index", "world/zon/newindex",
+                                                   "world/shp/1.shp", "world/shp/1.new",
+                                                   "world/shp/index", "world/shp/newindex",
+                                                   "world/obj/1.obj", "world/obj/1.new",
+                                                   "world/obj",       "world/zon",
+                                                   "world/shp",       "world"};
 
 static bool olc_round_trip_write_index(const char *path)
 {
@@ -750,8 +798,8 @@ static bool olc_command_is(const struct reset_com *command, char letter, int if_
          command->arg2 == arg2 && command->arg3 == arg3;
 }
 
-/* Runs in a child: builds one zone and one shop in memory, saves both with the
- * OLC writers, reloads the files with the boot loaders into empty tables, and
+/* Runs in a child: builds a zone, shop, and object in memory, saves them with
+ * the OLC writers, reloads the files with the boot loaders into empty tables, and
  * returns 0 when every field survived or the number of the first difference. */
 static int olc_round_trip_child(const char *sandbox)
 {
@@ -760,6 +808,8 @@ static int olc_round_trip_child(const char *sandbox)
   static struct index_data objects[1];
   static struct char_data mobile_prototypes[1];
   static struct obj_data object_prototypes[1];
+  static struct obj_data reloaded_prototype;
+  static struct index_data reloaded_index;
   static struct zone_data zones[1];
   static struct reset_com commands[] = {{'M', 0, 0, 1, 0, 100, 0, NULL, NULL},
                                         {'G', 1, 0, 5, 75, -1, 0, NULL, NULL},
@@ -791,7 +841,12 @@ static int olc_round_trip_child(const char *sandbox)
   objects[0].vnum = 100;
   obj_index = objects;
   top_of_objt = 0;
+  clear_object(&object_prototypes[0]);
+  object_prototypes[0].item_number = 0;
   object_prototypes[0].short_description = CuMutableString("a round trip sword");
+  GET_OBJ_TYPE(&object_prototypes[0]) = ITEM_WEAPON;
+  object_prototypes[0].wpn_spells[1] = (struct weapon_spells){SPELL_BARKSKIN, 30, 3, 0, 0};
+  object_prototypes[0].wpn_spells[2] = (struct weapon_spells){SPELL_MAGIC_MISSILE, 8, 7, 1, 0};
   obj_proto = object_prototypes;
 
   zones[0].number = 1;
@@ -836,7 +891,8 @@ static int olc_round_trip_child(const char *sandbox)
   top_shop = 0;
 
   if (chdir(sandbox) != 0 || mkdir("world", 0700) != 0 || mkdir("world/zon", 0700) != 0 ||
-      mkdir("world/shp", 0700) != 0 || !olc_round_trip_write_index("world/zon/index") ||
+      mkdir("world/shp", 0700) != 0 || mkdir("world/obj", 0700) != 0 ||
+      !olc_round_trip_write_index("world/zon/index") ||
       !olc_round_trip_write_index("world/shp/index"))
     return 2;
   if (!save_zone(0))
@@ -894,12 +950,29 @@ static int olc_round_trip_child(const char *sandbox)
       shop->in_room[0] != 100 || shop->in_room[1] != NOWHERE || shop->open1 != 6 ||
       shop->close1 != 20 || shop->open2 != 21 || shop->close2 != 28 || shop->rol_cheat_with != 3)
     return 13;
+
+  if (!save_objects(0))
+    return 14;
+  file = fopen("world/obj/1.obj", "r");
+  if (file == NULL)
+    return 15;
+  if (spell_info[SPELL_BARKSKIN].name == NULL)
+    mag_assign_spells();
+  world_loader_reset_for_test();
+  obj_proto = &reloaded_prototype;
+  obj_index = &reloaded_index;
+  discrete_load(file, DB_BOOT_OBJ, CuMutableString("1.obj"));
+  fclose(file);
+  if (reloaded_index.vnum != 100 ||
+      memcmp(reloaded_prototype.wpn_spells, object_prototypes[0].wpn_spells,
+             sizeof(reloaded_prototype.wpn_spells)) != 0)
+    return 16;
+  free_object_strings(&reloaded_prototype);
   return 0;
 }
 
-/** The OLC zone and shop writers produce files the boot loaders read back to
- * the same zone header, reset commands, and shop definition. */
-void Test_olc_zone_and_shop_files_round_trip_through_the_loaders(CuTest *tc)
+/** The boot loaders read the zone, shop, and object saved by OLC back without losing fields. */
+void Test_olc_world_files_round_trip_through_the_loaders(CuTest *tc)
 {
   char sandbox[] = "/tmp/luminari-olc-round-trip.XXXXXX";
   char path[sizeof(sandbox) + 32];

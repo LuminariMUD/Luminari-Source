@@ -119,7 +119,7 @@ static bool npc_has_periodic_work(const struct char_data *ch)
   for (slot = 0; slot < NUM_WEARS; slot++)
   {
     gear = GET_EQ(ch, slot);
-    if (gear == NULL || !HAS_SPELLS(gear))
+    if (gear == NULL || !obj_has_gear_spells(gear))
       continue;
     for (index = 0; index < MAX_WEAPON_SPELLS; index++)
       if (GET_WEAPON_SPELL(gear, index) && !GET_WEAPON_SPELL_AGG(gear, index))

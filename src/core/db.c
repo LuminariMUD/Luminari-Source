@@ -4274,17 +4274,24 @@ const char *parse_object(FILE *obj_f, int nr)
       }
       if (!get_line(obj_f, line))
       {
-        log("SYSERR: Format error in 'S' field, %s.  Expecting numeric constants, but file ended!",
-            buf2);
+        log("SYSERR: Gear spell slot %d, %s: missing S row", wsplnum + 1, buf2);
         exit(1);
       }
       if ((retval = strict_sscanf(line, " %d %d %d %d ", t, t + 1, t + 2, t + 3)) != 4)
       {
-        log("SYSERR: Format error in 'S' field, %s  expecting 4 numeric args, got %d.  line: '%s'",
-            buf2, retval, line);
+        log("SYSERR: Gear spell slot %d, %s: expected four integers: '%s'", wsplnum + 1, buf2,
+            line);
         exit(1);
       }
-      obj_proto[i].has_spells = TRUE;
+      if (t[0] < 0 || t[0] > TOP_SPELL_DEFINE || t[1] < 0 || t[2] < 0 || t[2] > 100 ||
+          (t[3] != 0 && t[3] != 1))
+      {
+        log("SYSERR: Gear spell slot %d, %s: invalid S row: '%s'", wsplnum + 1, buf2, line);
+        exit(1);
+      }
+      if (t[0] && spell_info[t[0]].name == unused_spellname)
+        log("SYSERR: Gear spell slot %d, %s: legacy unregistered spell ID %d", wsplnum + 1, buf2,
+            t[0]);
       obj_proto[i].wpn_spells[wsplnum].spellnum = t[0];
       obj_proto[i].wpn_spells[wsplnum].level = t[1];
       obj_proto[i].wpn_spells[wsplnum].percent = t[2];

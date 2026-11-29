@@ -9611,19 +9611,19 @@ void weapon_poison(struct char_data *ch, struct char_data *victim, struct obj_da
   }
 }
 
-/* this function will call the spell-casting ability of the
-   given weapon (wpn) attacker (ch) has when attacking vict
-   these are always 'violent' spells */
+static bool gear_spell_room_suppresses_magic(room_rnum room)
+{
+  return world != NULL && room != NOWHERE && room <= top_of_world &&
+         (ROOM_FLAGGED(room, ROOM_NOMAGIC) || ROOM_AFFECTED(room, RAFF_ANTI_MAGIC));
+}
+
+/* Invoke the weapon's on-hit spells against the target. */
 static void weapon_spells(struct char_data *ch, struct char_data *vict, struct obj_data *wpn)
 {
   int weapon_touch_spell = 0;
 
-  /* if this is a no-magic room, we aren't going to continue */
-  if (ch->in_room && ch->in_room != NOWHERE && ch->in_room < top_of_world &&
-      (ROOM_FLAGGED(IN_ROOM(ch), ROOM_NOMAGIC) || ROOM_AFFECTED(ch->in_room, RAFF_ANTI_MAGIC)))
-    return;
-  if (vict && vict->in_room && vict->in_room != NOWHERE && vict->in_room < top_of_world &&
-      (ROOM_FLAGGED(IN_ROOM(vict), ROOM_NOMAGIC) || ROOM_AFFECTED(vict->in_room, RAFF_ANTI_MAGIC)))
+  if (gear_spell_room_suppresses_magic(IN_ROOM(ch)) ||
+      gear_spell_room_suppresses_magic(IN_ROOM(vict)))
     return;
 
   int i = 0, random = -1;
@@ -9657,7 +9657,7 @@ static void weapon_spells(struct char_data *ch, struct char_data *vict, struct o
     break;
   }
 
-  if (wpn && HAS_SPELLS(wpn))
+  if (wpn && obj_has_gear_spells(wpn))
   {
     for (i = 0; i < MAX_WEAPON_SPELLS; i++)
     { /* increment this weapons spells */
@@ -9749,9 +9749,7 @@ void idle_weapon_spells(struct char_data *ch)
   if (!ch)
     return;
 
-  /* if this is a no-magic room, we aren't going to continue */
-  if (ch->in_room && ch->in_room != NOWHERE && ch->in_room < top_of_world &&
-      (ROOM_FLAGGED(IN_ROOM(ch), ROOM_NOMAGIC) || ROOM_AFFECTED(ch->in_room, RAFF_ANTI_MAGIC)))
+  if (gear_spell_room_suppresses_magic(IN_ROOM(ch)))
     return;
 
   int random = 0, i = 0, j = 0;
@@ -9796,7 +9794,7 @@ void idle_weapon_spells(struct char_data *ch)
       gear = GET_EQ(ch, i);
 
       /* we have an item, and does this item have spells on it? */
-      if (gear && HAS_SPELLS(gear))
+      if (gear && obj_has_gear_spells(gear))
       {
         for (j = 0; j < MAX_WEAPON_SPELLS; j++)
         {
@@ -13672,8 +13670,7 @@ static int handle_successful_attack(struct char_data *ch, struct char_data *vict
     }
   }
 
-  /* weapon spells - deprecated, although many weapons still have these.  Weapon Special Abilities supercede
-   * this implementation. */
+  /* Gear spells use the same attacking item as weapon special abilities. */
   if (ch && victim && wielded && !victim_is_dead)
   {
     weapon_spells(ch, victim, wielded);

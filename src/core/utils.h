@@ -1838,12 +1838,21 @@ void char_from_furniture(struct char_data *ch);
 #define MISSILE_ID(obj) ((obj)->missile_id)
 
 // weapon spells
-#define HAS_SPELLS(obj) ((obj)->has_spells)
 #define GET_WEAPON_SPELL(obj, i) ((obj)->wpn_spells[i].spellnum)
 #define GET_WEAPON_SPELL_LVL(obj, i)                                                               \
   ((obj)->wpn_spells[i].level ? (obj)->wpn_spells[i].level : (LVL_IMMORT / 2))
 #define GET_WEAPON_SPELL_PCT(obj, i) ((obj)->wpn_spells[i].percent)
 #define GET_WEAPON_SPELL_AGG(obj, i) ((obj)->wpn_spells[i].inCombat)
+
+static inline bool obj_has_gear_spells(const struct obj_data *obj)
+{
+  int slot;
+
+  for (slot = 0; slot < MAX_WEAPON_SPELLS; slot++)
+    if (GET_WEAPON_SPELL(obj, slot))
+      return true;
+  return false;
+}
 
 // weapon channel spells for spellsword class
 #define GET_WEAPON_CHANNEL_SPELL(obj, i) ((obj)->channel_spells[i].spellnum)

@@ -24,6 +24,7 @@
 #include "spec/spec_binding.h"
 #include "spec/spec_registry.h"
 #include "spec/spec_effective_binding.h"
+#include "events/character_periodic.h"
 #include "events/point_update_periodic.h"
 #include "events/domain_event_world.h"
 
@@ -144,7 +145,6 @@ static void follow_prototype(struct obj_data *obj, const struct obj_data *proto,
   FOLLOW_POINTER(short_description);
   FOLLOW_POINTER(action_description);
   FOLLOW_POINTER(ex_description);
-  FOLLOW(has_spells);
   FOLLOW(wpn_spells);
   FOLLOW(channel_spells);
   FOLLOW(mob_recepient);
@@ -206,6 +206,8 @@ static int update_all_objects(const struct obj_data *proto, const struct obj_dat
 
     autoproc_registry_remove(obj);
     follow_prototype(obj, proto, old);
+    if (obj->worn_by != NULL)
+      character_periodic_sync(obj->worn_by);
     autoproc_registry_sync(obj);
     point_update_object_sync(obj);
   }
@@ -355,7 +357,7 @@ int save_objects(zone_rnum zone_num)
        p2buf3[MAX_STRING_LENGTH] = {'\0'}, p2buf4[MAX_STRING_LENGTH] = {'\0'};
   obj_vnum counter;
   obj_rnum realcounter;
-  int counter2;
+  int counter2, spell_count;
   FILE *fp;
   struct obj_data *obj;
   struct extra_descr_data *ex_desc;
@@ -540,14 +542,20 @@ int save_objects(zone_rnum zone_num)
                 obj->activate_spell[ACT_SPELL_MAX_USES], obj->activate_spell[ACT_SPELL_COOLDOWN]);
       }
 
-      // S:  weapon spells
-      for (counter2 = 0; counter2 < MAX_WEAPON_SPELLS; counter2++)
-        if (obj->wpn_spells[counter2].spellnum)
-          fprintf(fp,
-                  "S\n"
-                  "%d %d %d %d\n",
-                  obj->wpn_spells[counter2].spellnum, obj->wpn_spells[counter2].level,
-                  obj->wpn_spells[counter2].percent, obj->wpn_spells[counter2].inCombat);
+      /* S blocks are positional. Preserve gaps before the last occupied slot. */
+      spell_count = MAX_WEAPON_SPELLS;
+      while (spell_count > 0 && obj->wpn_spells[spell_count - 1].spellnum == 0)
+        spell_count--;
+      for (counter2 = 0; counter2 < spell_count; counter2++)
+      {
+        const struct weapon_spells *spell = &obj->wpn_spells[counter2];
+
+        if (spell->spellnum == 0)
+          fputs("S\n0 0 0 0\n", fp);
+        else
+          fprintf(fp, "S\n%d %d %d %d\n", spell->spellnum, spell->level, spell->percent,
+                  spell->inCombat);
+      }
 
       /* Z: SpecProc name (persist object spec proc) */
       {
