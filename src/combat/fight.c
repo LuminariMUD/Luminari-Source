@@ -9657,7 +9657,8 @@ static void weapon_spells(struct char_data *ch, struct char_data *vict, struct o
     break;
   }
 
-  if (wpn && obj_has_gear_spells(wpn))
+  if (wpn && obj_has_gear_spells(wpn) &&
+      (wpn->gear_spell_source != GEAR_SPELL_CRAFTED || obj_is_gear_spell_weapon(wpn)))
   {
     for (i = 0; i < MAX_WEAPON_SPELLS; i++)
     { /* increment this weapons spells */
@@ -9794,7 +9795,7 @@ void idle_weapon_spells(struct char_data *ch)
       gear = GET_EQ(ch, i);
 
       /* we have an item, and does this item have spells on it? */
-      if (gear && obj_has_gear_spells(gear))
+      if (obj_can_roll_periodic_gear_spell(gear, i))
       {
         for (j = 0; j < MAX_WEAPON_SPELLS; j++)
         {

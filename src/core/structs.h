@@ -5847,6 +5847,14 @@ struct obj_affected_type
   int specific;   // for feats and skills
 };
 
+/* Persisted in the gear-spell override tag by value. */
+enum gear_spell_source
+{
+  GEAR_SPELL_INHERITED = 0,
+  GEAR_SPELL_OVERRIDE = 1,
+  GEAR_SPELL_CRAFTED = 2
+};
+
 /* For weapon spells. */
 struct weapon_spells
 {
@@ -6068,6 +6076,7 @@ struct obj_data
 
   // weapon spells allow gear to fire off spells intermittently or in combat
   struct weapon_spells wpn_spells[MAX_WEAPON_SPELLS];
+  enum gear_spell_source gear_spell_source;
 
   struct obj_spellbook_spell *sbinfo; /* For spellbook info */
 

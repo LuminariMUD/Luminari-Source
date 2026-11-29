@@ -2161,6 +2161,8 @@ static void oedit_parse_gear_spell(struct descriptor_data *d, const char *arg)
   }
 
   OLC_OBJ(d)->wpn_spells[OLC(d)->gear_spell_slot] = *pending;
+  if (STATE(d) == CON_IEDIT)
+    OLC_OBJ(d)->gear_spell_source = GEAR_SPELL_OVERRIDE;
   OLC_VAL(d) = 1;
   OLC_MODE(d) = OEDIT_WEAPON_SPELL_MENU;
   oedit_disp_weapon_spells(d);

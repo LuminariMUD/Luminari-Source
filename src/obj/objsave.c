@@ -54,6 +54,8 @@
  * columns are BLOBs: 65,535 bytes. */
 #define OBJSAVE_RECORD_SIZE 36767
 #define OBJSAVE_LINE_SIZE 4096
+/* Tag, two header integers, five per slot, newline and terminator. */
+#define GEAR_SPELL_RECORD_SIZE (8 + (2 + 5 * MAX_WEAPON_SPELLS) * 12)
 
 /* A pet's objects use the same records in pet_save_objs. A pet save is all
  * or nothing: a string or list that overfills a record fails the save. */
@@ -269,6 +271,102 @@ static void objsave_append_extra_description(char *record, const struct obj_data
 }
 #endif
 
+/* Parse a bounded list of integers without accepting partial tokens. */
+static bool objsave_read_integers(const char *text, int *values, size_t minimum, size_t maximum)
+{
+  size_t count = 0;
+  char *end;
+  long value;
+
+  memset(values, 0, maximum * sizeof(*values));
+  while (*text)
+  {
+    while (isspace((unsigned char)*text))
+      text++;
+    if (*text == '\0')
+      break;
+    if (count == maximum)
+      return false;
+    errno = 0;
+    value = strtol(text, &end, 10);
+    if (end == text || errno == ERANGE || value < INT_MIN || value > INT_MAX ||
+        (*end != '\0' && !isspace((unsigned char)*end)))
+      return false;
+    values[count++] = (int)value;
+    text = end;
+  }
+  return count >= minimum;
+}
+
+/* A single optional line after the vnum preserves the complete override.
+ * Inherited objects load their prototype's current values. A count of zero
+ * records a deliberate removal, even if the prototype is currently blank. */
+static void objsave_format_gear_spells(const struct obj_data *obj,
+                                       char record[GEAR_SPELL_RECORD_SIZE])
+{
+  int count = 0, offset, slot;
+
+  record[0] = '\0';
+  if (obj->gear_spell_source == GEAR_SPELL_INHERITED)
+    return;
+
+  for (slot = 0; slot < MAX_WEAPON_SPELLS; slot++)
+    if (GET_WEAPON_SPELL(obj, slot))
+      count++;
+
+  offset = snprintf_append(record, GEAR_SPELL_RECORD_SIZE, 0, "GSpL: %d %d",
+                           (int)obj->gear_spell_source, count);
+  for (slot = 0; slot < MAX_WEAPON_SPELLS; slot++)
+  {
+    const struct weapon_spells *row = &obj->wpn_spells[slot];
+
+    if (row->spellnum)
+      offset = snprintf_append(record, GEAR_SPELL_RECORD_SIZE, offset, " %d %d %d %d %d", slot + 1,
+                               row->spellnum, row->level, row->percent, row->inCombat);
+  }
+  snprintf_append(record, GEAR_SPELL_RECORD_SIZE, offset, "\n");
+}
+
+static bool objsave_read_gear_spells(struct obj_data *obj, const char *text)
+{
+  struct weapon_spells rows[MAX_WEAPON_SPELLS] = {0};
+  int values[2 + 5 * MAX_WEAPON_SPELLS];
+  int source, count, previous_slot = 0;
+  size_t expected;
+
+  if (obj->gear_spell_source != GEAR_SPELL_INHERITED ||
+      strict_sscanf(text, "%d %d", &source, &count) != 2 ||
+      (source != GEAR_SPELL_OVERRIDE && source != GEAR_SPELL_CRAFTED) || count < 0 ||
+      count > MAX_WEAPON_SPELLS || (source == GEAR_SPELL_CRAFTED && count != 1))
+    return false;
+
+  expected = (size_t)(2 + 5 * count);
+  if (!objsave_read_integers(text, values, expected, expected))
+    return false;
+
+  for (int i = 0; i < count; i++)
+  {
+    const int *row = &values[2 + i * 5];
+    int slot = row[0], spell = row[1], level = row[2], percent = row[3], mode = row[4];
+
+    if (slot <= previous_slot || slot > MAX_WEAPON_SPELLS || spell <= 0 ||
+        spell > TOP_SPELL_DEFINE || level < 0 || percent < 0 || percent > 100 ||
+        (mode != GEAR_SPELL_PERIODIC && mode != GEAR_SPELL_ON_HIT))
+      return false;
+    if (source == GEAR_SPELL_CRAFTED &&
+        (slot != 1 || spell >= NUM_SPELLS || spell_info[spell].name == NULL ||
+         strcmp(spell_info[spell].name, unused_spellname) == 0 || level < 1 || percent < 1))
+      return false;
+
+    rows[slot - 1] = (struct weapon_spells){spell, level, percent, mode, 0};
+    previous_slot = slot;
+  }
+
+  memcpy(obj->wpn_spells, rows, sizeof(rows));
+  obj->gear_spell_source = (enum gear_spell_source)source;
+  return true;
+}
+
 /* Writes one object record to FILE.  Old name: Obj_to_store() */
 
 /* this function will basically check if an individual object has been modified
@@ -292,6 +390,7 @@ static int objsave_save_obj_record_internal(struct obj_data *obj, struct char_da
   static char line_buf[OBJSAVE_LINE_SIZE];  /* One line of it. */
 #endif
 
+  char gear_spell_record[GEAR_SPELL_RECORD_SIZE];
   int counter2, i = 0;
   struct extra_descr_data *ex_desc;
   char buf1[4096]; /* Reduced from MAX_STRING_LENGTH */
@@ -323,11 +422,11 @@ static int objsave_save_obj_record_internal(struct obj_data *obj, struct char_da
   ins_buf[0] = '\0';
 #endif
 
-  fprintf(fp, "#%d\n", (int)GET_OBJ_VNUM(obj));
+  objsave_format_gear_spells(obj, gear_spell_record);
+  fprintf(fp, "#%d\n%s", (int)GET_OBJ_VNUM(obj), gear_spell_record);
 
 #ifdef OBJSAVE_DB
-  snprintf(line_buf, sizeof(line_buf), "#%d\n", (int)GET_OBJ_VNUM(obj));
-  strlcat(ins_buf, line_buf, sizeof(ins_buf));
+  snprintf(ins_buf, sizeof(ins_buf), "#%d\n%s", (int)GET_OBJ_VNUM(obj), gear_spell_record);
 #endif
 
   /* autoequip location? */
@@ -2299,6 +2398,16 @@ obj_save_data *objsave_parse_objects(FILE *fl)
         [3] = (int)asciiflag_conv(f4);
       }
       break;
+    case 'G':
+      if (!strcmp(tag, "GSpL") && !objsave_read_gear_spells(temp, line))
+      {
+        log("SYSERR: Invalid gear-spell override in saved object %d.", nr);
+        extract_obj(temp);
+        temp = NULL;
+        current->locate = 0;
+        continue;
+      }
+      break;
     case 'L':
       if (!strcmp(tag, "Loc "))
         current->locate = num;
@@ -2817,6 +2926,16 @@ obj_save_data *objsave_parse_objects_db(char *name, room_vnum house_vnum)
           [2] = (int)asciiflag_conv(f3);
           GET_OBJ_EXTRA(temp)
           [3] = (int)asciiflag_conv(f4);
+        }
+        break;
+      case 'G':
+        if (!strcmp(tag, "GSpL") && !objsave_read_gear_spells(temp, *line))
+        {
+          log("SYSERR: Invalid gear-spell override in saved object %d.", nr);
+          extract_obj(temp);
+          temp = NULL;
+          locate = 0;
+          continue;
         }
         break;
       case 'L':
@@ -3414,6 +3533,7 @@ int objsave_save_obj_record_db_pet(struct obj_data *obj,
   static char line_buf[PET_OBJECT_BUFFER_SIZE];
   static char buf1[PET_OBJECT_BUFFER_SIZE];
 
+  char gear_spell_record[GEAR_SPELL_RECORD_SIZE];
   int counter2, i = 0;
   struct extra_descr_data *ex_desc;
   char *escaped_owner = NULL;
@@ -3450,10 +3570,8 @@ int objsave_save_obj_record_db_pet(struct obj_data *obj,
   else
     *buf1 = 0;
 
-  *ins_buf = '\0';
-
-  snprintf(line_buf, sizeof(line_buf), "#%d\n", (int)GET_OBJ_VNUM(obj));
-  strlcat(ins_buf, line_buf, sizeof(ins_buf));
+  objsave_format_gear_spells(obj, gear_spell_record);
+  snprintf(ins_buf, sizeof(ins_buf), "#%d\n%s", (int)GET_OBJ_VNUM(obj), gear_spell_record);
 
 
   if (locate)
@@ -3800,33 +3918,6 @@ enum pet_object_load_status pet_load_objs(struct char_data *ch, struct char_data
 }
 
 
-/* Pet payload fields share the native format but must reject partial conversions. */
-static bool pet_object_integers(const char *text, int *values, size_t minimum, size_t maximum)
-{
-  size_t count = 0;
-  char *end;
-  long value;
-
-  memset(values, 0, maximum * sizeof(*values));
-  while (*text)
-  {
-    while (isspace((unsigned char)*text))
-      text++;
-    if (*text == '\0')
-      break;
-    if (count == maximum)
-      return false;
-    errno = 0;
-    value = strtol(text, &end, 10);
-    if (end == text || errno == ERANGE || value < INT_MIN || value > INT_MAX ||
-        (*end != '\0' && !isspace((unsigned char)*end)))
-      return false;
-    values[count++] = (int)value;
-    text = end;
-  }
-  return count >= minimum;
-}
-
 static bool pet_object_flags(const char *text, int *flags)
 {
   char token[128], *end;
@@ -4069,7 +4160,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
           goto malformed;
         abilities_left = -1;
         /* check for false alarm. */
-        if (pet_object_integers(*line + 1, &nr, 1, 1))
+        if (objsave_read_integers(*line + 1, &nr, 1, 1))
         {
           /* If we attempt to load an object with a legal VNUM 0-65534, that
            * does not exist, skip it. If the object has a VNUM of NOTHING or
@@ -4207,7 +4298,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
           !strcmp(tag, "Levl") || !strcmp(tag, "Mats") || !strcmp(tag, "Prof") ||
           !strcmp(tag, "Rent") || !strcmp(tag, "Size") || !strcmp(tag, "Sort") ||
           !strcmp(tag, "Type") || !strcmp(tag, "Wght"))
-        if (!pet_object_integers(*line, &num, 1, 1))
+        if (!objsave_read_integers(*line, &num, 1, 1))
           goto malformed;
       /* we need an incrementor here */
 
@@ -4229,7 +4320,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
         }
         else if (!strcmp(tag, "Aff "))
         {
-          if (!pet_object_integers(*line, t, 4, 5) || t[0] < 0 || t[0] >= MAX_OBJ_AFFECT)
+          if (!objsave_read_integers(*line, t, 4, 5) || t[0] < 0 || t[0] >= MAX_OBJ_AFFECT)
             goto malformed;
           if (t[0] < MAX_OBJ_AFFECT)
           {
@@ -4241,7 +4332,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
         }
         else if (!strcmp(tag, "Actv"))
         {
-          if (!pet_object_integers(*line, t, 5, 5))
+          if (!objsave_read_integers(*line, t, 5, 5))
             goto malformed;
           temp->activate_spell[ACT_SPELL_LEVEL] = t[0];
           temp->activate_spell[ACT_SPELL_SPELLNUM] = t[1];
@@ -4299,6 +4390,10 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
             goto malformed;
         }
         break;
+      case 'G':
+        if (strcmp(tag, "GSpL") || !objsave_read_gear_spells(temp, *line))
+          goto malformed;
+        break;
       case 'L':
         if (!strcmp(tag, "Loc "))
         {
@@ -4351,7 +4446,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
           GET_OBJ_SORT(temp) = num;
         else if (!strcmp(tag, "Spbk"))
         {
-          if (!pet_object_integers(*line, t, 2, 2) || j >= SPELLBOOK_SIZE)
+          if (!objsave_read_integers(*line, t, 2, 2) || j >= SPELLBOOK_SIZE)
             goto malformed;
           if (j < SPELLBOOK_SIZE)
           {
@@ -4368,7 +4463,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
         }
         else if (!strcmp(tag, "SpCt"))
         {
-          if (!pet_object_integers(*line, &num, 1, 1) ||
+          if (!objsave_read_integers(*line, &num, 1, 1) ||
               !objsave_begin_ability_list(temp, *line, &abilities_left))
             goto malformed;
         }
@@ -4398,7 +4493,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
       case 'V':
         if (!strcmp(tag, "Vals"))
         {
-          if (!pet_object_integers(*line, t, 1, NUM_OBJ_VAL_POSITIONS))
+          if (!objsave_read_integers(*line, t, 1, NUM_OBJ_VAL_POSITIONS))
             goto malformed;
           for (i = 0; i < NUM_OBJ_VAL_POSITIONS; i++)
             GET_OBJ_VAL(temp, i) = t[i];
@@ -4482,6 +4577,7 @@ int objsave_save_obj_record_db_sheath(struct obj_data *obj, struct char_data *ch
   static char ins_buf[OBJSAVE_RECORD_SIZE]; /* The record; static to keep it off the stack. */
   static char line_buf[OBJSAVE_LINE_SIZE];  /* One line of it. */
 
+  char gear_spell_record[GEAR_SPELL_RECORD_SIZE];
   int counter2, i = 0;
   struct extra_descr_data *ex_desc;
   char buf1[4096]; /* Reduced from MAX_STRING_LENGTH */
@@ -4508,7 +4604,8 @@ int objsave_save_obj_record_db_sheath(struct obj_data *obj, struct char_data *ch
   else
     *buf1 = 0;
 
-  snprintf(ins_buf, sizeof(ins_buf), "#%d\n", (int)GET_OBJ_VNUM(obj));
+  objsave_format_gear_spells(obj, gear_spell_record);
+  snprintf(ins_buf, sizeof(ins_buf), "#%d\n%s", (int)GET_OBJ_VNUM(obj), gear_spell_record);
 
   /**** start checks for modifications to default object! ***/
   /* is object modified from default values? */
@@ -5003,6 +5100,16 @@ obj_save_data *objsave_parse_objects_db_sheath(char *name, long int sheath_idnum
           [2] = (int)asciiflag_conv(f3);
           GET_OBJ_EXTRA(temp)
           [3] = (int)asciiflag_conv(f4);
+        }
+        break;
+      case 'G':
+        if (!strcmp(tag, "GSpL") && !objsave_read_gear_spells(temp, *line))
+        {
+          log("SYSERR: Invalid gear-spell override in saved object %d.", nr);
+          extract_obj(temp);
+          temp = NULL;
+          locate = 0;
+          continue;
         }
         break;
       case 'L':
