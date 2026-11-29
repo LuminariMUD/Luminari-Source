@@ -8632,6 +8632,8 @@ void Test_gameplay_gear_spells_use_the_launcher_and_stay_in_the_room(CuTest *tc)
     if (javelin != NULL)
       extract_obj(javelin);
   }
+  clear_char_event_list(&f.actor);
+  clear_char_event_list(&f.victim);
   free_attack_queue(GET_ATTACK_QUEUE(&f.actor));
   free_attack_queue(GET_ATTACK_QUEUE(&f.victim));
   character_list = saved_characters;
