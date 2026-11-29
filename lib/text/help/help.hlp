@@ -7976,8 +7976,9 @@ Usage: craft bonuses <slot 1-6> <location> <type> <modifier> [specific]
 
 Adds one of up to six object affects. Valid slots are 1 through 6. The location
 is an APPLY name; type is normally enhancement or universal, with natural armor
-and deflection also allowed for armor class. SPECIFIC identifies a skill, feat,
-or spell-slot class when that location requires one.
+and deflection also allowed for armor class. SPECIFIC identifies a skill or
+spell-slot class when that location requires one. Crafting cannot grant feats.
+To clear an old Grant-Feat bonus, use CRAFT BONUSES <slot> RESET.
 
 Fund each slot afterwards with CRAFT MOTES ADD <slot> (or NEWCRAFT MOTES ADD
 <slot>). CRAFT CHECK fails until every bonus slot has its motes.
@@ -7989,10 +7990,10 @@ CRAFT-CHECK
 Usage: craft check
        newcraft check
 
-Reports whether the project passes the type, variant, description, material,
-mote, level-cap, tool-slot, and crafting-station checks, and lists what is
-missing. START runs the same checks and also refuses a project whose DC no roll
-can reach.
+Lists what the project needs before work can begin, including materials, motes,
+the crafting tool and station, and enough skill for a roll to reach the DC.
+CRAFT SHOW summarizes the same readiness checks. CRAFT START runs them before
+starting the timer, and the skill roll happens when the work finishes.
 
 See Also: CRAFTING NEWCRAFT CRAFT-SHOW
 #0

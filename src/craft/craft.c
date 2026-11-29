@@ -1755,6 +1755,22 @@ static bool plan_create(struct char_data *ch, struct obj_data *kit, const char *
   }
   if (!mold_kit_contents(ch, kit, &mold, &crystal, &essence, verbose))
     return false;
+  if (craft_object_has_feat_apply(mold))
+  {
+    if (verbose)
+      send_to_char(
+          ch, "Feat grants are disabled for crafting. Remove the affected mold from the kit.\r\n");
+    return false;
+  }
+  if (craft_object_has_feat_apply(crystal))
+  {
+    if (verbose)
+      send_to_char(
+          ch,
+          "Feat grants are disabled for crafting. Remove the affected crystal from the kit.\r\n");
+    return false;
+  }
+
   group = mold_group(mold);
   if (group == CRAFT_GROUP_NONE)
   {

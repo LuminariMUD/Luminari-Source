@@ -165,7 +165,8 @@ player-facing combat yes/no text with "periodic self-cast" or "on weapon hit".
 **Implemented in [PR #296](https://github.com/LuminariMUD/Luminari-Source/pull/296).** Presence now comes from the three
 spell IDs. OEDIT F accepts a row number, with 0 to return. Enter -1 at the spell
 prompt to clear the selected row or Q at any step to cancel a pending edit.
-Identify and group lore display the actual trigger. Live editor saves
+World saves preserve an empty slot before an occupied slot using an all-zero
+S row. Identify and group lore display the actual trigger. Live editor saves
 resynchronize a wearer. The dispatchers suppress magic in all indexed
 no-magic rooms, including the first and last rooms. The authored cloak
 regression verifies row priority and the one-cast limit using fixed chances.
