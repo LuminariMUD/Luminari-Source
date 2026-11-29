@@ -1154,6 +1154,8 @@ Class-feat pool: combat manifestation, aligned attack (good), aligned attack (ev
 
 ### Artificer
 
+For a walkthrough from your first device through golem construction, see the [Artificer Player Guide](ARTIFICER_PLAYER_GUIDE.md).
+
 Beyond the veil of the mundane hide the secrets of absolute power through the fusion of magic and technology.
 
 - **Primary attribute**: Intelligence for device creation, Dexterity and Constitution for survivability
