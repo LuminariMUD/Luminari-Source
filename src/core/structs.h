@@ -7567,6 +7567,8 @@ enum pet_behavior
 };
 
 /** Master structure for PCs and NPCs. */
+struct objsave_gear_imbue;
+
 struct char_data
 {
   int pfilepos;          /**< PC playerfile pos and id number */
@@ -7615,8 +7617,10 @@ struct char_data
   struct event_runtime_handle active_world_event_handle; /**< Earliest autonomous-work deadline. */
   struct event_runtime_handle phenomenon_interest_event; /**< Temporary perceived-danger owner. */
   uint64_t phenomenon_interest_id;                       /**< Current phenomenon incarnation. */
-  struct primary_activity *primary_activity;             /**< One intentional timed activity. */
-  struct ready_action *ready_action;                     /**< Ephemeral entity-topic listener. */
+  struct primary_activity *primary_activity;
+  struct objsave_gear_imbue *pending_gear_imbue;
+  bool gear_imbue_in_progress;       /**< One intentional timed activity. */
+  struct ready_action *ready_action; /**< Ephemeral entity-topic listener. */
   struct event_runtime_handle bleeding_critical_event;
   uint64_t bleeding_critical_due;
   uint64_t bleeding_critical_turn;

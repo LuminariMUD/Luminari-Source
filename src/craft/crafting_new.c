@@ -91,6 +91,7 @@ int materials_sort_info[NUM_CRAFT_MATS];
   "craft start\r\n"                                                                                \
   "craft golem - Construct a golem (see 'craft golem' for its options)\r\n"                        \
   "craft catalog [recipe] - Builder catalog recipes (also the \'crafting\' command)\r\n"           \
+  "craft imbue list - Gear spell recipes and requirements\r\n"                                     \
   "craft mold - Authored molds are made with a crafting kit: see HELP CRAFTING-KIT\r\n"            \
   "\r\n"                                                                                           \
   "Other commands:\r\n"                                                                            \
@@ -5225,6 +5226,315 @@ static bool craft_project_is_busy(struct char_data *ch)
   return TRUE;
 }
 
+enum
+{
+  IMBUE_CASTER_LEVEL = 5,
+  IMBUE_PROC_CHANCE = 1,
+  IMBUE_ALCHEMY_RANK = 1
+};
+
+struct gear_imbue_recipe
+{
+  int spell;
+  int circle;
+  enum gear_spell_trigger trigger;
+};
+
+/* The complete allowlist in docs/ongoing-projects/spells-through-third-circle.md. */
+static const struct gear_imbue_recipe gear_imbue_recipes[] = {
+    {SPELL_BLESS, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_CIRCLE_A_GOOD, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_CURE_LIGHT, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_DETECT_INVIS, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_EFFORTLESS_ARMOR, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_ENDURANCE, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_ENDURE_ELEMENTS, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_EXPEDITIOUS_RETREAT, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_GRACE, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_HEDGING_WEAPONS, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_IRON_GUTS, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_MAGE_ARMOR, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_SHIELD, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_PLANAR_HEALING, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_PROTECTION_FROM_ANIMALS, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_PROT_FROM_EVIL, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_PROT_FROM_GOOD, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_RESISTANCE, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_SHIELD_OF_FAITH, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_STUNNING_BARRIER, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_UNDETECTABLE_ALIGNMENT, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_VEIL_OF_POSITIVE_ENERGY, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_VIGORIZE_LIGHT, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_WIND_WALL, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_STRENGTH, 1, GEAR_SPELL_PERIODIC},
+    {SPELL_ACID_ARROW, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_BURNING_HANDS, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_CAUSE_LIGHT_WOUNDS, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_CHILL_TOUCH, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_COLOR_SPRAY, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_CORROSIVE_TOUCH, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_DAZE_MONSTER, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_DOOM, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_ENTANGLE, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_FAERIE_FIRE, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_HIDEOUS_LAUGHTER, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_HORIZIKAULS_BOOM, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_ICE_DAGGER, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_MAGIC_MISSILE, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_NEGATIVE_ENERGY_RAY, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_PRODUCE_FLAME, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_RAY_OF_ENFEEBLEMENT, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_SCARE, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_SHADOW_BOLT, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_TRUE_STRIKE, 1, GEAR_SPELL_ON_HIT},
+    {SPELL_AID, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_BARKSKIN, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_BLUR, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_CIRCLE_A_EVIL, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_CURE_MODERATE, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_CUSHIONING_BANDS, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_HEROISM, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_FALSE_LIFE, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_GASEOUS_FORM, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_HASTE, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_INFRAVISION, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_INVISIBLE, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_LEVITATE, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_LIFE_SHIELD, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_LITANY_OF_DEFENSE, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_MAGIC_VESTMENT, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_MIRROR_IMAGE, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_PROTECTION_FROM_ARROWS, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_PROTECTION_FROM_ENERGY, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_PROT_FROM_UNDEAD, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_RESIST_ENERGY, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_SLOW_POISON, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_SPIDER_CLIMB, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_VIGORIZE_SERIOUS, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_WISDOM, 2, GEAR_SPELL_PERIODIC},
+    {SPELL_AQUEOUS_ORB, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_BLACKTHORNS, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_BLINDING_RAY, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_BLINDNESS, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_CAUSE_MODERATE_WOUNDS, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_DEAFNESS, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_DUST_DEVIL, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_ENERGY_SPHERE, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_FLAME_BLADE, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_FLAMING_SPHERE, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_GLITTERDUST, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_HOLY_JAVELIN, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_SCORCHING_RAY, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_SHOCKING_GRASP, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_SILENCE, 2, GEAR_SPELL_ON_HIT},
+    {SPELL_WEB, 2, GEAR_SPELL_ON_HIT},
+};
+
+struct gear_imbue_activity
+{
+  const struct gear_imbue_recipe *recipe;
+  struct domain_entity_handle essence;
+};
+
+static bool can_imbue_recipe(const struct char_data *ch, const struct gear_imbue_recipe *recipe)
+{
+  return recipe->circle == 1 || CLASS_LEVEL(ch, CLASS_ARTIFICER) > 0;
+}
+
+static enum gear_spell_trigger imbue_item_trigger(const struct obj_data *item)
+{
+  if (obj_is_gear_spell_weapon(item))
+    return GEAR_SPELL_ON_HIT;
+  if (CAN_WEAR(item, ITEM_WEAR_BODY) || CAN_WEAR(item, ITEM_WEAR_ARMS) ||
+      CAN_WEAR(item, ITEM_WEAR_LEGS) || CAN_WEAR(item, ITEM_WEAR_HEAD))
+    return GEAR_SPELL_PERIODIC;
+  return GEAR_SPELL_INELIGIBLE;
+}
+
+static bool is_imbue_essence(const struct obj_data *obj)
+{
+  return GET_OBJ_VNUM(obj) == MAGICAL_ESSENCE && GET_OBJ_TYPE(obj) == ITEM_ESSENCE;
+}
+
+static bool gear_imbue_eligible(struct char_data *ch, const struct obj_data *item,
+                                const struct obj_data *essence,
+                                const struct gear_imbue_recipe *recipe, bool verbose)
+{
+  const char *reason = NULL;
+
+  if (ch->desc == NULL || STATE(ch->desc) != CON_PLAYING || IN_ROOM(ch) == NOWHERE ||
+      GET_POS(ch) != POS_STANDING || FIGHTING(ch) != NULL || hands_available(ch) < 1 ||
+      AFF_FLAGGED(ch, AFF_STUN) || AFF_FLAGGED(ch, AFF_DAZED) || AFF_FLAGGED(ch, AFF_PARALYZED))
+    reason = "You must be standing, out of combat, and able to concentrate and use a free hand.";
+  else if (item == NULL || item->carried_by != ch)
+    reason = "The item must be in your inventory.";
+  else if (obj_has_gear_spells(item))
+    reason = "That item already has a gear spell.";
+  else if (!can_imbue_recipe(ch, recipe))
+    reason = "Only an Artificer can imbue that spell.";
+  else if (imbue_item_trigger(item) != recipe->trigger)
+    reason = recipe->trigger == GEAR_SPELL_ON_HIT
+                 ? "That spell requires a wieldable weapon."
+                 : "That spell requires gear wearable on the body, arms, legs or head.";
+  else if (get_craft_skill_value(ch, ABILITY_CRAFT_ALCHEMY) < IMBUE_ALCHEMY_RANK)
+    reason = "You need Alchemy rank 1 to imbue gear.";
+  else if (essence == NULL || essence == item || essence->carried_by != ch ||
+           !is_imbue_essence(essence))
+    reason = "You need one magical essence in your inventory.";
+
+  if (reason == NULL)
+    return true;
+  if (verbose)
+    send_to_char(ch, "%s\r\n", reason);
+  return false;
+}
+
+static bool gear_imbue_recheck(struct char_data *ch, void *target, void *context)
+{
+  const struct gear_imbue_activity *imbue = context;
+
+  return gear_imbue_eligible(ch, target, domain_event_world_resolve_object(imbue->essence),
+                             imbue->recipe, false);
+}
+
+static void gear_imbue_complete(struct char_data *ch, void *target, void *context)
+{
+  const struct gear_imbue_activity *imbue = context;
+  struct obj_data *essence = domain_event_world_resolve_object(imbue->essence);
+  const struct weapon_spells spell = {imbue->recipe->spell, IMBUE_CASTER_LEVEL, IMBUE_PROC_CHANCE,
+                                      imbue->recipe->trigger, 0};
+
+  ch->gear_imbue_in_progress = false;
+  if (gear_imbue_eligible(ch, target, essence, imbue->recipe, true))
+    objsave_imbue_gear(ch, target, essence, &spell);
+}
+
+static void gear_imbue_ended(struct char_data *ch,
+                             enum primary_activity_end_reason reason __attribute__((unused)),
+                             void *context __attribute__((unused)))
+{
+  ch->gear_imbue_in_progress = false;
+}
+
+void craft_cancel_imbue_on_disconnect(struct char_data *ch)
+{
+  if (ch != NULL && ch->gear_imbue_in_progress)
+    primary_activity_cancel(ch, PRIMARY_ACTIVITY_END_PLAYER_CANCELLED, false);
+}
+
+static void craft_imbue(struct char_data *ch, const char *argument)
+{
+  struct gear_imbue_activity *imbue;
+  struct primary_activity_definition definition = {
+      .type = PRIMARY_ACTIVITY_CRAFT,
+      .display_name = "imbuing gear",
+      .capabilities = PRIMARY_ACTIVITY_CAP_HANDS | PRIMARY_ACTIVITY_CAP_ATTENTION,
+      .traits = PRIMARY_ACTIVITY_TRAIT_STATIONARY | PRIMARY_ACTIVITY_TRAIT_HANDS_OCCUPIED,
+      .progress_model = PRIMARY_ACTIVITY_PROGRESS_PROGRESSIVE,
+      .progress_owner = PRIMARY_ACTIVITY_PROGRESS_CHARACTER,
+      .step_interval = PASSES_PER_SEC,
+      .wall_clock = true,
+      .movement_response = PRIMARY_ACTIVITY_RESPONSE_CANCEL,
+      .combat_response = PRIMARY_ACTIVITY_RESPONSE_CANCEL,
+      .damage_response = PRIMARY_ACTIVITY_RESPONSE_CANCEL,
+      .target_loss_response = PRIMARY_ACTIVITY_RESPONSE_CANCEL,
+      .command_response = PRIMARY_ACTIVITY_RESPONSE_REJECT,
+      .recheck = gear_imbue_recheck,
+      .complete = gear_imbue_complete,
+      .ended = gear_imbue_ended,
+      .cleanup_context = free,
+  };
+  const struct gear_imbue_recipe *recipe = NULL;
+  struct obj_data *item, *essence;
+  char item_name[MAX_INPUT_LENGTH], spell_name[MAX_INPUT_LENGTH];
+  size_t length;
+  int seconds;
+
+  if (IS_NPC(ch))
+    return;
+
+  half_chop_c(argument, item_name, sizeof(item_name), spell_name, sizeof(spell_name));
+  length = strlen(spell_name);
+  while (length > 0 && isspace((unsigned char)spell_name[length - 1]))
+    spell_name[--length] = '\0';
+
+  if (!str_cmp(item_name, "list") && spell_name[0] == '\0')
+  {
+    send_to_char(ch,
+                 "Imbuing requires Alchemy rank %d and one magical essence.\r\n"
+                 "Each spell casts at level %d with a %d%% chance per eligible roll.\r\n",
+                 IMBUE_ALCHEMY_RANK, IMBUE_CASTER_LEVEL, IMBUE_PROC_CHANCE);
+    for (size_t i = 0; i < sizeof(gear_imbue_recipes) / sizeof(gear_imbue_recipes[0]); i++)
+    {
+      const struct gear_imbue_recipe *entry = &gear_imbue_recipes[i];
+
+      if (can_imbue_recipe(ch, entry))
+        send_to_char(ch, "%s circle, %s: %s\r\n", entry->circle == 1 ? "1st" : "2nd",
+                     entry->trigger == GEAR_SPELL_PERIODIC ? "periodic self-cast" : "on weapon hit",
+                     spell_info[entry->spell].name);
+    }
+    return;
+  }
+
+  if (!item_name[0] || !spell_name[0])
+  {
+    send_to_char(ch, "Usage: craft imbue list, or craft imbue <item> <spell name>\r\n");
+    return;
+  }
+
+  if (!objsave_finish_pending_imbue(ch))
+  {
+    send_to_char(ch,
+                 "Your previous imbue is still waiting for the inventory save to be checked.\r\n");
+    return;
+  }
+  if (ch->primary_activity != NULL)
+  {
+    send_to_char(ch, "You are already busy with another task.\r\n");
+    return;
+  }
+
+  for (size_t i = 0; i < sizeof(gear_imbue_recipes) / sizeof(gear_imbue_recipes[0]); i++)
+    if (!str_cmp(spell_name, spell_info[gear_imbue_recipes[i].spell].name))
+    {
+      recipe = &gear_imbue_recipes[i];
+      break;
+    }
+  if (recipe == NULL)
+  {
+    send_to_char(ch, "There is no imbue recipe by that name. See 'craft imbue list'.\r\n");
+    return;
+  }
+
+  item = get_obj_in_list_vis(ch, item_name, NULL, ch->carrying);
+  for (essence = ch->carrying; essence != NULL; essence = essence->next_content)
+    if (is_imbue_essence(essence))
+      break;
+  if (!gear_imbue_eligible(ch, item, essence, recipe, true))
+    return;
+
+  seconds = MAX(12, craft_legacy_kit_seconds(ch, ABILITY_CRAFT_ALCHEMY, 11));
+  CREATE(imbue, struct gear_imbue_activity, 1);
+  imbue->recipe = recipe;
+  imbue->essence = domain_event_object_handle(essence);
+  definition.total_steps = (uint32_t)seconds;
+  definition.context = imbue;
+  ch->gear_imbue_in_progress = true;
+  if (!primary_activity_start(ch, domain_event_object_handle(item), &definition))
+  {
+    ch->gear_imbue_in_progress = false;
+    free(imbue);
+    send_to_char(ch, "Your imbue could not be scheduled. Please try again.\r\n");
+    return;
+  }
+  if (ch->gear_imbue_in_progress)
+  {
+    send_to_char(ch, "You begin imbuing %s with %s. This will take %d seconds.\r\n",
+                 item->short_description, spell_info[recipe->spell].name, seconds);
+    act("$n begins imbuing $p.", false, ch, item, NULL, TO_ROOM);
+  }
+}
+
 void newcraft_create(struct char_data *ch, const char *argument)
 {
   char arg1[200], arg2[MAX_EXTRA_DESC];
@@ -5246,6 +5556,11 @@ void newcraft_create(struct char_data *ch, const char *argument)
   else if (is_abbrev(arg1, "create"))
   {
     newcraft_create(ch, arg2);
+    return;
+  }
+  else if (!str_cmp(arg1, "imbue"))
+  {
+    craft_imbue(ch, arg2);
     return;
   }
   else if (!str_cmp(arg1, "mold"))

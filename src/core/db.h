@@ -330,6 +330,10 @@ int Crash_save_single(struct char_data *ch, uint64_t *obj_usec, uint64_t *char_u
 enum persistence_step_result Crash_save_incremental(int max_saves);
 void Crash_idlesave(struct char_data *ch);
 bool Crash_crashsave(struct char_data *ch);
+bool objsave_finish_pending_imbue(struct char_data *ch);
+void objsave_forget_pending_imbue(struct char_data *ch);
+void objsave_imbue_gear(struct char_data *ch, struct obj_data *target, struct obj_data *essence,
+                        const struct weapon_spells *spell);
 int Crash_load(struct char_data *ch);
 void Crash_listrent(struct char_data *ch, char *name);
 int Crash_clean_file(char *name);

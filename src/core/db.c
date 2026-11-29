@@ -7146,6 +7146,7 @@ void free_char(struct char_data *ch)
   buff_sequence_cancel(ch);
   transport_job_cancel(ch, true);
   primary_activity_forget_character(ch);
+  objsave_forget_pending_imbue(ch);
   character_periodic_forget(ch);
   point_update_character_forget(ch);
   affected_registry_detach(ch);

@@ -3450,6 +3450,7 @@ void extract_char_final(struct char_data *ch)
 
   PERF_prof_sect_init(&pr_events, "extract.events");
   PERF_prof_sect_enter(pr_events);
+  objsave_forget_pending_imbue(ch);
   /* Cancel all events associated with this character */
   clear_char_event_list(ch);
   PERF_prof_sect_exit(pr_events);
