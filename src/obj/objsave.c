@@ -1850,6 +1850,11 @@ static void objsave_save_and_extract(struct char_data *ch, int rentcode, int cos
            "database keeps the last save that reached it.",
            GET_NAME(ch));
 
+  /* The player will reload from the database. Discard any remaining escrow
+   * together with the ordinary inventory so extraction cannot restore only
+   * the escrowed objects and replace the player's complete snapshot. */
+  objsave_forget_pending_imbue(ch);
+
   /* recursively remove objects and their contents */
   for (j = 0; j < NUM_WEARS; j++)
     if (GET_EQ(ch, j))

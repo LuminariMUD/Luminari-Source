@@ -3859,7 +3859,7 @@ void Test_gear_imbue_save_rolls_back_and_reconciles_lost_commit(CuTest *tc)
   char output[MAX_STRING_LENGTH] = {0};
   int cwd;
   bool row_refused, commit_refused, commit_confirmed, saved_pair, mirror_has_spell;
-  bool held_for_extraction, dropped_recovered, emptied_save;
+  bool held_for_extraction, dropped_recovered, emptied_save, rent_preserved;
   FILE *mirror;
   obj_save_data *loaded;
 
@@ -3983,6 +3983,32 @@ void Test_gear_imbue_save_rolls_back_and_reconciles_lost_commit(CuTest *tc)
   emptied_save = query_single_int(connection, query, -1) == 0;
   while (room.contents != NULL)
     extract_obj(room.contents);
+  while (ch.carrying != NULL)
+    extract_obj(ch.carrying);
+
+  /* The receipt returns after both rent-save attempts have already failed. */
+  room.people = &ch;
+  IN_ROOM(&ch) = 0;
+  descriptor.connected = CON_PLAYING;
+  item = described_object("a rented note");
+  GET_OBJ_TYPE(item) = ITEM_NOTE; /* Unique notes can survive rent. */
+  second = described_object("a rented helm");
+  surplus = described_object("a second essence");
+  obj_to_char(item, &ch);
+  obj_to_char(second, &ch);
+  obj_to_char(surplus, &ch);
+  test_objsave_hold_imbue_receipt(true);
+  mysql_test_drop_connection_at("COMMIT", 1, true);
+  objsave_imbue_gear(&ch, second, surplus, &spell);
+  mysql_test_drop_connection_at(NULL, 0, false);
+  held_for_extraction = held_for_extraction && ch.pending_gear_imbue != NULL;
+  Crash_rentsave(&ch, 0);
+  test_objsave_hold_imbue_receipt(false);
+  extract_char_final(&ch);
+  rent_preserved = ch.pending_gear_imbue == NULL && ch.carrying == NULL && room.contents == NULL &&
+                   query_single_int(connection, query, -1) == 2;
+  while (room.contents != NULL)
+    extract_obj(room.contents);
   world = saved_world;
   top_of_world = saved_top_room;
   player_table = saved_players;
@@ -4019,6 +4045,7 @@ void Test_gear_imbue_save_rolls_back_and_reconciles_lost_commit(CuTest *tc)
   CuAssertTrue(tc, held_for_extraction);
   CuAssertTrue(tc, dropped_recovered);
   CuAssertTrue(tc, emptied_save);
+  CuAssertTrue(tc, rent_preserved);
 }
 
 /* Rows from the old format replace a matching prototype ability and retain
