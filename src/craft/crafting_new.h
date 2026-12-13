@@ -412,6 +412,8 @@ void newcraft_supplyorder(struct char_data *ch, const char *argument);
 void newcraft_equipment(struct char_data *ch, const char *argument);
 void newcraft_show_tools(struct char_data *ch, const char *argument);
 void newcraft_golem(struct char_data *ch, const char *argument);
+/* Converts colors in place. Supply a visible buffer at least as large as text. */
+bool craft_description_text(char *text, char *visible, bool *needs_reset);
 void newcraft_create(struct char_data *ch, const char *argument);
 void craft_cancel_imbue_on_disconnect(struct char_data *ch);
 void craft_golem_complete(struct char_data *ch);

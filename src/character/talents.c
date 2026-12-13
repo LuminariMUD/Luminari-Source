@@ -207,9 +207,10 @@ void init_talents(void)
 
   /* Alchemy talents */
   talento(TALENT_PROFICIENT_ALCHEMY, "proficient alchemy", 1, 1000, 5,
-          "+1 to skill checks for the alchemy skill",
-          "Each rank gives +1 to skill checks made with the alchemy skill.", TRUE,
-          TALENT_CAT_ALCHEMY);
+          "+1 to Alchemy checks and +2 percentage points to disenchant per rank",
+          "Each rank adds +1 to applicable Alchemy checks and 2 percentage points to the "
+          "chance of extracting an essence with DISENCHANT, up to 100%.",
+          TRUE, TALENT_CAT_ALCHEMY);
   talento(
       TALENT_RAPID_ALCHEMY, "rapid alchemy", 1, 1000, 10,
       "-2 seconds on alchemy skill task completion per rank",

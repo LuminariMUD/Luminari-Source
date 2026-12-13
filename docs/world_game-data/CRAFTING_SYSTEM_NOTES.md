@@ -82,7 +82,16 @@ Use `craft imbue list` to see the [gear spell recipes](../ongoing-projects/spell
 Any crafter with Alchemy rank 1 can use the listed 1st-circle recipes. One
 Artificer level also unlocks the listed 2nd-circle recipes. Use
 `craft imbue <carried item> <spell name>` and spend one magical essence on
-completion. Disenchanting suitable gear in a crafting kit supplies essences.
+completion. Disenchanting a magical item of level 5 or higher can supply
+the essence even at Alchemy rank 0.
+
+The kit locks the displayed percentage when work starts. Clamp
+25 + 15 times base Alchemy rank - 5 per item level above 5 to 5-100,
+then add two points per Proficient Alchemy rank (up to ten) and cap at
+100\. Success consumes the item for one essence of level 1 through half
+the item level rounded down. A failed attempt rolls independently for
+50% destruction. A survivor stays in the kit. Both outcomes grant 50 base
+Alchemy XP per item level. Switching the item cancels the work.
 
 Defensive spells go on body, arm, leg or head gear and roll every five
 seconds in one of those slots, including during combat. Offensive spells go

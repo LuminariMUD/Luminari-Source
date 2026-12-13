@@ -1527,7 +1527,11 @@ To end a contract early, type RECALL <number> at the account menu to review it,
 then RECALL <number> CONFIRM. The character returns without the experience, and
 the fee is not refunded.
 
-See also: CRAFT-SCORE, CRAFTING, HARVEST, QUIT
+At rank 0 each contract gives 500 XP before talent bonuses. At 500 XP,
+one such contract is enough to reach rank 1. Use CRAFTSCORE to check
+your progress. A rank you earn in training grants a talent point.
+
+See Also: CRAFTSCORE CRAFTING TALENTS HARVEST QUIT
 #0
 ARCANA-GOLEM RACE-ARCANA-GOLEM
 
@@ -7985,45 +7989,49 @@ Fund each slot afterwards with CRAFT MOTES ADD <slot> (or NEWCRAFT MOTES ADD
 
 See Also: CRAFTING NEWCRAFT CRAFT-ENHANCEMENT CRAFTING-MOTES
 #0
-CRAFT-CHECK
+CRAFT-CHECK CRAFT-START
 
-Usage: craft check
-       newcraft check
+Usage: craft show
+       craft check
+       craft start
 
-Lists what the project needs before work can begin, including materials, motes,
-the crafting tool and station, and enough skill for a roll to reach the DC.
-CRAFT SHOW summarizes the same readiness checks. CRAFT START runs them before
-starting the timer, and the skill roll happens when the work finishes.
+CRAFT CHECK lists the blockers for the current equipment project. It
+checks descriptions, materials, motes, station, worn tool, and whether
+your roll can reach the difficulty. CRAFT SHOW also displays the choices
+and values set so far. CRAFT START repeats the checks, starts the timer,
+and rolls when work completes. Passing CHECK means you can attempt the
+project. Your roll still determines whether it succeeds.
 
-See Also: CRAFTING NEWCRAFT CRAFT-SHOW
+See Also: CRAFTING CRAFT-SHOW CRAFT-RESET CRAFTING-TOOLS ACTIVITY
 #0
 CRAFT-IMBUE GEAR-SPELLS IMBUE
 
 Usage: craft imbue list
        craft imbue <carried item> <spell name>
-       newcraft imbue <carried item> <spell name>
 
-You need Alchemy rank 1 and one magical essence in your inventory. The work
-uses the Alchemy disenchant timing and takes at least 12 seconds. Movement,
-combat, damage, losing either item, disconnecting, or ACTIVITY CANCEL stops
-the work before completion without spending the essence.
+You need base Alchemy rank 1 and one magical essence in your inventory.
+See ALCHEMY for ways to earn the first rank. You can extract an
+essence with DISENCHANT even at rank 0.
+You can also use an essence another crafter gives you.
 
-Each eligible item can receive one spell. All three gear-spell slots must
-be empty. Use a defensive recipe on gear worn on the body, arms, legs, or
-head. Use an offensive recipe on a wieldable weapon. The spell stays on
-that copy after trade and reload.
+The item must have all three gear-spell slots empty. A defensive recipe
+uses gear wearable on the body, arms, legs, or head. An offensive recipe
+uses a wieldable weapon. CRAFT IMBUE LIST shows the recipes and their
+triggers. All crafters can use first-circle recipes. A level in Artificer
+also opens second-circle recipes.
 
-CRAFT IMBUE LIST shows the available recipes and their triggers. All crafters
-can use the listed 1st-circle recipes. Crafters with an Artificer level can
-also use the listed 2nd-circle recipes. Any wearer can use an imbued item.
+Stand out of combat with a free hand. Work takes at least 12 seconds.
+Moving, combat, damage, losing either item, disconnecting, or ACTIVITY
+CANCEL interrupts it before the essence is spent. A completed imbue
+stays on that copy after trade and reload.
 
-Crafted spells cast at level 5 with a 1% chance per eligible roll. Defensive
-spells target the wearer every five seconds while equipped in a permitted
-slot, even outside combat. Offensive spells target a surviving opponent
-in the same room on a successful hit with the weapon. No-magic and anti-magic
-rooms suppress both triggers.
+Each eligible roll has a 1% chance to cast the spell at level 5.
+Defensive gear rolls every five seconds while worn in an eligible
+slot and targets the wearer. An offensive weapon rolls after a
+successful hit and targets the surviving opponent. No-magic and
+anti-magic rooms suppress both triggers.
 
-See Also: CRAFTING NEWCRAFT DISENCHANT
+See Also: CRAFTING ALCHEMY CRAFTSCORE ESSENCE DISENCHANT ACTIVITY
 #0
 CRAFT-ENHANCEMENT
 
@@ -8049,6 +8057,16 @@ Keywords - these are the words used to target the item with commands.
 Shortdesc - this is what is displayed as the object's name.
 Roomdesc - displayed when the object is listed when one looks in a room.
 Extradesc - optional, displayed when someone looks at the item.
+
+Use HELP COLORCODES for colors in SHORTDESC and ROOMDESC. Keep keywords
+plain. Color codes count toward the 100 and 120 character limits. The
+visible text must still include the exact material and variant. For example:
+
+  craft shortdesc an @@Gash@@n lyre
+  craft roomdesc An @@Gash@@n lyre lies here.
+
+Use @@n to end a color. Any remaining color resets at the end of the text.
+Type two at-signs for a literal at-sign.
 #0
 CRAFT-ITEMTYPE
 
@@ -8063,61 +8081,72 @@ NEWCRAFT GOLEM workflow.
 
 See Also: CRAFTING GOLEM-MAINTENANCE BONE-GOLEM
 #0
-CRAFT-MATERIALS WILDERNESS-MAT WILDERNESS-MATERIALS WILDERNESSMAT
+CRAFT-MATERIALS CRAFTMATERIALS WILDERNESS-MAT WILDERNESS-MATERIALS WILDERNESSMAT
 
-Usage: craft materials <add|remove> <material type>
-       craftmaterials
+Usage: craftmaterials
        craftmaterials store <item>
        craftmaterials unstore <quantity> <material>
+       craft materials <add|remove> <material>
 
-CRAFT MATERIALS ADD allocates the exact amount a selected recipe variant needs
-from your balance, or REMOVE returns that allocation. Select item type,
-specific type, and variant first, then use CRAFT SHOW to see required groups
-and quantities. Repeat MATERIALS ADD once per required group.
+CRAFTMATERIALS shows stored materials and elemental motes. Wilderness and
+zone-node harvests can credit these balances directly. Eligible loot or
+shop stock you receive as a physical material can be deposited with
+CRAFTMATERIALS STORE. UNSTORE turns units back into a bundle that keeps
+its material and grade. Fossil eggs and gems stay as physical objects.
 
-CRAFT RESET MATERIALS refunds and clears project allocations. It also clears
-keywords, shortdesc, roomdesc, and extradesc. CRAFT RESET DESCRIPTIONS
-likewise refunds and clears material allocations; re-add the primary material
-before setting descriptions again. An unrecognized RESET part resets the whole
-project. A refund a full balance cannot hold stays allocated to the project,
-and a reset that cannot refund everything changes nothing.
+For an equipment project, select an item type, specific type, and
+variant. CRAFT SHOW lists the required material groups. CRAFT MATERIALS
+ADD reserves the needed quantity from your balance. Repeat it once per
+group. REMOVE returns the allocation. Molds and catalog recipes can
+draw materials from your balance when their work completes.
 
-CRAFTMATERIALS lists material and elemental-mote balances. STORE deposits a
-material item into its named balance (node logs, graded hides, velvet, and
-burlap included; fossil eggs and gems are refused and stay objects). UNSTORE
-recreates a physical bundle that records its material, so storing it again
-keeps a hide's grade. Every source of materials (wilderness harvesting, zone
-nodes, salvage, shops) feeds these balances, and every crafting path spends
-from them. There is no separate wilderness material store.
+CRAFT RESET MATERIALS returns allocations and clears descriptions. RESET
+DESCRIPTIONS also clears allocations. Re-add the primary material before
+writing descriptions again. If a refund would overflow a balance, the
+allocation stays with the project until the refund can fit.
 
-See Also: CRAFTING CRAFT-SHOW HARVEST CRAFTING-SKILLS
+See Also: CRAFTING CRAFT-SHOW CRAFT-RESET MOTES HARVEST SALVAGE CRAFT-CATALOG
 #0
 CRAFT-RESET
 
-
 Usage: craft reset
+       craft reset <materials|descriptions|motes|enhancement|instrument|bonuses>
 
-This command will reset your crafting project to default values. It will return any
-allocated materials, shards or motes in the process.
+With no argument, reset gives up the current equipment project and returns
+its allocated materials and motes. A refund that would overflow a balance
+leaves the project as it was. Stop active work with ACTIVITY CANCEL first.
+
+RESET MATERIALS and RESET DESCRIPTIONS both clear the descriptions and
+return the allocated materials. Re-add the primary material before
+writing descriptions again. RESET MOTES returns allocated motes and clears
+bonus definitions as well. An unrecognized reset argument resets the
+whole project. Use SUPPLYORDER RESET for a supply order.
+
+See Also: CRAFTING CRAFT-MATERIALS CRAFT-BONUSES SUPPLYORDER ACTIVITY
 #0
-CRAFT-SCORE
+CRAFT-SCORE CRAFTSCORE
 
 Usage: craftscore
        craft score
 
-Displays your crafting and harvesting abilities: rank, proficient-talent
-modifier, experience, and the experience the next rank needs. These are the
-ranks every crafting and harvesting command uses, and the ranks the APPRENTICE
-trainers advance.
+BASE is the rank earned with crafting or harvesting XP. MODS shows the
+proficient talent bonus, and TOTAL includes that bonus. Recipes that
+require a rank, such as CRAFT IMBUE, check BASE. Each activity determines
+which bonuses it applies to its roll.
 
-Veterans of the old crafting skills (mining, hunting, foresting, knitting,
-chemistry, armor smithing, weapon smithing, jewelry making, leather working)
-had them converted once: every 5 points of an old skill became one rank,
-rounded up, so no node, mold, or essence you could use before is out of reach.
-Knitting became both tailoring and gathering, chemistry became alchemy, and
-fast crafter paid talent points.
+EXP is your cumulative XP in that skill. TNL is the cumulative total for
+the next rank. Rank 1 needs 1,000 XP, rank 2 needs 3,000, and rank 3 needs
+6,000. The amount left is TNL minus EXP. Each craft or harvest rank you
+earn grants one talent point to spend in TALENTS. XP from APPRENTICE
+training counts toward the same ranks.
 
-See also: APPRENTICE, CRAFTING, TALENTS
+CRAFTSCORE also displays artisan points. Supply orders award them as a
+separate total.
+
+Older characters may have received ranks and talent points from the
+one-time conversion of legacy crafting skills.
+
+See Also: CRAFTING TALENTS APPRENTICE HARVEST ALCHEMY SUPPLYORDER
 #0
 CRAFT-SHOW
 
@@ -8210,124 +8239,132 @@ flags are:
 	cyou have the goods to create.	n
 	n
 #0
-BREW CRAFT CRAFTING
+CRAFT CRAFTING
 
-CRAFT opens the crafting project editor, and CRAFTSCORE shows your craft and
-harvest ranks, in every server configuration. NEWCRAFT is an alias for CRAFT.
-One set of ranks (the crafting and harvesting abilities the APPRENTICE trainers
-teach) and one set of balances (CRAFTMATERIALS and MOTES) serve every crafting
-and harvesting command.
+START HERE
 
-EQUIPMENT PROJECT
-  craft itemtype <weapon|armor|instrument|misc>
-  craft specifictype <type>
-  craft variant <variant>
-  craft materials add <material>        (once per required group in SHOW)
-  craft keywords <words>
-  craft shortdesc <text>
-  craft roomdesc <text>
-  craft enhancement <1-8>               (weapons and armor, optional)
-  craft instrument <quality|effectiveness|breakability> <amount>
-  craft bonuses <slot 1-6> ...          (optional)
-  craft motes add <enhancement|quality|effectiveness|breakability|1-6>
-  craft show
+Use CRAFTSCORE to see your craft and harvest ranks. CRAFTMATERIALS shows
+what you own. In the wilderness, type HARVEST to see what you can collect
+at your location. For equipment projects, start at the Crafting Benches
+in the Sanctus III crafting district. The benches have crafting stations,
+and nearby Jufus sells tools and materials.
+
+YOUR FIRST PROJECT: AN ASH CLUB
+
+Find a carpentry table. Have 5 ash and 1 low grade hide in CRAFTMATERIALS.
+Woodworking uses the table and needs no worn crafting tool. If your wood
+or hide is a physical item, use CRAFTMATERIALS STORE <item> first.
+Run these commands with no other equipment project or supply order open:
+
+  craft itemtype weapon
+  craft specifictype club
+  craft variant club
+  craft materials add ash
+  craft materials add low grade hide
+  craft keywords ash club
+  craft shortdesc an ash club
+  craft roomdesc An ash club lies here.
   craft check
   craft start
 
-Set the variant and allocate the primary material before the three required
-descriptions. Each must contain the exact variant phrase and the selected
-primary material. Keywords reject dashes. The maximum lengths for keywords,
-shortdesc, and roomdesc are 100, 100, and 120 characters. The recipe variant
-sets the project's crafting skill (hide and leather items use leatherworking,
-cloth garments tailoring), which decides the tool, the crafting station,
-talents, the roll, and experience. START refuses a project whose DC no
-roll can reach; rapid talents shorten the work.
+CRAFT CHECK tells you what is missing and whether your roll can reach the
+difficulty. A ready project can still fail its roll. CRAFT SHOW displays
+the recipe, required skill, materials, item level, and difficulty. For
+other recipes, list choices with CRAFT SPECIFICTYPE and CRAFT VARIANT
+after setting the previous step. Use the exact variant phrase and primary
+material in all three descriptions.
 
-TOOLS
-Every equipment project except woodworking needs its skill's crafting tool,
-worn in that skill's tool slot: a sewing needle for tailoring, a
-leatherworker's knife for leatherworking (in the skinning knife slot, which
-hunting shares), an armorsmith's or a weaponsmith's hammer, jeweler's pliers,
-or an alchemy set. Jufus the materials vendor sells all six in the Supply
-Materials Shop of the Sanctus III crafting district, north of the Slanting
-Passageway. WEAR the tool, and CRAFT TOOLS shows it. Supply orders need no
-tool.
+Use HELP COLORCODES for colors in SHORTDESC and ROOMDESC. Keep keywords
+plain. Color codes count toward the 100 and 120 character limits. The
+visible text must still include the exact material and variant. For example:
 
-OTHER WAYS TO MAKE THINGS
-  craft mold [check | <description>]   authored molds, through a carried
-                                        CRAFTING-KIT (see CREATE)
-  craft catalog [recipe]                builder catalog recipes (see CRAFTS)
-  craft golem <type|size|show|reset|start|animate>
-  brew <spell> [spell] [spell]          potions (see BREW)
-  supplyorder ...                       paid contracts (see SUPPLYORDER)
+  craft shortdesc an @@Gash@@n club
+  craft roomdesc An @@Gash@@n club lies here.
 
-MATERIALS
-CRAFTMATERIALS lists material and elemental-mote balances. STORE deposits a
-material item (logs, hides, cloth, ore bars, and the bundles UNSTORE makes)
-into its named balance; fossil eggs and gems stay objects. HARVEST in the
-wilderness and HARVEST <node> on a zone node both credit these balances and
-advance the same harvest ranks. SALVAGE and the mold, catalog, and supply
-paths all spend from them.
+Use @@n to end a color. Any remaining color resets at the end of the text.
+Type two at-signs for a literal at-sign.
 
-TIMED WORK
-Every crafting and harvesting job runs on the activity system: one job at a
-time, nothing spent or changed until it completes, and moving, combat, damage,
-or ACTIVITY CANCEL ends it without cost or reward. Completion pays craft
-experience to the ability the job used, once.
+YOUR NEXT STEP
 
-A project and a supply order share one record, so you hold one at a time.
-CRAFT RESET refunds a project's allocations; SUPPLYORDER RESET, ABANDON, and
-CANCEL give up an order and return the materials no finished item used. A
-refund a full balance cannot hold stays allocated to the project, and a reset
-that cannot refund everything changes nothing.
+  HELP HARVEST          Find materials and motes in the wilderness or at nodes.
+  HELP CRAFTING-TOOLS   Find the tools and stations a project needs.
+  HELP CRAFTSCORE       Read your ranks and XP. See TALENTS and APPRENTICE.
+  HELP CRAFT-MATERIALS  Store, allocate, and recover materials.
+  HELP CRAFT-BONUSES    Set item bonuses. See CRAFT-ENHANCEMENT and MOTES.
+  HELP CRAFT-INSTRUMENT Set instrument properties. See CRAFT-LEVELADJUST
+                        to tune the level and difficulty of an item.
+  HELP CRAFTING-KIT     Use molds, rename or resize gear, or work with essences.
+  HELP CRAFT-CATALOG   Find catalog recipes and use blueprints.
+  HELP SUPPLYORDER     Make items for the quartermaster.
+  HELP BREW            Brew potions. See ALCHEMY for rank and XP.
+  HELP CRAFT-IMBUE     Add a spell to eligible gear.
+  HELP CRAFT-GOLEM     Build a golem. See BONE-GOLEM for corpse animation.
 
-See Also: CRAFT-SCORE CRAFT-MATERIALS CRAFTING-MOTES CRAFT-SHOW CRAFT-CHECK
-          HARVEST SUPPLYORDER ACTIVITY CRAFTS CREATE CRAFTING-KIT BREW
-          APPRENTICE GOLEM-MAINTENANCE BONE-GOLEM SCRIBE
+Adding materials or motes reserves them from your balances immediately.
+ACTIVITY CANCEL stops the work. For an equipment project, the setup and
+allocations stay available to retry. CRAFT RESET gives up the project and
+returns its allocations if your balances can hold them. A supply order
+uses its own reset command. See ACTIVITY, CRAFT-RESET, and SUPPLYORDER.
+
+NEWCRAFT also opens the equipment editor. The CRAFTING command lists
+catalog recipes. Use CRAFT CATALOG for the same catalog.
 
 Special thanks to Ellyanor for the original crafting help contribution.
 #0
 CRAFTING-KIT CRAFTINGKIT KIT REDESC
 
-A crafting kit is a carried container that holds the physical ingredients of
-the kit commands. Put the item or items in the kit, then type the command;
-every kit command is timed work on the activity system, and the kit's contents
-are not touched, paid for, or changed until the work completes. Cancelling
-returns nothing because nothing was taken.
+A crafting kit is a carried container for the physical items used by
+these commands. New players receive a kit. Put the required items inside
+it, then type the command:
 
-  create <description>   make an item from a mold (see CREATE, MOLD)
-  checkcraft             preview what create would make
+  create <description>   make an item from a mold (see CREATE and MOLD)
+  checkcraft             preview a mold project
   resize <size>          resize armor or a weapon
   restring <new name>    rename one item (see RESTRING)
-  redesc <text>          change an item's extra description
-  augment                combine two essences (see ESSENCE)
-  disenchant             extract an essence from a magic item
-  bonearmor <text>       convert armor to bone (Bone Armor feat)
-  reforge <type>         reforge a weapon, armor, or shield (see REFORGE)
+  redesc <text>          replace an item's extra description
+  augment                combine two essences
+  disenchant             try to extract one essence from a magic item
+  bonearmor <text>       convert armor to bone with the Bone Armor feat
+  reforge <type>         change the type of a weapon, armor, or shield
 
-Ordinary materials are no longer placed in the kit: a mold takes its units
-from your CRAFTMATERIALS balance of the material you name in the description.
-Deposit material items first with CRAFTMATERIALS STORE. The mold, a crystal,
-and an essence still go in the kit. CRAFT MOLD does the same job as the kit's
-CREATE.
+A mold, crystal, and essence go in the kit. Ordinary crafting materials
+come from CRAFTMATERIALS, so deposit physical materials there first.
+CRAFT MOLD and the kit's CREATE use the same workflow. CHECKCRAFT is
+the kit preview. CRAFT CHECK is for the separate equipment editor.
 
-All new players start with a free crafting kit.
+The kit changes its contents when timed work completes. Cancellation
+leaves those items in the kit. RESTRING is available by default. See
+HELP RESTRING for naming rules.
 
-See Also:  CRAFTING CREATE CHECKCRAFT RESIZE RESTRING REDESC AUGMENT
-           DISENCHANT BONE-ARMOR REFORGE
+See Also: CRAFTING CRAFT-MOLD CREATE CHECKCRAFT CRAFT-MATERIALS ALCHEMY
+          AUGMENT DISENCHANT RESIZE RESTRING BONE-ARMOR REFORGE ACTIVITY
 #0
-CRAFTING-MOTES MOTES
+CRAFT-MOTES CRAFTING-MOTES MOTES
 
+Usage: motes
+       motes <mote type>
+       craft motes <add|remove> <enhancement|quality|effectiveness|breakability|slot>
 
-   Motes are used in crafting projects to add magical bonuses to the crafted
-items.  Each mote type has associated bonus types it can affect, and the greater
-the bonus, the greater the number of motes are required to enchant the item so.
+CRAFTMATERIALS shows your mote balances. MOTES lists the types, and
+MOTES <type> shows which bonuses that type can fund. Potion brewing,
+golem crafting, and magical equipment bonuses spend motes.
 
+In the wilderness, type HARVEST to see the resources at your feet. Type
+the mote category shown to work it, for example HARVEST WATER, GATHER
+HERBS, or MINE CRYSTAL. Water yields water motes, herbs yield light, salt
+yields ice, and clay or a stone-mote resource yields earth. Crystal
+yields depend on the crystal found. Harvesting other materials can give
+bonus motes. SALVAGE can recover motes from eligible magical gear.
 
-You can see which bonuses are associated with which mote type, by using the 	Ymotes	n
-command
+For an equipment project, set the enhancement, instrument property, or
+numbered bonus slot first. CRAFT MOTES ADD reserves the required motes
+from your balance. CRAFT MOTES REMOVE returns that allocation. Use CRAFT
+SHOW and CRAFT CHECK to see what is still needed.
+
+See Also: HARVEST SALVAGE CRAFT-MATERIALS CRAFT-BONUSES CRAFT-ENHANCEMENT
+          CRAFT-INSTRUMENT BREW CRAFT-GOLEM CRAFTING
 #0
-CRAFT-TOOLS CRAFTING-MATERIAL CRAFTING-RECIPES-MATERIALS CRAFTING-SKILLS ENHANCEMENT ENHANCEMENT-BONUS ENHANCEMENTS MATERIALS RESOURCE RESOURCES TOOLS
+CRAFT-TOOLS CRAFTING-TOOLS CRAFTING-MATERIAL CRAFTING-RECIPES-MATERIALS CRAFTING-SKILLS ENHANCEMENT ENHANCEMENT-BONUS ENHANCEMENTS MATERIALS RESOURCE RESOURCES TOOLS
 
 Topic: Crafting Materials, Tools, and Skills
 
@@ -8372,8 +8409,8 @@ are separate: see HARVEST-TOOLS.
 Enhancement and object bonuses are funded with motes. MOTES lists mote types and
 the bonuses associated with a selected type.
 
-See Also: CRAFTING CRAFT-MATERIALS CRAFTING-MOTES HARVEST CRAFT-BONUSES
-          CRAFT-ENHANCEMENT CRAFT-SCORE
+See Also: CRAFTING CRAFTING-STATIONS CRAFT-MATERIALS HARVEST
+          HARVEST-TOOLS CRAFTSCORE TALENTS APPRENTICE
 #0
 ALCHEMY-LAB CARPENTRY-TABLE CRAFTING-STATION CRAFTING-STATIONS FORGE LOOM SMITHING TANNERY
 
@@ -8403,30 +8440,28 @@ away; see CRAFTING.
 
 See also: CRAFTING, CRAFT-TOOLS, CRAFT-MATERIALS, CRAFT-TRAINER, SUPPLYORDER
 #0
-CRAFTS
+CRAFT-CATALOG CRAFTS
 
-CRAFTING is the builder catalog of special objects and rare blueprint recipes.
+Usage: craft catalog
+       craft catalog <recipe or carried blueprint>
+       crafting [recipe or carried blueprint]
 
-Usage: crafting
-       crafting <catalog craft name>
-       crafting <carried blueprint>
-       craft catalog [recipe]
+The catalog contains authored recipes and special objects. With no
+argument, the command lists recipes that your ranks qualify you to see
+without a blueprint. Use a carried blueprint for a blueprint-only
+recipe. The recipe sets the rank and components needed.
 
-With no argument, CRAFTING lists non-blueprint catalog crafts whose ability
-rank you meet. A name starts a listed craft when its requirements are met; a
-carried blueprint identifies a blueprint-only craft. Each recipe names a craft
-or harvest ability and a rank. Ordinary material requirements (ore bars, hides,
-logs, cloth) are met from your CRAFTMATERIALS balances; exact objects such as
-gems, fossil eggs, and unique components stay in your inventory or the room as
-the recipe says.
+Ordinary materials such as ore, hides, logs, and cloth come from your
+CRAFTMATERIALS balance. Exact objects such as gems, fossil eggs, and
+unique components are checked in your inventory or the room as the
+recipe requires.
 
-The work runs on the activity system for the recipe's time. When it ends, a
-success creates the item, spends the requirements, and pays craft experience
-once; a struggle retries with the same delay; a failure spends the
-requirements not marked save-on-fail and makes nothing. Cancelling spends
-nothing.
+The action takes the recipe's time. Success spends its required
+components, creates the item, and grants XP. A struggle can retry after
+a delay. Failure spends the components that the recipe does not
+preserve on failure. Cancelling spends nothing.
 
-See Also: CRAFTING-KIT CHECKCRAFT CRAFTING
+See Also: CRAFTING CRAFT-MATERIALS CRAFTING-KIT CRAFT-MOLD ACTIVITY
 #0
 CRASHES
 
@@ -8435,7 +8470,7 @@ letting us know in advance.
 
 See also: REBOOT
 #0
-CREATE
+CRAFT-MOLD CREATE
 
 The create command makes new gear from an authored mold, through a carried
 CRAFTING-KIT (CRAFT MOLD does the same from the crafting menu):
@@ -10415,15 +10450,27 @@ See Also:  POISON SPELLS
 #0
 DISENCHANT
 
-Disenchant extracts a crafting essence from a magic item through a carried
-CRAFTING-KIT. Put one magic item of level 5 or higher in the kit and type
-DISENCHANT.
+Put one magical item of level 5 or higher in a carried CRAFTING-KIT.
+Type DISENCHANT. The game shows the odds, possible essence levels and
+base Alchemy XP as work starts. ACTIVITY CANCEL stops work before the
+roll, leaving the item in the kit and awarding no XP.
 
-The item is destroyed when the timed work completes and an alchemy check
-against its level decides whether an essence is produced. Nothing happens
-until then; cancelling leaves the item in the kit.
+At Alchemy rank 0 a level-5 item has a 25% chance to yield an essence.
+Add 15 percentage points per base Alchemy rank and subtract 5 for each
+item level above 5. The base chance ranges from 5% to 100%. Each rank
+of Proficient Alchemy then adds 2 percentage points, up to 10 extra
+points. The final chance cannot exceed 100%.
 
-See Also:  CRAFTING-KIT ESSENCE AUGMENT CRAFTING
+Success consumes the item and gives one magical essence. Its level is
+random from 1 through half the item level, rounded down. Failure gives
+no essence and has a 50% chance to destroy the item. If it survives,
+it stays in the kit and you can try again.
+
+Every completed attempt earns 50 base Alchemy XP per item level, even
+if the item survives. A level-5 item gives 250 base XP per attempt.
+CRAFT IMBUE requires base Alchemy rank 1 and a magical essence.
+
+See Also: CRAFTING-KIT ALCHEMY CRAFTSCORE ESSENCE AUGMENT CRAFT-IMBUE
 #0
 DISENGAGE
 
@@ -13019,7 +13066,7 @@ a masterwork item with an extra inherent bonus; the Masterwork, Dwarven, and
 Draconic Crafting feats raise that chance. Disenchanting and augmenting use the
 alchemy ability (the old chemistry skill).
 
-See also: augment, disenchant, crystal, create, crafting
+See Also: ALCHEMY DISENCHANT AUGMENT CRYSTAL CREATE CRAFT-IMBUE
 #0
 ESSENCE-OF-UNDEATH
 
@@ -14746,7 +14793,12 @@ prime-material plane, you will need to be _off_ of it.
 #0
 GATHERING
 
-   Gathering is a harvesting skill used to harvest cloth.
+Gathering is the harvesting skill used by wilderness vegetation such
+as cloth plants and by some mote resources, such as herbs and water.
+Use GATHER or HARVEST in the wilderness to list what is available.
+See HARVEST for how to collect it and MOTES for elemental resources.
+
+See Also: HARVEST HARVEST-TOOLS MOTES CRAFTSCORE TALENTS
 #0
 DEBUGGING GDB GENERAL-DEBUGGER
 
@@ -15044,7 +15096,7 @@ unavailable or your golem allowance is full. An otherwise valid failed ritual
 consumes its authored materials and motes. Crafted golem corpses cannot be
 animated, including after control is lost.
 
-See also: CRAFTING, NEWCRAFT, BONE-GOLEM, PETS, DISMISS
+See Also: CRAFT-GOLEM BONE-GOLEM PETS DISMISS CRAFTING
 #0
 GOLIATH RACE-GOLIATH
 
@@ -16150,7 +16202,8 @@ GATHER HARVEST MINE WILDERNESS-HARVEST
 
 Usage: harvest                      (list what this spot yields)
        harvest <material>           (e.g. harvest copper, harvest low grade hide)
-       harvest <category>           (list that category's materials)
+       harvest <material category>  (list its materials)
+       harvest <mote category>      (start a mote harvest, e.g. harvest water)
        harvest <node>               (a zone node such as a vein or a tree)
        gather <material|herbs>
        mine <material|crystal|salt|stone>
@@ -16160,7 +16213,9 @@ In the wilderness, HARVEST lists each material this terrain and spot can
 yield, grouped by category (vegetation, minerals, wood, game) with its grade in
 brackets, plus the mote categories (herbs, crystal, water, stone, clay, salt).
 A star marks the grades your harvest tools and the richness of the spot
-guarantee. Name a material to start; a category name only lists.
+guarantee. A material category such as minerals lists its materials.
+Name one material to start work. Mote categories directly start work,
+for example GATHER HERBS or MINE CRYSTAL. See MOTES for their yields.
 
 A harvest takes one full round. Nothing is credited until it completes;
 moving, damage, combat, or ACTIVITY CANCEL ends it without reward. The roll is
@@ -16168,11 +16223,13 @@ your harvest ability rank (plus talents and the Miner feat) against the
 category's difficulty, which rises five points per grade of the material. On
 a success, the material's grade must be within your quality tier for the
 attempt: the highest of the skill roll, the spot's richness band, and your
-best harvest tool. A material above the tier is "beyond your reach" this time
-and costs nothing. A success credits two to four units of that material to
-CRAFTMATERIALS and pays 20 + 10 x grade experience to the matching ability
-(mining for minerals, forestry for wood, hunting for game, gathering for
-vegetation). Mote categories work as before and pay motes.
+best harvest tool. A material above the tier is "beyond your reach" this
+time. A success normally credits two to four units to CRAFTMATERIALS,
+with extra units possible from the roll or an efficient talent. It
+awards 20 + 10 x grade XP to the matching skill: Mining for minerals,
+Forestry for wood, Hunting for game, and Gathering for vegetation.
+A failed material roll or unreachable grade gives 10 skill XP.
+Mote categories pay motes. See MOTES for the yields.
 
 ZONE NODES
 HARVEST <node> works a zone node (veins, trees, game areas, cloth plants) for
@@ -16185,7 +16242,8 @@ needs a minimum rank, shown when you are short. It yields less per round than a
 wilderness success, but it never fails once you meet its rank and has no grade
 limit.
 
-See also: HARVEST-TOOLS, CRAFTING, CRAFT-SCORE, ACTIVITY
+See Also: HARVEST-TOOLS GATHERING MOTES CRAFTING CRAFT-MATERIALS CRAFTSCORE
+          TALENTS ACTIVITY
 #0
 HARVEST-TOOLS
 
@@ -22488,7 +22546,7 @@ MOLD from the crafting menu. The mold decides the item, its wear location, its
 level, and which material family it takes; the units come from your
 CRAFTMATERIALS balance of the material you name in the description.
 
-See Also:  CREATE CHECKCRAFT CRAFTING-KIT CRAFTING
+See Also: CRAFT-MOLD CHECKCRAFT CRAFTING-KIT CRAFTING
 #0
 MOMENT-OF-TERROR POWER-MOMENT-OF-TERROR PSIONIC-POWER-MOMENT-OF-TERROR
 
@@ -23207,43 +23265,11 @@ See Also:  HELP TELEPORTER COMMANDS HINDEX
 #0
 NEWCRAFT
 
-NEWCRAFT is an alias for CRAFT: both open the crafting project editor in every
-server configuration.
+NEWCRAFT opens the same equipment project editor as CRAFT. Use HELP
+CRAFTING for a complete first project and links to each crafting path.
 
-Ordinary equipment setup:
-  craft itemtype <weapon|armor|instrument|misc>
-  craft specifictype <type>
-  craft variant <variant>
-  craft materials add <material>        (once per required group in SHOW)
-  craft keywords <words>
-  craft shortdesc <text>
-  craft roomdesc <text>
-  craft enhancement <1-8>               (weapons and armor, optional)
-  craft instrument <quality|effectiveness|breakability> <amount>
-  craft bonuses <slot 1-6> <location> <type> <modifier> [specific] (optional)
-  craft motes add <enhancement|quality|effectiveness|breakability|1-6>
-  craft show
-  craft check
-  craft start
-
-Allocate the primary material before setting descriptions. Keywords, shortdesc,
-and roomdesc must contain the exact variant phrase and selected primary-material
-description. Keywords cannot contain dashes.
-
-BONUSES use slots 1 through 6; slot 0 is never valid. CRAFT RESET MATERIALS
-also clears all project descriptions; RESET DESCRIPTIONS also refunds and
-clears material allocations, RESET MOTES also deletes bonus definitions, and an
-unrecognized RESET part resets the whole project. Re-add the primary material
-before setting descriptions again.
-
-START begins the timed work. Until the work ends or ACTIVITY CANCEL stops it,
-the project cannot change; SHOW, CHECK, and SCORE still work.
-
-Other routes: CRAFT TOOLS, CRAFT SCORE, CRAFT MOLD, CRAFT CATALOG, and
-CRAFT GOLEM <type|size|show|reset|start|animate>.
-
-See Also: CRAFTING CRAFT-ITEMTYPE CRAFT-VARIANT CRAFT-MATERIALS
-          CRAFT-BONUSES CRAFT-SHOW GOLEM-MAINTENANCE BONE-GOLEM
+See Also: CRAFTING CRAFT-SHOW CRAFT-CHECK CRAFT-CATALOG CRAFT-MOLD
+          CRAFT-IMBUE CRAFT-GOLEM
 #0
 NIGHTMARE
 
@@ -30073,7 +30099,9 @@ extra description, renaming resets it. Use REDESC after renaming to add
 details.
 
 Both commands cost gold and take time. You pay only when the work finishes.
-Neither command requires a crafting skill or awards crafting experience.
+Neither requires a crafting skill or grants skill XP. You can still earn
+character XP. Use HELP COLORCODES for colors. The material name must
+remain visible. Swapping the item cancels the rename.
 
 See Also: CRAFTING CRAFTING-KIT
 #0
@@ -33226,7 +33254,7 @@ Examples:
 
 See also: EMOTE, GEMOTE
 #0
-ANTI-GOOD AUNT-HAUL BLIST BRAND BUMP BURY CAMPAIGN CAPTURE CATCH CONVINCE DESC EXTRA-FLAGS FOLLOWING FORMATION GIVE-COMMAND HALO INSPECT KEYWORD LETHAL LOGOFF MOVEPOINT MV NON-LETHAL ORDERS PERK QUEUE-MOVEMENT REFRAIN REGION REGIONS ROW RSAY RUB SOCIALS-AND-ROLEPLAY SPEEDWALK STATS-EXAMINE STATUS SUBCLASSES SWINDLE TALENTS TALK TELEPORTATION TELEPORTING TRAVEL UPGRADE VENDOR ZONELIST
+ANTI-GOOD AUNT-HAUL BLIST BRAND BUMP BURY CAMPAIGN CAPTURE CATCH CONVINCE DESC EXTRA-FLAGS FOLLOWING FORMATION GIVE-COMMAND HALO INSPECT KEYWORD LETHAL LOGOFF MOVEPOINT MV NON-LETHAL ORDERS PERK QUEUE-MOVEMENT REFRAIN REGION REGIONS ROW RSAY RUB SOCIALS-AND-ROLEPLAY SPEEDWALK STATS-EXAMINE STATUS SUBCLASSES SWINDLE TALK TELEPORTATION TELEPORTING TRAVEL UPGRADE VENDOR ZONELIST
 
 Topic  : Interaction, Roleplay, and Communication
 Usage  : talk <message>
@@ -37345,8 +37373,9 @@ slots and replace an offer that has no recipe variant; SHOW does not.
 LIST shows each open offer with the number SELECT takes: its type, the item and
 quantity, the materials it needs, and its time limit and pay. An order pays 10
 artisan points per item, plus gold and bonus experience set by the materials
-and your skill when you COMPLETE it. A taken offer's slot opens again an hour
-later.
+and your skill when you COMPLETE it. Artisan points are tracked in
+CRAFTSCORE. Rank increases from skill XP award crafting talent points.
+A taken offer's slot opens again an hour later.
 
 Each item takes its materials only when every group can pay for it, and
 COMPLETE needs exactly the ordered quantity. A quality contract accepts only
@@ -37367,7 +37396,7 @@ order paid its gold, reputation, and experience, and an unfinished one was
 cancelled with the material units of its finished installments returned to
 CRAFTMATERIALS.
 
-See Also: CRAFTING CRAFTING-KIT CRAFTMATERIALS
+See Also: CRAFTING CRAFTING-STATIONS CRAFT-MATERIALS CRAFTSCORE TALENTS
 #0
 SUPREME-SPELL-RESIST
 
@@ -41922,42 +41951,19 @@ individual ownership and autopilot topics for longer-lived controls.
 
 See also: AUTOPILOT, SHIP-COMBAT, SHIP-OWNERSHIP, SEASTATE, VEHICLES
 #0
-CRAFTMATERIALS CRAFTSCORE NOCRAFTPROGRESS REFINE SAIL SALVAGE SHIPDISEMBARK SPLITENCHANTMENT VESSELS-AND-ADVANCED-CRAFTING
+NOCRAFTPROGRESS REFINE SAIL SHIPDISEMBARK SPLITENCHANTMENT VESSELS-AND-ADVANCED-CRAFTING
 
-Topic  : Vessels, Salvaging, and Crafting Progress
-Usage  : sail [destination]
-         shipdisembark
-         salvage <item>
-         craftscore
-         craftmaterials [store <item>|unstore <quantity> <material>]
-         splitenchantment
-         nocraftprogress
-         mine <material>
+At a sailing port, SAIL lists destinations, fares, and travel times.
+SAIL <destination> pays the fare and starts scheduled travel. The Sailor
+background waives the fare. SHIPDISEMBARK leaves a docked legacy ship.
+See VESSELS for ship commands.
 
-COMMANDS:
-- sail: at a sailing port, no argument lists destinations with cost, distance,
-  and time; SAIL <destination> pays the fare and starts scheduled travel. The
-  Sailor background waives the fare.
-- shipdisembark: leaves a docked legacy ship; it refuses while not docked.
-- salvage: destroys an eligible carried item for guaranteed gold and possible
-  mapped materials or motes; requires Salvage or Scavenger. A quiver or other
-  ammo pouch is destroyed together with its contents. The whole result is
-  checked first: if the gold or a balance cannot hold it, nothing is salvaged.
-- craftscore: displays your crafting and harvesting ranks and experience.
-- craftmaterials: lists balances; STORE deposits a material item into its named
-  balance and UNSTORE recreates a bundle, which stores back into the same one.
-- splitenchantment: with the Wizard Split Enchantment perk and no argument,
-  primes the next enchantment-school spell to affect all enemies in the room;
-  it is subject to a cooldown.
-- nocraftprogress: toggles crafting progress messages.
-- mine: harvests a named mineral (or a crystal, salt, or stone category) in the
-  wilderness; see HARVEST.
+NOCRAFTPROGRESS toggles crafting progress messages.
+REFINE is not an available player command.
+SPLITENCHANTMENT primes the Wizard perk of the same name for the next
+enchantment-school spell. It has a cooldown.
 
-The source contains a motes refining handler, but no registered REFINE command
-reaches it. REFINE is retained as a search keyword for this limitation, not as
-an available command.
-
-See Also: VESSELS CRAFTING HARVEST
+See Also: VESSELS CRAFTING HARVEST SALVAGE CRAFT-MATERIALS CRAFTSCORE
 #0
 VEVENT
 
@@ -44427,4 +44433,137 @@ The 'list' shows all currently unlocked zones.
 
 See also: ZLOCK
 #31
+ALCHEMY CRAFT-ALCHEMY
+
+Alchemy is the crafting skill used for BREW, DISENCHANT, and AUGMENT.
+It has its own base rank in CRAFTSCORE. Alchemist class levels grant
+class abilities and extracts. The crafting rank comes from Alchemy XP.
+
+You can brew or disenchant at rank 0. Brewing uses a skill roll and
+awards XP on successes and failed rolls. DISENCHANT can yield an
+essence even at rank 0. Success consumes the item. On failure the item
+has a 50% chance to survive in the kit. Either outcome grants XP. An
+APPRENTICE contract can also advance Alchemy. Rank 1 takes 1,000 XP
+and unlocks CRAFT IMBUE when you have a magical essence.
+
+Use TALENTS ALCHEMY to see Alchemy talents. Insightful Alchemy adds
+Alchemy XP to the activities and training that award it.
+
+See Also: CRAFTING CRAFTSCORE BREW DISENCHANT ESSENCE AUGMENT CRAFT-IMBUE
+          TALENTS APPRENTICE CLASS-ALCHEMIST
+#0
+BREW BREW-POTION BREWING
+
+Usage: brew <spell> [spell] [spell]
+Example: brew 'cure light wounds'
+
+Use quotes around spell names that contain spaces. You can combine up
+to three spells in one potion. Spells that deal direct damage are
+ineligible. BREW checks spell access and available slots. An
+Alchemist's eligibility also depends on the spell's wizard level,
+capped at one-third of Alchemist level, rounded down with a minimum
+of 1. Artificer Item Creation can emulate eligible spells without
+spell slots.
+
+Each recipe needs gold and motes. The spell's school determines the
+mote type. The command reports missing resources and, when it starts,
+the cost, difficulty, and time. Two spells multiply the cost by 1.5
+and three by 2. The highest circle and extra spells raise the DC.
+
+You can brew at Alchemy rank 0. The roll adds your base Alchemy
+rank and any applicable Artificer skill bonus. A successful brew
+spends the resources, makes the potion, and earns Alchemy XP.
+A normal single-spell first-circle success gives 20 XP. Failed
+rolls still award XP and can cost gold or motes. A natural 20 on
+a successful roll makes two potions. Moving, taking damage, entering
+combat, or cancelling interrupts the work.
+
+See Also: ALCHEMY MOTES HARVEST CRAFTSCORE CRAFTING ACTIVITY CLASS-ARTIFICER
+#0
+CRAFT-GOLEM GOLEM-CRAFTING
+
+Usage: craft golem
+       craft golem type <wood|stone|iron>
+       craft golem size <small|medium|large|huge>
+       craft golem show
+       craft golem start
+       craft golem reset
+
+Choose a type and size, then use SHOW to see the requirements. You
+need the Construct feat for that type, the listed materials and motes,
+and room for a controlled golem. The work uses Arcana. A failed
+ritual can consume its resources. Use CRAFT GOLEM with no
+arguments for its command help.
+
+CRAFT GOLEM ANIMATE <corpse> is a separate bone-golem path. See
+BONE-GOLEM for its requirements. To repair or dismantle a crafted
+golem, see GOLEM-MAINTENANCE.
+
+See Also: CRAFTING CRAFT-MATERIALS MOTES GOLEM-MAINTENANCE BONE-GOLEM ACTIVITY
+#0
+CRAFT-INSTRUMENT
+
+Usage: craft itemtype instrument
+       craft instrument <quality|effectiveness|breakability> <amount>
+       craft motes add <quality|effectiveness|breakability>
+
+Choose the instrument's specific type and variant, then add its materials
+and descriptions as for an equipment project. The three instrument
+properties are optional. CRAFT SHOW shows the values and mote
+requirements, and CRAFT CHECK lists any remaining blockers.
+
+See Also: CRAFTING CRAFT-VARIANT CRAFT-MOTES CRAFT-CHECK INSTRUMENTS
+#0
+CRAFT-LEVELADJUST
+
+Usage: craft leveladjust <-5 to 5>
+
+Adjust an equipment project's item level relative to the recipe's
+calculated level. The adjustment also changes the project difficulty.
+Use CRAFT SHOW to inspect both values and CRAFT CHECK before starting.
+
+See Also: CRAFTING CRAFT-SHOW CRAFT-CHECK
+#0
+SALVAGE
+
+Usage: salvage <carried item>
+
+You need the Salvage feat or the Scavenger talent. Salvage dismantles
+an eligible item for gold and may recover stored crafting materials
+and motes. An ammo pouch or quiver is destroyed with its contents.
+If the full reward will not fit, salvage leaves the item intact.
+
+Check CRAFTMATERIALS for the recovered resources. To turn magic gear
+into a physical essence or earn Alchemy XP, see DISENCHANT.
+
+See Also: CRAFTING CRAFT-MATERIALS MOTES DISENCHANT TALENTS
+#0
+CRAFTING-TALENTS TALENT-POINTS TALENTS
+
+Usage: talents
+       talents <category>
+       talents available
+       talents all
+       talents info <number or name>
+       talents learn <number>
+
+Each base rank earned in a crafting or harvesting skill gives one
+crafting talent point. All the skills contribute to the same pool.
+See CRAFTSCORE for your points and XP, and APPRENTICE for paid skill
+training.
+
+TALENTS lists categories. For example, TALENTS ALCHEMY shows the
+Alchemy talents, their numbers, ranks, and next costs. TALENTS
+AVAILABLE shows choices you can afford. Use TALENTS INFO to inspect
+a choice and TALENTS LEARN with its displayed number to buy one
+rank. Each rank costs talent points and gold on hand, and later
+ranks cost more.
+
+Talents can improve checks, time, yield, or XP for specific work.
+They are separate from the base ranks recipes use. For example,
+Insightful Alchemy increases Alchemy XP. It does not directly grant
+the Alchemy rank needed by CRAFT IMBUE.
+
+See Also: CRAFTSCORE CRAFTING APPRENTICE HARVEST ALCHEMY
+#0
 $~

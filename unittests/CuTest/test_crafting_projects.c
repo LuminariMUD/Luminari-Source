@@ -428,6 +428,40 @@ void Test_craft_show_and_failed_completion_release_their_objects(CuTest *tc)
   CuAssertIntEquals(tc, 0, live_after_failure);
 }
 
+void Test_craft_colors_validate_visible_words_and_keep_previous_text(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  bool kept_keywords, kept_short, kept_room;
+
+  craft_project_begin(&f);
+  GET_CRAFT_MAT(ch, CRAFT_MAT_ASH_WOOD) = 4;
+  do_craft(ch, "itemtype instrument", 0, 0);
+  do_craft(ch, "specifictype lyre", 0, 0);
+  do_craft(ch, "variant lyre", 0, 0);
+  do_craft(ch, "materials add ash wood", 0, 0);
+  do_craft(ch, "keywords ash lyre", 0, 0);
+  do_craft(ch, "shortdesc an @Ra@nsh lyre @@ dawn", 0, 0);
+  do_craft(ch, "roomdesc An ash lyre lies here.", 0, 0);
+
+  do_craft(ch, "keywords @Rash lyre", 0, 0);
+  do_craft(ch, "shortdesc an ash lyre@", 0, 0);
+  do_craft(ch, "shortdesc an ash @!lyre", 0, 0);
+  /* The 'a' in @ash is a color code and cannot count toward the material. */
+  do_craft(ch, "shortdesc an @ash lyre", 0, 0);
+  do_craft(ch, "roomdesc An @[F999]ash lyre.", 0, 0);
+  do_craft(ch, "roomdesc An ash @lyre.", 0, 0);
+
+  kept_keywords = !strcmp(GET_CRAFT(ch).keywords, "ash lyre");
+  kept_short = !strcmp(GET_CRAFT(ch).short_description, "an \tRa\tnsh lyre @@ dawn");
+  kept_room = !strcmp(GET_CRAFT(ch).room_description, "An ash lyre lies here.");
+  craft_project_end(&f);
+
+  CuAssertTrue(tc, kept_keywords);
+  CuAssertTrue(tc, kept_short);
+  CuAssertTrue(tc, kept_room);
+}
+
 void Test_craft_pauldron_without_a_mold_completes_and_round_trips(CuTest *tc)
 {
   struct craft_project_fixture f;
@@ -458,8 +492,8 @@ void Test_craft_pauldron_without_a_mold_completes_and_round_trips(CuTest *tc)
   do_craft(ch, "variant pauldron", 0, 0);
   do_craft(ch, "materials add alchemical silver", 0, 0);
   do_craft(ch, "keywords alchemical silver pauldron wings", 0, 0);
-  do_craft(ch, "shortdesc an alchemical silver pauldron", 0, 0);
-  do_craft(ch, "roomdesc An alchemical silver pauldron lies here.", 0, 0);
+  do_craft(ch, "shortdesc @Can alchemical @Wsilver paul@Ydron", 0, 0);
+  do_craft(ch, "roomdesc An @[F123]alchemical silver@n pauldron lies here.", 0, 0);
   GET_CRAFT(ch).ex_description = strdup("A pair of silvery angel's wings.");
   do_craft(ch, "bonuses 1 hp-regen enhancement 3", 0, 0);
   do_craft(ch, "bonuses 2 max-hp enhancement 30", 0, 0);
@@ -513,13 +547,16 @@ void Test_craft_pauldron_without_a_mold_completes_and_round_trips(CuTest *tc)
     fclose(file);
     if (record != NULL)
       loaded = record->obj;
-    persisted = loaded != NULL && GET_OBJ_TYPE(loaded) == ITEM_WORN &&
-                CAN_WEAR(loaded, ITEM_WEAR_SHOULDERS) && GET_OBJ_LEVEL(loaded) == level &&
-                GET_OBJ_MATERIAL(loaded) == MATERIAL_ALCHEMAL_SILVER &&
-                loaded->affected[0].modifier == 3 && loaded->affected[1].modifier == 30 &&
-                strcmp(loaded->short_description, "an alchemical silver pauldron") == 0 &&
-                loaded->ex_description != NULL &&
-                strstr(loaded->ex_description->description, "silvery angel's wings") != NULL;
+    persisted =
+        loaded != NULL && GET_OBJ_TYPE(loaded) == ITEM_WORN &&
+        CAN_WEAR(loaded, ITEM_WEAR_SHOULDERS) && GET_OBJ_LEVEL(loaded) == level &&
+        GET_OBJ_MATERIAL(loaded) == MATERIAL_ALCHEMAL_SILVER && loaded->affected[0].modifier == 3 &&
+        loaded->affected[1].modifier == 30 &&
+        strcmp(loaded->name, "alchemical silver pauldron wings") == 0 &&
+        strcmp(loaded->short_description, "\tCan alchemical \tWsilver paul\tYdron\tn") == 0 &&
+        strcmp(loaded->description, "An \t[F123]alchemical silver\tn pauldron lies here.") == 0 &&
+        loaded->ex_description != NULL &&
+        strstr(loaded->ex_description->description, "silvery angel's wings") != NULL;
     while (record != NULL)
     {
       obj_save_data *next = record->next;
@@ -3472,8 +3509,11 @@ void Test_kit_restring_command(CuTest *tc)
   {
     struct craft_project_fixture f;
     struct char_data *ch = &f.ch;
-    struct obj_data *kit, *item;
+    struct obj_data *kit, *item, *replacement;
     char name[] = "a polished steel dagger";
+    char hidden[] = "a polished @steel dagger";
+    char colored[] = "a polished st@[F030]eel dagger";
+    struct primary_activity_snapshot snapshot;
     bool pending, renamed;
 
     craft_project_begin(&f);
@@ -3488,14 +3528,30 @@ void Test_kit_restring_command(CuTest *tc)
     GET_OBJ_LEVEL(item) = 1;
     obj_to_obj(item, kit);
 
+    special(ch, cmd, hidden);
+    CuAssertTrue(tc, !primary_activity_snapshot(ch, &snapshot));
     special(ch, cmd, name);
+    CuAssertTrue(tc, primary_activity_snapshot(ch, &snapshot));
+    obj_from_obj(item);
+    replacement = craft_project_reforgeable_dagger();
+    CuAssertPtrNotNull(tc, replacement);
+    GET_OBJ_LEVEL(replacement) = 1;
+    obj_to_obj(replacement, kit);
+    craft_project_advance_seconds(40);
+    CuAssertPtrEquals(tc, replacement, kit->contains);
+    CuAssertIntEquals(tc, 100, GET_GOLD(ch));
+    obj_from_obj(replacement);
+    extract_obj(replacement);
+    obj_to_obj(item, kit);
+
+    special(ch, cmd, colored);
     pending = item->in_obj == kit && GET_GOLD(ch) == 100 &&
               strcmp(item->short_description, "a polished steel dagger") != 0;
     craft_project_advance_seconds(40);
     renamed = item->carried_by == ch && GET_GOLD(ch) == 90 &&
               !strcmp(item->name, "a polished steel dagger") &&
-              !strcmp(item->short_description, "a polished steel dagger") &&
-              !strcmp(item->description, "A polished steel dagger lies here.");
+              !strcmp(item->short_description, "a polished st\t[F030]eel dagger\tn") &&
+              !strcmp(item->description, "A polished st\t[F030]eel dagger\tn lies here.");
 
     domain_event_runtime_shutdown();
     event_free_all();
@@ -3747,4 +3803,147 @@ void Test_catalog_craft_resolves_success_retry_and_failure(CuTest *tc)
   CuAssertIntEquals(tc, 0, retry_objects);
   CuAssertIntEquals(tc, 0, failure_active);
   CuAssertIntEquals(tc, 0, failure_objects);
+}
+
+/* Select exact percentile boundaries without depending on a platform-specific seed. */
+static unsigned long disenchant_seed(int extraction, int destruction)
+{
+  unsigned long seed;
+
+  for (seed = 1; seed < 500000; seed++)
+  {
+    circle_srandom(seed);
+    if (rand_number(1, 100) == extraction &&
+        (destruction == 0 || rand_number(1, 100) == destruction))
+      return seed;
+  }
+  return 0;
+}
+
+void Test_craft_disenchant_preview_and_outcomes(CuTest *tc)
+{
+  const struct craft_test_prototype row = {MAGICAL_ESSENCE, 0, 0, "essence"};
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct obj_data *kit, *item, *replacement;
+  unsigned long seed, saved_pulse = pulse;
+  bool created_commands = complete_cmd_info == NULL;
+  int cmd;
+  char argument[] = "";
+
+  craft_project_begin(&f);
+  craft_project_use_prototypes(&f, &row, 1);
+  GET_OBJ_TYPE(&obj_proto[real_object(MAGICAL_ESSENCE)]) = ITEM_ESSENCE;
+  craft_project_start_events();
+  CuAssertIntEquals(tc, DOMAIN_EVENT_OK, domain_event_runtime_init());
+  if (created_commands)
+    create_command_list();
+  cmd = find_command("disenchant");
+  CuAssertTrue(tc, cmd >= 0);
+  GET_POS(ch) = POS_STANDING;
+  kit = read_object(ITEM_PROTOTYPE, VIRTUAL);
+  GET_OBJ_TYPE(kit) = ITEM_CONTAINER;
+  obj_to_char(kit, ch);
+  item = read_object(ITEM_PROTOTYPE, VIRTUAL);
+  SET_OBJ_FLAG(item, ITEM_MAGIC);
+  GET_OBJ_LEVEL(item) = 5;
+  obj_to_obj(item, kit);
+
+  crafting_kit(ch, kit, cmd, argument);
+  CuAssertTrue(tc, craft_project_output_has(&f, "Extraction: 25%"));
+  CuAssertTrue(tc, craft_project_output_has(&f, "Essence level: 1-2"));
+  CuAssertTrue(tc, craft_project_output_has(&f, "Base Alchemy XP: 250"));
+  CuAssertTrue(tc, craft_project_output_has(&f, "50% chance of destruction"));
+  CuAssertIntEquals(tc, 0, GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY));
+  craft_project_advance_seconds(65);
+  CuAssertPtrEquals(tc, item, kit->contains);
+  seed = disenchant_seed(26, 51);
+  CuAssertTrue(tc, seed != 0);
+  circle_srandom(seed);
+  craft_project_advance_seconds(1);
+  CuAssertTrue(tc, craft_project_output_has(&f, "item survived"));
+  CuAssertPtrEquals(tc, item, kit->contains);
+  CuAssertIntEquals(tc, 250, GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY));
+
+  /* Retry the surviving item. The other side of the coin consumes it. */
+  craft_project_reset_output(&f);
+  crafting_kit(ch, kit, cmd, argument);
+  seed = disenchant_seed(26, 50);
+  CuAssertTrue(tc, seed != 0);
+  circle_srandom(seed);
+  craft_project_advance_seconds(66);
+  CuAssertTrue(tc, craft_project_output_has(&f, "item was destroyed"));
+  CuAssertPtrEquals(tc, NULL, kit->contains);
+  CuAssertIntEquals(tc, 1, craft_project_live_objects());
+  CuAssertIntEquals(tc, 500, GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY));
+
+  item = read_object(ITEM_PROTOTYPE, VIRTUAL);
+  SET_OBJ_FLAG(item, ITEM_MAGIC);
+  GET_OBJ_LEVEL(item) = 20;
+  obj_to_obj(item, kit);
+  craft_project_reset_output(&f);
+  crafting_kit(ch, kit, cmd, argument);
+  CuAssertTrue(tc, craft_project_output_has(&f, "Extraction: 5%"));
+  obj_from_obj(item);
+  replacement = read_object(ITEM_PROTOTYPE, VIRTUAL);
+  SET_OBJ_FLAG(replacement, ITEM_MAGIC);
+  GET_OBJ_LEVEL(replacement) = 20;
+  obj_to_obj(replacement, kit);
+  craft_project_advance_seconds(70);
+  CuAssertPtrEquals(tc, replacement, kit->contains);
+  CuAssertIntEquals(tc, 500, GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY));
+  extract_obj(item);
+
+  GET_OBJ_LEVEL(replacement) = 5;
+  SET_ABILITY(ch, ABILITY_CRAFT_ALCHEMY, 5);
+  craft_project_reset_output(&f);
+  crafting_kit(ch, kit, cmd, argument);
+  CuAssertTrue(tc, craft_project_output_has(&f, "Extraction: 100%"));
+  primary_activity_cancel(ch, PRIMARY_ACTIVITY_END_PLAYER_CANCELLED, false);
+  CuAssertPtrEquals(tc, replacement, kit->contains);
+
+  SET_ABILITY(ch, ABILITY_CRAFT_ALCHEMY, 1);
+  GET_OBJ_LEVEL(replacement) = 7;
+  f.specials.saved.talent_ranks[TALENT_PROFICIENT_ALCHEMY] = 5;
+  craft_project_reset_output(&f);
+  crafting_kit(ch, kit, cmd, argument);
+  CuAssertTrue(tc, craft_project_output_has(&f, "Base: 30%"));
+  CuAssertTrue(tc, craft_project_output_has(&f, "Extraction: 40%"));
+  craft_project_reset_output(&f);
+  f.specials.saved.talent_ranks[TALENT_PROFICIENT_ALCHEMY] = 0;
+  seed = disenchant_seed(40, 0);
+  CuAssertTrue(tc, seed != 0);
+  circle_srandom(seed);
+  craft_project_advance_seconds(70);
+  CuAssertTrue(tc, !craft_project_output_has(&f, "Extraction:"));
+  CuAssertPtrEquals(tc, NULL, kit->contains);
+  CuAssertIntEquals(tc, 2, craft_project_live_objects());
+  CuAssertIntEquals(tc, MAGICAL_ESSENCE, GET_OBJ_VNUM(ch->carrying));
+  CuAssertTrue(tc, GET_OBJ_LEVEL(ch->carrying) >= 1 && GET_OBJ_LEVEL(ch->carrying) <= 3);
+  CuAssertIntEquals(tc, 850, GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY));
+
+  /* A new crafter succeeds at the inclusive 25% boundary and earns rank one. */
+  SET_ABILITY(ch, ABILITY_CRAFT_ALCHEMY, 0);
+  f.specials.saved.talent_ranks[TALENT_PROFICIENT_ALCHEMY] = 0;
+  item = read_object(ITEM_PROTOTYPE, VIRTUAL);
+  SET_OBJ_FLAG(item, ITEM_MAGIC);
+  GET_OBJ_LEVEL(item) = 5;
+  obj_to_obj(item, kit);
+  crafting_kit(ch, kit, cmd, argument);
+  seed = disenchant_seed(25, 0);
+  CuAssertTrue(tc, seed != 0);
+  circle_srandom(seed);
+  craft_project_advance_seconds(70);
+  CuAssertIntEquals(tc, 3, craft_project_live_objects());
+  CuAssertPtrEquals(tc, NULL, kit->contains);
+  CuAssertIntEquals(tc, MAGICAL_ESSENCE, GET_OBJ_VNUM(ch->carrying));
+  CuAssertIntEquals(tc, 1100, GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY));
+  CuAssertIntEquals(tc, 1, GET_ABILITY(ch, ABILITY_CRAFT_ALCHEMY));
+
+  if (created_commands)
+    free_command_list();
+  craft_project_end(&f);
+  domain_event_runtime_shutdown();
+  event_free_all();
+  pulse = saved_pulse;
 }
