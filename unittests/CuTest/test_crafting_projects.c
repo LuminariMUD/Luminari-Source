@@ -3801,10 +3801,13 @@ void Test_craft_disenchant_preview_and_outcomes(CuTest *tc)
   crafting_kit(ch, kit, cmd, argument);
   CuAssertTrue(tc, craft_project_output_has(&f, "Base: 30%"));
   CuAssertTrue(tc, craft_project_output_has(&f, "Extraction: 40%"));
+  craft_project_reset_output(&f);
+  f.specials.saved.talent_ranks[TALENT_PROFICIENT_ALCHEMY] = 0;
   seed = disenchant_seed(40, 0);
   CuAssertTrue(tc, seed != 0);
   circle_srandom(seed);
   craft_project_advance_seconds(70);
+  CuAssertTrue(tc, !craft_project_output_has(&f, "Extraction:"));
   CuAssertPtrEquals(tc, NULL, kit->contains);
   CuAssertIntEquals(tc, 2, craft_project_live_objects());
   CuAssertIntEquals(tc, MAGICAL_ESSENCE, GET_OBJ_VNUM(ch->carrying));

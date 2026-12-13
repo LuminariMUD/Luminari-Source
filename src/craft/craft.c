@@ -2047,7 +2047,7 @@ static void kit_activity_complete(struct char_data *ch, void *target, void *cont
 
   if (!ch || !kit || !op || kit->carried_by != ch)
     return;
-  if (!plan_kit_operation(ch, kit, op->type, op->text, &now, true))
+  if (!plan_kit_operation(ch, kit, op->type, op->text, &now, op->type != SCMD_DISENCHANT))
   {
     send_to_char(ch, "Your crafting work comes to nothing; the kit's contents no longer suit "
                      "it.\r\n");
@@ -2065,6 +2065,8 @@ static void kit_activity_complete(struct char_data *ch, void *target, void *cont
     return;
   }
   obj = kit_single_item(kit, &count);
+  if (!obj && now.type != SCMD_CRAFT && now.type != SCMD_AUGMENT)
+    return;
   switch (now.type)
   {
   case SCMD_RESTRING:
