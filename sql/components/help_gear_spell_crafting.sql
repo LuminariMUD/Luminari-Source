@@ -4,29 +4,30 @@ START TRANSACTION;
 INSERT INTO help_entries (tag, entry, min_level, auto_generated)
 VALUES ('CRAFT-IMBUE', 'Usage: craft imbue list
        craft imbue <carried item> <spell name>
-       newcraft imbue <carried item> <spell name>
 
-You need Alchemy rank 1 and one magical essence in your inventory. The work
-uses the Alchemy disenchant timing and takes at least 12 seconds. Movement,
-combat, damage, losing either item, disconnecting, or ACTIVITY CANCEL stops
-the work before completion without spending the essence.
+You need base Alchemy rank 1 and one magical essence in your inventory.
+See ALCHEMY for ways to earn the first rank. You can extract an
+essence with DISENCHANT even at rank 0.
+You can also use an essence another crafter gives you.
 
-Each eligible item can receive one spell. All three gear-spell slots must
-be empty. Use a defensive recipe on gear worn on the body, arms, legs, or
-head. Use an offensive recipe on a wieldable weapon. The spell stays on
-that copy after trade and reload.
+The item must have all three gear-spell slots empty. A defensive recipe
+uses gear wearable on the body, arms, legs, or head. An offensive recipe
+uses a wieldable weapon. CRAFT IMBUE LIST shows the recipes and their
+triggers. All crafters can use first-circle recipes. A level in Artificer
+also opens second-circle recipes.
 
-CRAFT IMBUE LIST shows the available recipes and their triggers. All crafters
-can use the listed 1st-circle recipes. Crafters with an Artificer level can
-also use the listed 2nd-circle recipes. Any wearer can use an imbued item.
+Stand out of combat with a free hand. Work takes at least 12 seconds.
+Moving, combat, damage, losing either item, disconnecting, or ACTIVITY
+CANCEL interrupts it before the essence is spent. A completed imbue
+stays on that copy after trade and reload.
 
-Crafted spells cast at level 5 with a 1% chance per eligible roll. Defensive
-spells target the wearer every five seconds while equipped in a permitted
-slot, even outside combat. Offensive spells target a surviving opponent
-in the same room on a successful hit with the weapon. No-magic and anti-magic
-rooms suppress both triggers.
+Each eligible roll has a 1% chance to cast the spell at level 5.
+Defensive gear rolls every five seconds while worn in an eligible
+slot and targets the wearer. An offensive weapon rolls after a
+successful hit and targets the surviving opponent. No-magic and
+anti-magic rooms suppress both triggers.
 
-See Also: CRAFTING NEWCRAFT DISENCHANT', 0, FALSE)
+See Also: CRAFTING ALCHEMY CRAFTSCORE ESSENCE DISENCHANT ACTIVITY', 0, FALSE)
 ON DUPLICATE KEY UPDATE entry = VALUES (entry), min_level = VALUES (min_level), auto_generated = VALUES (auto_generated);
 
 INSERT IGNORE INTO help_keywords (help_tag, keyword) VALUES
