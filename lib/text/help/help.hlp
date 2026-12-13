@@ -8049,6 +8049,16 @@ Keywords - these are the words used to target the item with commands.
 Shortdesc - this is what is displayed as the object's name.
 Roomdesc - displayed when the object is listed when one looks in a room.
 Extradesc - optional, displayed when someone looks at the item.
+
+Use HELP COLORCODES for colors in SHORTDESC and ROOMDESC. Keep keywords
+plain. Color codes count toward the 100 and 120 character limits. The
+visible text must still include the exact material and variant. For example:
+
+  craft shortdesc an @@Gash@@n lyre
+  craft roomdesc An @@Gash@@n lyre lies here.
+
+Use @@n to end a color. Any remaining color resets at the end of the text.
+Type two at-signs for a literal at-sign.
 #0
 CRAFT-ITEMTYPE
 
@@ -8242,6 +8252,16 @@ sets the project's crafting skill (hide and leather items use leatherworking,
 cloth garments tailoring), which decides the tool, the crafting station,
 talents, the roll, and experience. START refuses a project whose DC no
 roll can reach; rapid talents shorten the work.
+
+Use HELP COLORCODES for colors in SHORTDESC and ROOMDESC. Keep keywords
+plain. Color codes count toward the 100 and 120 character limits. The
+visible text must still include the exact material and variant. For example:
+
+  craft shortdesc an @@Gash@@n lyre
+  craft roomdesc An @@Gash@@n lyre lies here.
+
+Use @@n to end a color. Any remaining color resets at the end of the text.
+Type two at-signs for a literal at-sign.
 
 TOOLS
 Every equipment project except woodworking needs its skill's crafting tool,

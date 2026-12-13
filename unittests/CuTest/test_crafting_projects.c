@@ -428,6 +428,40 @@ void Test_craft_show_and_failed_completion_release_their_objects(CuTest *tc)
   CuAssertIntEquals(tc, 0, live_after_failure);
 }
 
+void Test_craft_colors_validate_visible_words_and_keep_previous_text(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  bool kept_keywords, kept_short, kept_room;
+
+  craft_project_begin(&f);
+  GET_CRAFT_MAT(ch, CRAFT_MAT_ASH_WOOD) = 4;
+  do_craft(ch, "itemtype instrument", 0, 0);
+  do_craft(ch, "specifictype lyre", 0, 0);
+  do_craft(ch, "variant lyre", 0, 0);
+  do_craft(ch, "materials add ash wood", 0, 0);
+  do_craft(ch, "keywords ash lyre", 0, 0);
+  do_craft(ch, "shortdesc an @Ra@nsh lyre @@ dawn", 0, 0);
+  do_craft(ch, "roomdesc An ash lyre lies here.", 0, 0);
+
+  do_craft(ch, "keywords @Rash lyre", 0, 0);
+  do_craft(ch, "shortdesc an ash lyre@", 0, 0);
+  do_craft(ch, "shortdesc an ash @!lyre", 0, 0);
+  /* The 'a' in @ash is a color code and cannot count toward the material. */
+  do_craft(ch, "shortdesc an @ash lyre", 0, 0);
+  do_craft(ch, "roomdesc An @[F999]ash lyre.", 0, 0);
+  do_craft(ch, "roomdesc An ash @lyre.", 0, 0);
+
+  kept_keywords = !strcmp(GET_CRAFT(ch).keywords, "ash lyre");
+  kept_short = !strcmp(GET_CRAFT(ch).short_description, "an \tRa\tnsh lyre @@ dawn");
+  kept_room = !strcmp(GET_CRAFT(ch).room_description, "An ash lyre lies here.");
+  craft_project_end(&f);
+
+  CuAssertTrue(tc, kept_keywords);
+  CuAssertTrue(tc, kept_short);
+  CuAssertTrue(tc, kept_room);
+}
+
 void Test_craft_pauldron_without_a_mold_completes_and_round_trips(CuTest *tc)
 {
   struct craft_project_fixture f;
@@ -458,8 +492,8 @@ void Test_craft_pauldron_without_a_mold_completes_and_round_trips(CuTest *tc)
   do_craft(ch, "variant pauldron", 0, 0);
   do_craft(ch, "materials add alchemical silver", 0, 0);
   do_craft(ch, "keywords alchemical silver pauldron wings", 0, 0);
-  do_craft(ch, "shortdesc an alchemical silver pauldron", 0, 0);
-  do_craft(ch, "roomdesc An alchemical silver pauldron lies here.", 0, 0);
+  do_craft(ch, "shortdesc @Can alchemical @Wsilver paul@Ydron", 0, 0);
+  do_craft(ch, "roomdesc An @[F123]alchemical silver@n pauldron lies here.", 0, 0);
   GET_CRAFT(ch).ex_description = strdup("A pair of silvery angel's wings.");
   do_craft(ch, "bonuses 1 hp-regen enhancement 3", 0, 0);
   do_craft(ch, "bonuses 2 max-hp enhancement 30", 0, 0);
@@ -513,13 +547,16 @@ void Test_craft_pauldron_without_a_mold_completes_and_round_trips(CuTest *tc)
     fclose(file);
     if (record != NULL)
       loaded = record->obj;
-    persisted = loaded != NULL && GET_OBJ_TYPE(loaded) == ITEM_WORN &&
-                CAN_WEAR(loaded, ITEM_WEAR_SHOULDERS) && GET_OBJ_LEVEL(loaded) == level &&
-                GET_OBJ_MATERIAL(loaded) == MATERIAL_ALCHEMAL_SILVER &&
-                loaded->affected[0].modifier == 3 && loaded->affected[1].modifier == 30 &&
-                strcmp(loaded->short_description, "an alchemical silver pauldron") == 0 &&
-                loaded->ex_description != NULL &&
-                strstr(loaded->ex_description->description, "silvery angel's wings") != NULL;
+    persisted =
+        loaded != NULL && GET_OBJ_TYPE(loaded) == ITEM_WORN &&
+        CAN_WEAR(loaded, ITEM_WEAR_SHOULDERS) && GET_OBJ_LEVEL(loaded) == level &&
+        GET_OBJ_MATERIAL(loaded) == MATERIAL_ALCHEMAL_SILVER && loaded->affected[0].modifier == 3 &&
+        loaded->affected[1].modifier == 30 &&
+        strcmp(loaded->name, "alchemical silver pauldron wings") == 0 &&
+        strcmp(loaded->short_description, "\tCan alchemical \tWsilver paul\tYdron\tn") == 0 &&
+        strcmp(loaded->description, "An \t[F123]alchemical silver\tn pauldron lies here.") == 0 &&
+        loaded->ex_description != NULL &&
+        strstr(loaded->ex_description->description, "silvery angel's wings") != NULL;
     while (record != NULL)
     {
       obj_save_data *next = record->next;
