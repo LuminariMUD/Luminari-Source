@@ -1363,16 +1363,26 @@ static bool craft_forbidden_apply(const struct obj_affected_type *affect)
   return BONUS_TYPE_STACKS(affect->bonus_type);
 }
 
+static int craft_bonus_limit(int location, int type)
+{
+  int limit = get_gear_bonus_amount_by_level(location, 30);
+
+  if (type == BONUS_TYPE_ENHANCEMENT)
+    limit *= 2;
+  return location == APPLY_AC_NEW ? MIN(limit, MAX_GEAR_AC_APPLY) : limit;
+}
+
 static bool craft_slot_allowed(struct char_data *ch, int slot, bool verbose)
 {
   const struct obj_affected_type *affect = &GET_CRAFT(ch).affected[slot];
+  int ac_limit = craft_bonus_limit(APPLY_AC_NEW, affect->bonus_type);
 
-  if (affect->location == APPLY_AC_NEW && affect->modifier > MAX_GEAR_AC_APPLY)
+  if (affect->location == APPLY_AC_NEW && affect->modifier > ac_limit)
   {
     if (verbose)
       send_to_char(
           ch, "Armor Class exceeds +%d in slot %d. Clear it with 'craft bonuses %d reset'.\r\n",
-          MAX_GEAR_AC_APPLY, slot + 1, slot + 1);
+          ac_limit, slot + 1, slot + 1);
     return false;
   }
   if (craft_bonus_allowed(affect->location, affect->bonus_type))
@@ -2008,14 +2018,7 @@ static void set_crafting_bonuses(struct char_data *ch, const char *argument)
     return;
   }
 
-  max_modifier = get_gear_bonus_amount_by_level(location, 30);
-
-  if (bonus_type == BONUS_TYPE_ENHANCEMENT)
-    max_modifier *= 2;
-
-  if (location == APPLY_AC_NEW)
-    max_modifier = MIN(max_modifier, MAX_GEAR_AC_APPLY);
-
+  max_modifier = craft_bonus_limit(location, bonus_type);
   if (modifier > max_modifier)
   {
     send_to_char(ch, "The max bonus modifier for %s of type (%s) is %d.\r\n", apply_types[location],
