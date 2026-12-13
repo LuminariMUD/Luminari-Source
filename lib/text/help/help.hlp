@@ -8298,6 +8298,7 @@ returns nothing because nothing was taken.
   create <description>   make an item from a mold (see CREATE, MOLD)
   checkcraft             preview what create would make
   resize <size>          resize armor or a weapon
+  restring <new name>    rename one item (see RESTRING)
   redesc <text>          change an item's extra description
   augment                combine two essences (see ESSENCE)
   disenchant             extract an essence from a magic item
@@ -8312,8 +8313,8 @@ CREATE.
 
 All new players start with a free crafting kit.
 
-See Also:  CRAFTING CREATE CHECKCRAFT RESIZE REDESC AUGMENT DISENCHANT
-           BONE-ARMOR REFORGE
+See Also:  CRAFTING CREATE CHECKCRAFT RESIZE RESTRING REDESC AUGMENT
+           DISENCHANT BONE-ARMOR REFORGE
 #0
 CRAFTING-MOTES MOTES
 
@@ -30062,11 +30063,17 @@ RESTRING
 RESTRING renames an item through a carried crafting kit:
   restring <new name>
 
-The command is compiled only when ALLOW_OBJECT_RETSRINGS_BY_PLAYERS is enabled.
-That option is disabled in the default example configuration, so RESTRING is not
-registered in the default build. REDESC (a new extra description) is a separate
-kit workflow. Both are skill-less: they cost gold, change the item only when
-the timed work completes, and award no craft experience.
+Put exactly one item in a crafting kit you are carrying. If the item has a
+material, include its lowercase name. For example, try the following.
+  restring a polished steel dagger
+
+Empty bags and ammo pouches first. You cannot rename spellbooks. RESTRING
+changes the item name, keywords and room description. If the item has an
+extra description, renaming resets it. Use REDESC after renaming to add
+details.
+
+Both commands cost gold and take time. You pay only when the work finishes.
+Neither command requires a crafting skill or awards crafting experience.
 
 See Also: CRAFTING CRAFTING-KIT
 #0

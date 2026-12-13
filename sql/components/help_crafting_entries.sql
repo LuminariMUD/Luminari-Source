@@ -71,8 +71,8 @@ CANCEL give up an order and return the materials no finished item used.
 
 OTHER CRAFTING PATHS
 CRAFTING lists or starts catalog crafts and carried blueprints. A carried
-CRAFTING-KIT separately handles its registered workflows. RESTRING is disabled
-in the default build unless ALLOW_OBJECT_RETSRINGS_BY_PLAYERS is compiled in.
+CRAFTING-KIT handles item changes such as RESTRING and REDESC. See RESTRING
+for the naming rules and REDESC for extra descriptions.
 SUPPLYORDER covers a room-370 kit/autocraft quest and materials-and-motes orders,
 with a general command and a builder-bindable mobile special. See its topic for
 the different syntax and location requirements.
@@ -418,9 +418,17 @@ INSERT INTO help_entries (tag, entry, min_level, auto_generated)
 VALUES ('restring', 'RESTRING renames an item through a carried crafting kit:
   restring <new name>
 
-The command is compiled only when ALLOW_OBJECT_RETSRINGS_BY_PLAYERS is enabled.
-That option is disabled in the default example configuration, so RESTRING is not
-registered in the default build. REDESC remains a separate kit workflow.
+Put exactly one item in a crafting kit you are carrying. If the item has a
+material, include its lowercase name. For example, try the following.
+  restring a polished steel dagger
+
+Empty bags and ammo pouches first. You cannot rename spellbooks. RESTRING
+changes the item name, keywords and room description. If the item has an
+extra description, renaming resets it. Use REDESC after renaming to add
+details.
+
+Both commands cost gold and take time. You pay only when the work finishes.
+Neither command requires a crafting skill or awards crafting experience.
 
 See Also: CRAFTING CRAFTING-KIT', 0, FALSE)
 ON DUPLICATE KEY UPDATE entry = VALUES (entry), min_level = VALUES (min_level),

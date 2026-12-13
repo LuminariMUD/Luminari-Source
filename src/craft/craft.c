@@ -2234,7 +2234,9 @@ SPECIAL(crafting_kit)
     send_to_char(ch, "  create      - Create an item from a mold (materials come from your "
                      "crafting materials; 'craft mold' does the same)\r\n");
     send_to_char(ch, "  checkcraft  - Preview what create would make\r\n");
+#ifndef DISABLE_PLAYER_RESTRING
     send_to_char(ch, "  restring    - Change an item's short description\r\n");
+#endif
     send_to_char(ch, "  redesc      - Change an item's long description\r\n");
     send_to_char(ch, "  augment     - Combine two essences\r\n");
     send_to_char(ch, "  disenchant  - Extract an essence from a magic item\r\n");

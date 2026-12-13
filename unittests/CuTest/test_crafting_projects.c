@@ -3457,6 +3457,58 @@ void Test_kit_create_makes_equipment_from_a_mold_and_balances(CuTest *tc)
   CuAssertIntEquals(tc, 1, wood_in_inventory);
 }
 
+void Test_kit_restring_command(CuTest *tc)
+{
+  bool created_commands = complete_cmd_info == NULL;
+  int cmd;
+
+  if (created_commands)
+    create_command_list();
+  cmd = find_command("restring");
+#ifdef DISABLE_PLAYER_RESTRING
+  CuAssertIntEquals(tc, -1, cmd);
+#else
+  if (cmd >= 0)
+  {
+    struct craft_project_fixture f;
+    struct char_data *ch = &f.ch;
+    struct obj_data *kit, *item;
+    char name[] = "a polished steel dagger";
+    bool pending, renamed;
+
+    craft_project_begin(&f);
+    craft_project_start_events();
+    CuAssertIntEquals(tc, DOMAIN_EVENT_OK, domain_event_runtime_init());
+    GET_GOLD(ch) = 100;
+    kit = craft_project_kit(ch);
+    item = craft_project_reforgeable_dagger();
+    CuAssertPtrNotNull(tc, kit);
+    CuAssertPtrNotNull(tc, item);
+    obj_index[GET_OBJ_RNUM(kit)].func = crafting_kit;
+    GET_OBJ_LEVEL(item) = 1;
+    obj_to_obj(item, kit);
+
+    special(ch, cmd, name);
+    pending = item->in_obj == kit && GET_GOLD(ch) == 100 &&
+              strcmp(item->short_description, "a polished steel dagger") != 0;
+    craft_project_advance_seconds(40);
+    renamed = item->carried_by == ch && GET_GOLD(ch) == 90 &&
+              !strcmp(item->name, "a polished steel dagger") &&
+              !strcmp(item->short_description, "a polished steel dagger") &&
+              !strcmp(item->description, "A polished steel dagger lies here.");
+
+    domain_event_runtime_shutdown();
+    event_free_all();
+    craft_project_end(&f);
+    CuAssertTrue(tc, pending);
+    CuAssertTrue(tc, renamed);
+  }
+  CuAssertTrue(tc, cmd >= 0);
+#endif
+  if (created_commands)
+    free_command_list();
+}
+
 /** Redesc changes nothing at admission or on cancellation, and applies its description, its
  * gold, and its delivery exactly once at completion. */
 void Test_kit_utility_changes_nothing_until_completion(CuTest *tc)
