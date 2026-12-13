@@ -1801,19 +1801,20 @@ static bool plan_create(struct char_data *ch, struct obj_data *kit, const char *
   }
   if (!mold_kit_contents(ch, kit, &mold, &crystal, &essence, verbose))
     return false;
-  if (craft_object_has_feat_apply(mold))
-  {
-    if (verbose)
-      send_to_char(
-          ch, "Feat grants are disabled for crafting. Remove the affected mold from the kit.\r\n");
-    return false;
-  }
-  if (craft_object_has_feat_apply(crystal))
+  if (craft_object_has_forbidden_apply(mold))
   {
     if (verbose)
       send_to_char(
           ch,
-          "Feat grants are disabled for crafting. Remove the affected crystal from the kit.\r\n");
+          "Feats and stacking bonuses are disabled. Remove the affected mold from the kit.\r\n");
+    return false;
+  }
+  if (craft_object_has_forbidden_apply(crystal))
+  {
+    if (verbose)
+      send_to_char(
+          ch,
+          "Feats and stacking bonuses are disabled. Remove the affected crystal from the kit.\r\n");
     return false;
   }
 
@@ -1944,6 +1945,10 @@ static void apply_create(struct char_data *ch, struct obj_data *kit, struct kit_
 
   if (!mold_kit_contents(ch, kit, &mold, &crystal, &essence, false))
     return;
+  /* A live mold is reused directly. Match read_object's legacy untyped conversion. */
+  for (i = 0; i < MAX_OBJ_AFFECT; i++)
+    if (mold->affected[i].modifier && mold->affected[i].bonus_type == BONUS_TYPE_UNDEFINED)
+      mold->affected[i].bonus_type = BONUS_TYPE_ENHANCEMENT;
   REMOVE_BIT_AR(GET_OBJ_EXTRA(mold), ITEM_MOLD);
   if (essence || crystal)
     SET_BIT_AR(GET_OBJ_EXTRA(mold), ITEM_MAGIC);

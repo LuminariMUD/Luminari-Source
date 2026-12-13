@@ -948,9 +948,9 @@ static obj_rnum catalog_craft_output(struct char_data *ch, struct craft_data *cr
            CRAFT_ID(craft), CRAFT_NAME(craft), (int)CRAFT_OBJVNUM(craft));
     return NOTHING;
   }
-  if (craft_object_has_feat_apply(&obj_proto[output]))
+  if (craft_object_has_forbidden_apply(&obj_proto[output]))
   {
-    send_to_char(ch, "Feat grants are disabled for crafting. This recipe grants a feat.\r\n");
+    send_to_char(ch, "This recipe grants a feat or a stacking bonus. Please inform staff.\r\n");
     return NOTHING;
   }
 

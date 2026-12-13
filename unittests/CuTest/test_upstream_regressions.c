@@ -2778,18 +2778,15 @@ void Test_observational_voice_makes_room_for_every_rewrite(CuTest *tc)
   free(result);
 }
 
-/* The Dodge line of "motes <type>" printed ability_names[] at an index the loop had not set yet,
- * reading past the table for the mote that grants a dodge bonus. */
-void Test_motes_dodge_line_names_only_the_bonus(CuTest *tc)
+/* Dodge still yields salvage, but the mote list only advertises craftable AC bonuses. */
+void Test_motes_list_omits_dodge_but_keeps_deflection(CuTest *tc)
 {
   struct char_data player;
   struct descriptor_data descriptor;
   struct player_special_data specials;
   int mote = crafting_mote_by_bonus_location(APPLY_AC_NEW, 0, BONUS_TYPE_DODGE);
-  const char *dodge;
-  bool listed;
-  bool ability_after = false;
-  int ability;
+  int fire = crafting_mote_by_bonus_location(APPLY_AC_NEW, 0, BONUS_TYPE_DEFLECTION);
+  bool dodge, deflection;
 
   clear_char(&player);
   memset(&descriptor, 0, sizeof(descriptor));
@@ -2801,7 +2798,7 @@ void Test_motes_dodge_line_names_only_the_bonus(CuTest *tc)
   player.desc = &descriptor;
   player.player_specials = &specials;
 
-  if (descriptor.pProtocol == NULL || mote <= 0)
+  if (descriptor.pProtocol == NULL || mote <= 0 || fire <= 0)
   {
     player.desc = NULL;
     if (descriptor.pProtocol != NULL)
@@ -2811,18 +2808,16 @@ void Test_motes_dodge_line_names_only_the_bonus(CuTest *tc)
   }
 
   do_motes(&player, crafting_motes[mote], 0, 0);
-  dodge = strstr(descriptor.output, "(Dodge), ");
-  listed = dodge != NULL;
-  for (ability = 0; listed && ability <= END_GENERAL_ABILITIES; ability++)
-    if (*ability_names[ability] != '\0' &&
-        strncmp(dodge + 9, ability_names[ability], strlen(ability_names[ability])) == 0)
-      ability_after = true;
+  dodge = strstr(descriptor.output, "(Dodge)") != NULL;
+  reset_test_descriptor_output(&descriptor);
+  do_motes(&player, crafting_motes[fire], 0, 0);
+  deflection = strstr(descriptor.output, "(Deflection)") != NULL;
 
   player.desc = NULL;
   ProtocolDestroy(descriptor.pProtocol);
   descriptor.pProtocol = NULL;
   reset_test_descriptor_output(&descriptor);
 
-  CuAssertTrue(tc, listed);
-  CuAssertTrue(tc, !ability_after);
+  CuAssertTrue(tc, !dodge);
+  CuAssertTrue(tc, deflection);
 }
