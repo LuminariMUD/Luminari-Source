@@ -32,6 +32,8 @@
 #include "../../src/net/protocol.h"
 #include "../../src/obj/shop.h"
 #include "../../src/obj/treasure.h"
+#include "../../src/wilderness/resource_system.h"
+#include "../../src/wilderness/harvest.h"
 
 #include <string.h>
 
@@ -579,6 +581,109 @@ void Test_craft_pauldron_without_a_mold_completes_and_round_trips(CuTest *tc)
   CuAssertTrue(tc, created);
   CuAssertTrue(tc, wrote);
   CuAssertTrue(tc, persisted);
+}
+
+void Test_craft_mote_coverage_for_all_selectable_applies(CuTest *tc)
+{
+  int location, skill, mote;
+
+  /* Held items permit every otherwise valid apply. Skills have their own selector. */
+  for (location = 1; location < NUM_APPLIES; location++)
+  {
+    if (!is_valid_apply(location) || location == APPLY_FEAT || location == APPLY_SKILL ||
+        get_gear_bonus_amount_by_level(location, 30) <= 0)
+      continue;
+    mote = crafting_mote_by_bonus_location(location, 0, BONUS_TYPE_ENHANCEMENT);
+    CuAssert(tc, apply_types[location],
+             mote > CRAFTING_MOTE_NONE && mote < NUM_CRAFT_MOTES && *crafting_motes[mote]);
+  }
+  for (skill = START_GENERAL_ABILITIES; skill <= NUM_ABILITIES; skill++)
+  {
+    if (!is_valid_craft_ability(skill))
+      continue;
+    mote = crafting_mote_by_bonus_location(APPLY_SKILL, skill, BONUS_TYPE_ENHANCEMENT);
+    CuAssert(tc, ability_names[skill],
+             mote > CRAFTING_MOTE_NONE && mote < NUM_CRAFT_MOTES && *crafting_motes[mote]);
+  }
+  CuAssertIntEquals(tc, CRAFTING_MOTE_FIRE,
+                    crafting_mote_by_bonus_location(APPLY_AC_NEW, 0, BONUS_TYPE_DEFLECTION));
+  CuAssertIntEquals(tc, CRAFTING_MOTE_EARTH,
+                    crafting_mote_by_bonus_location(APPLY_AC_NEW, 0, BONUS_TYPE_NATURALARMOR));
+}
+
+void Test_craft_mote_harvest_funding_refunds_and_completion(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  int mote, subtype;
+  unsigned int seed = 0;
+
+  craft_project_begin(&f);
+  if (armor_list[SPEC_ARMOR_TYPE_CHAINMAIL_HEAD].name == NULL)
+    load_armor();
+  craft_project_ready_long_sword(ch);
+  SET_ABILITY(ch, ABILITY_CRAFT_WEAPONSMITHING, 40);
+  for (mote = 1; mote < NUM_CRAFT_MOTES; mote++)
+  {
+    craft_project_reset_output(&f);
+    do_motes(ch, crafting_motes[mote], 0, 0);
+    CuAssert(tc, crafting_motes[mote],
+             craft_project_output_has(&f, "  harvest ") ||
+                 craft_project_output_has(&f, "  mine crystal"));
+    for (subtype = 0; subtype < NUM_CRYSTAL_SUBTYPES; subtype++)
+      if (wilderness_harvest_mote(RESOURCE_CRYSTAL, subtype) == mote)
+        CuAssertTrue(
+            tc, craft_project_output_has(&f, get_material_subtype_name(RESOURCE_CRYSTAL, subtype)));
+  }
+  craft_project_reset_output(&f);
+  do_motes(ch, "earth", 0, 0);
+  CuAssertTrue(tc, craft_project_output_has(&f, "harvest clay"));
+  CuAssertTrue(tc, craft_project_output_has(&f, "Armor-Class (Enhancement)"));
+  CuAssertTrue(tc, craft_project_output_has(&f, "Skill-Bonus (mining)"));
+
+  do_craft(ch, "bonuses 1 armor-class enhancement 6", 0, 0);
+  craft_project_reset_output(&f);
+  do_craft(ch, "show", 0, 0);
+  CuAssertTrue(tc, craft_project_output_has(&f, "0/25 earth motes required"));
+  do_craft(ch, "check", 0, 0);
+  CuAssertTrue(tc, craft_project_output_has(&f, "slot 1 requires 25 earth motes"));
+  do_craft(ch, "motes add 1", 0, 0);
+  CuAssertIntEquals(tc, 0, GET_CRAFT(ch).motes_required[0]);
+  CuAssertIntEquals(
+      tc, 5,
+      award_wilderness_harvest(ch, RESOURCE_CLAY, CLAY_COMMON, MATERIAL_QUALITY_LEGENDARY, 5));
+  do_craft(ch, "motes add 1", 0, 0);
+  CuAssertIntEquals(tc, 25, GET_CRAFT(ch).motes_required[0]);
+  CuAssertIntEquals(tc, 0, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_EARTH));
+  do_craft(ch, "motes remove 1", 0, 0);
+  CuAssertIntEquals(tc, 25, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_EARTH));
+
+  do_craft(ch, "bonuses 2 skill-bonus enhancement 1", 0, 0);
+  CuAssertIntEquals(tc, APPLY_NONE, GET_CRAFT(ch).affected[1].location);
+  GET_CRAFT(ch).affected[1] = (struct obj_affected_type){APPLY_SKILL, 1, BONUS_TYPE_ENHANCEMENT, 0};
+  craft_project_reset_output(&f);
+  do_craft(ch, "show", 0, 0);
+  CuAssertTrue(tc, craft_project_output_has(&f, "craft bonuses 2 reset"));
+  CuAssertTrue(tc, !craft_project_output_has(&f, " s required"));
+  do_craft(ch, "bonuses 2 reset", 0, 0);
+  do_craft(ch, "bonuses 2 skill-bonus enhancement 1 mining", 0, 0);
+  do_craft(ch, "motes add 2", 0, 0);
+  CuAssertIntEquals(tc, 22, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_EARTH));
+  do_craft(ch, "bonuses 2 reset", 0, 0);
+  CuAssertIntEquals(tc, 25, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_EARTH));
+
+  do_craft(ch, "motes add 1", 0, 0);
+  CuAssertTrue(tc, is_craft_ready(ch, FALSE));
+  do
+    circle_srandom(++seed);
+  while (d20(ch) == 1 || rand_number(1, 100) <= 5);
+  circle_srandom(seed);
+  craft_create_complete(ch);
+  CuAssertPtrNotNull(tc, ch->carrying);
+  CuAssertIntEquals(tc, APPLY_AC_NEW, ch->carrying->affected[0].location);
+  CuAssertIntEquals(tc, 6, ch->carrying->affected[0].modifier);
+  CuAssertIntEquals(tc, 0, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_EARTH));
+  craft_project_end(&f);
 }
 
 void Test_craft_armor_class_apply_caps_selection_saved_projects_and_criticals(CuTest *tc)

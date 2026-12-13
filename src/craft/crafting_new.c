@@ -1386,7 +1386,16 @@ static bool craft_slot_allowed(struct char_data *ch, int slot, bool verbose)
     return false;
   }
   if (craft_bonus_allowed(affect->location, affect->bonus_type))
-    return true;
+  {
+    if (crafting_mote_by_bonus_location(affect->location, affect->specific, affect->bonus_type) !=
+        CRAFTING_MOTE_NONE)
+      return true;
+    if (verbose)
+      send_to_char(ch,
+                   "No mote is defined for slot %d. Clear it with 'craft bonuses %d reset'.\r\n",
+                   slot + 1, slot + 1);
+    return false;
+  }
   if (verbose)
     send_to_char(ch, "Bonus type disabled in slot %d. Clear it with 'craft bonuses %d reset'.\r\n",
                  slot + 1, slot + 1);
@@ -1513,6 +1522,12 @@ void set_crafting_motes(struct char_data *ch, const char *argument)
       return;
     mote_type = crafting_mote_by_bonus_location(location, specific, bonus_type);
 
+    if (mote_type == CRAFTING_MOTE_NONE)
+    {
+      send_to_char(ch, "No mote is defined for that bonus. Use 'craft bonuses %d reset'.\r\n",
+                   slot + 1);
+      return;
+    }
     have = GET_CRAFT_MOTES(ch, mote_type);
     required = craft_motes_required(location, modifier, bonus_type, 0);
 
@@ -2036,6 +2051,15 @@ static void set_crafting_bonuses(struct char_data *ch, const char *argument)
     return;
   }
 
+  if (location == APPLY_SKILL && !*arg5)
+  {
+    send_to_char(ch,
+                 "Specify the skill after the modifier, for example "
+                 "'craft bonuses %d skill-bonus enhancement 1 mining'.\r\n",
+                 slot + 1);
+    return;
+  }
+
   // determine specifier for certain bonus locations
   snprintf(spectext, sizeof(spectext), "N/A");
 
@@ -2104,14 +2128,19 @@ static void set_crafting_bonuses(struct char_data *ch, const char *argument)
     specific = 0;
   }
 
-  // ok we have our info, let's start assigning it
+  if (crafting_mote_by_bonus_location(location, specific, bonus_type) == CRAFTING_MOTE_NONE)
+  {
+    send_to_char(ch, "No mote is defined for this bonus. Please report it to staff.\r\n");
+    return;
+  }
+
   send_to_char(ch,
                "You have set your crafting object's affect in slot %d to the following:\r\n"
                "-- Bonus Location: %s\r\n"
                "-- Bonus Type    : %s\r\n"
                "-- Bonus Modifier: +%d\r\n"
                "-- Bonus Specific: %s\r\n",
-               slot, apply_types[location], bonus_types[bonus_type], modifier, spectext);
+               slot + 1, apply_types[location], bonus_types[bonus_type], modifier, spectext);
 
   GET_CRAFT(ch).affected[slot].location = location;
   GET_CRAFT(ch).affected[slot].bonus_type = bonus_type;
@@ -2217,6 +2246,7 @@ int crafting_mote_by_bonus_location(int location, int specific, int bonus_type)
     {
     case BONUS_TYPE_DEFLECTION:
       return CRAFTING_MOTE_FIRE;
+    case BONUS_TYPE_ENHANCEMENT:
     case BONUS_TYPE_NATURALARMOR:
       return CRAFTING_MOTE_EARTH;
     case BONUS_TYPE_DODGE:
@@ -2229,12 +2259,16 @@ int crafting_mote_by_bonus_location(int location, int specific, int bonus_type)
   case APPLY_SKILL:
     switch (specific)
     {
+    case ABILITY_CRAFT_BOWMAKING:
+    case ABILITY_CRAFT_TRAPMAKING:
+    case ABILITY_HARVEST_HUNTING:
     case ABILITY_ACROBATICS:
     case ABILITY_STEALTH:
     case ABILITY_RIDE:
     case ABILITY_SLEIGHT_OF_HAND:
     case ABILITY_DISABLE_DEVICE:
       return CRAFTING_MOTE_LIGHTNING;
+    case ABILITY_CRAFT_ALCHEMY:
     case ABILITY_RELIGION:
     case ABILITY_MEDICINE:
     case ABILITY_SPELLCRAFT:
@@ -2243,16 +2277,27 @@ int crafting_mote_by_bonus_location(int location, int specific, int bonus_type)
     case ABILITY_HISTORY:
     case ABILITY_NATURE:
       return CRAFTING_MOTE_ICE;
+    case ABILITY_CRAFT_FISHING:
+    case ABILITY_HARVEST_GATHERING:
     case ABILITY_PERCEPTION:
     case ABILITY_DISCIPLINE:
     case ABILITY_HANDLE_ANIMAL:
     case ABILITY_INSIGHT:
       return CRAFTING_MOTE_WATER;
+    case ABILITY_CRAFT_WEAPONSMITHING:
+    case ABILITY_CRAFT_METALWORKING:
+    case ABILITY_CRAFT_COOKING:
     case ABILITY_ATHLETICS:
       return CRAFTING_MOTE_FIRE;
+    case ABILITY_CRAFT_ARMORSMITHING:
+    case ABILITY_CRAFT_LEATHERWORKING:
+    case ABILITY_HARVEST_MINING:
     case ABILITY_CONCENTRATION:
     case ABILITY_TOTAL_DEFENSE:
       return CRAFTING_MOTE_EARTH;
+    case ABILITY_CRAFT_TAILORING:
+    case ABILITY_CRAFT_WOODWORKING:
+    case ABILITY_HARVEST_FORESTRY:
     case ABILITY_INTIMIDATE:
     case ABILITY_DECEPTION:
     case ABILITY_PERSUASION:
@@ -2260,6 +2305,10 @@ int crafting_mote_by_bonus_location(int location, int specific, int bonus_type)
     case ABILITY_USE_MAGIC_DEVICE:
     case ABILITY_PERFORM:
       return CRAFTING_MOTE_AIR;
+    case ABILITY_CRAFT_JEWELCRAFTING:
+      return CRAFTING_MOTE_LIGHT;
+    case ABILITY_CRAFT_POISONMAKING:
+      return CRAFTING_MOTE_DARK;
     default:
       break;
     }
@@ -2515,6 +2564,7 @@ void show_current_craft(struct char_data *ch)
   }
   send_to_char(ch, "\r\n");
   send_to_char(ch, "\tc   BONUSES:\tn\r\n");
+  send_to_char(ch, "   Type 'motes <type>' for harvest sources, for example 'motes earth'.\r\n");
 
   for (i = 0; i < MAX_OBJ_AFFECT; i++)
   {
@@ -9419,6 +9469,21 @@ static void show_mote_bonuses(struct char_data *ch, int mote)
 
   send_to_char(ch, "\r\n");
 
+  /* Read the same payouts used by wilderness harvesting. Stone can name a material
+   * instead of a mote resource, so recommend the unambiguous clay command. */
+  send_to_char(ch, "Type 'harvest' in the wilderness to see local resources.\r\n");
+  for (i = 0; i < NUM_RESOURCE_TYPES; i++)
+  {
+    if (i == RESOURCE_CRYSTAL || i == RESOURCE_STONE)
+      continue;
+    if (wilderness_harvest_mote(i, 0) == mote)
+      send_to_char(ch, "  harvest %s\r\n", resource_names[i]);
+  }
+  for (i = 0; i < NUM_CRYSTAL_SUBTYPES; i++)
+    if (wilderness_harvest_mote(RESOURCE_CRYSTAL, i) == mote)
+      send_to_char(ch, "  mine crystal (if you find %s)\r\n",
+                   get_material_subtype_name(RESOURCE_CRYSTAL, i));
+
   // weapon enhancements
   send_to_char(ch, "\tcWeapon Enhancement Bonuses for:\tn\r\n");
   for (i = 1; i < NUM_WEAPON_TYPES; i++)
@@ -9474,9 +9539,10 @@ static void show_mote_bonuses(struct char_data *ch, int mote)
     switch (i)
     {
     case APPLY_SKILL:
-      for (j = 1; j <= END_GENERAL_ABILITIES; j++)
+      for (j = START_GENERAL_ABILITIES; j <= NUM_ABILITIES; j++)
       {
-        if (crafting_mote_by_bonus_location(i, j, 0) == mote)
+        if (is_valid_craft_ability(j) &&
+            crafting_mote_by_bonus_location(i, j, BONUS_TYPE_ENHANCEMENT) == mote)
         {
           send_to_char(ch, "%s (%s), ", apply_types[i], ability_names[j]);
           length += (int)strlen(apply_types[i]) + (int)strlen(ability_names[j]) +
@@ -9490,24 +9556,17 @@ static void show_mote_bonuses(struct char_data *ch, int mote)
       }
       break;
     case APPLY_AC_NEW:
-      if (crafting_mote_by_bonus_location(i, 0, BONUS_TYPE_DEFLECTION) == mote)
+      for (j = 0; j < NUM_BONUS_TYPES; j++)
       {
-        send_to_char(ch, "%s (Deflection), ", apply_types[i]);
-        length += (int)strlen(apply_types[i]) + 14; // +14 for " (Deflection), "
-        if (length > 80)
+        if (craft_bonus_allowed(i, j) && crafting_mote_by_bonus_location(i, 0, j) == mote)
         {
-          send_to_char(ch, "\r\n");
-          length = 0;
-        }
-      }
-      if (crafting_mote_by_bonus_location(i, 0, BONUS_TYPE_NATURALARMOR) == mote)
-      {
-        send_to_char(ch, "%s (Natural), ", apply_types[i]);
-        length += (int)strlen(apply_types[i]) + 12; // +12 for " (Natural), "
-        if (length > 80)
-        {
-          send_to_char(ch, "\r\n");
-          length = 0;
+          send_to_char(ch, "%s (%s), ", apply_types[i], bonus_types[j]);
+          length += (int)(strlen(apply_types[i]) + strlen(bonus_types[j]) + 5);
+          if (length > 80)
+          {
+            send_to_char(ch, "\r\n");
+            length = 0;
+          }
         }
       }
       break;
@@ -9526,8 +9585,6 @@ static void show_mote_bonuses(struct char_data *ch, int mote)
     }
   }
   send_to_char(ch, "\r\n");
-
-  // crafting_mote_by_bonus_location
 }
 
 ACMDU(do_motes)
