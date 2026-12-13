@@ -720,6 +720,19 @@ void Test_craft_armor_class_apply_caps_selection_saved_projects_and_criticals(Cu
 
   do_craft(ch, "bonuses 2 armor-class deflection 6", 0, 0);
   CuAssertIntEquals(tc, APPLY_NONE, GET_CRAFT(ch).affected[1].location);
+  /* Restored player slots must obey the selection limit even when fully funded. */
+  *slot = (struct obj_affected_type){APPLY_AC_NEW, 6, BONUS_TYPE_DEFLECTION, 0};
+  GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE) = 100;
+  do_craft(ch, "motes add 1", 0, 0);
+  CuAssertIntEquals(tc, 0, GET_CRAFT(ch).motes_required[0]);
+  GET_CRAFT(ch).motes_required[0] = craft_motes_required(APPLY_AC_NEW, 6, BONUS_TYPE_DEFLECTION, 0);
+  GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE) -= GET_CRAFT(ch).motes_required[0];
+  CuAssertTrue(tc, !is_craft_ready(ch, FALSE));
+  craft_create_complete(ch);
+  CuAssertTrue(tc, ch->carrying == NULL);
+  do_craft(ch, "bonuses 1 reset", 0, 0);
+  CuAssertIntEquals(tc, 100, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE));
+
   do_craft(ch, "bonuses 2 armor-class deflection 5", 0, 0);
   CuAssertIntEquals(tc, 5, GET_CRAFT(ch).affected[1].modifier);
   GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE) = 100;
