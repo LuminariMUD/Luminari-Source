@@ -1162,7 +1162,7 @@ static void set_crafting_keywords(struct char_data *ch, const char *arg2)
 
 /* Only allow display colors here. Other protocol escapes have non-color effects.
  * Keep a visible copy for recipe checks, including phrases split by color changes. */
-static bool craft_description_text(char *text, char *visible, bool *needs_reset)
+bool craft_description_text(char *text, char *visible, bool *needs_reset)
 {
   const char *p;
 
@@ -1170,6 +1170,8 @@ static bool craft_description_text(char *text, char *visible, bool *needs_reset)
   *needs_reset = false;
   for (p = text; *p; ++p)
   {
+    if (*p == '@' && p[1] == '@')
+      ++p;
     if (*p != '\t')
     {
       *visible++ = *p;

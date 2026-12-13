@@ -104,8 +104,8 @@
 /* #define USE_NEW_RANDOM_OBJECT_GUIDELINES */
 #define USE_ORIGINAL_RANDOM_OBJECT_GUIDELINES
 
-/* Uncomment this line if you want to allow restrngs. Note that currently this is incomaptible with the new cratfing system */
-/* #define ALLOW_OBJECT_RETSRINGS_BY_PLAYERS */
+/* Uncomment to disable player item renaming through crafting kits. */
+/* #define DISABLE_PLAYER_RESTRING */
 
 /* ************************************************************************
  * Casting Visuals Configuration

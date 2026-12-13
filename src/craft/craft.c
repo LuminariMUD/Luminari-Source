@@ -839,11 +839,12 @@ struct kit_operation
   int cost;       /* gold paid at completion */
   int legacy_exp; /* the character experience the old tick loop paid, paid once */
   char text[MAX_INPUT_LENGTH];
+  char restring_keywords[MAX_INPUT_LENGTH];
   int new_size;
   int reforge_index;
   int obj_level;
   int chance_of_crit;
-  struct domain_entity_handle disenchant_target;
+  struct domain_entity_handle source_item;
   int extraction_chance;
   int essence_level;
   int material;    /* create: the balance material used */
@@ -898,6 +899,7 @@ static bool plan_restring(struct char_data *ch, struct obj_data *kit, const char
                           struct kit_operation *op, bool verbose)
 {
   int count;
+  bool needs_reset;
   struct obj_data *obj = kit_single_item(kit, &count);
 
   if (obj == NULL)
@@ -919,7 +921,23 @@ static bool plan_restring(struct char_data *ch, struct obj_data *kit, const char
       send_to_char(ch, "You cannot restring spellbooks.\r\n");
     return false;
   }
-  if (GET_OBJ_MATERIAL(obj) && !strstr(argument, material_name[GET_OBJ_MATERIAL(obj)]))
+  strlcpy(op->text, argument, sizeof(op->text));
+  if (!craft_description_text(op->text, op->restring_keywords, &needs_reset) ||
+      !op->restring_keywords[strspn(op->restring_keywords, " ")])
+  {
+    if (verbose)
+      send_to_char(ch, "Use a visible name and valid colors. See HELP COLORCODES.\r\n");
+    return false;
+  }
+  if (strlen(argument) + (needs_reset ? 2U : 0U) + sizeof(" lies here.") > sizeof(op->text))
+  {
+    if (verbose)
+      send_to_char(ch, "That item name is too long.\r\n");
+    return false;
+  }
+  if (needs_reset)
+    strlcat(op->text, "\tn", sizeof(op->text));
+  if (GET_OBJ_MATERIAL(obj) && !strstr(op->restring_keywords, material_name[GET_OBJ_MATERIAL(obj)]))
   {
     if (verbose)
       send_to_char(ch,
@@ -934,7 +952,7 @@ static bool plan_restring(struct char_data *ch, struct obj_data *kit, const char
   op->cost = restring_cost(obj);
   op->seconds = kit_seconds(ch, -1, 5, op->cost);
   op->legacy_exp = kit_legacy_exp(GET_OBJ_LEVEL(obj) * GET_LEVEL(ch) + GET_LEVEL(ch), op->seconds);
-  snprintf(op->text, sizeof(op->text), "%s", argument);
+  op->obj_level = GET_OBJ_LEVEL(obj);
   return true;
 }
 
@@ -944,10 +962,8 @@ static void apply_restring(struct char_data *ch, struct obj_data *obj, struct ki
   char *text = op->text;
 
   (void)ch;
-  parse_at(text);
   free_object_string(obj, obj->name);
-  obj->name = strdup(text);
-  strip_colors(obj->name);
+  obj->name = strdup(op->restring_keywords);
   free_object_string(obj, obj->short_description);
   obj->short_description = strdup(text);
   snprintf(buf, sizeof(buf), "%s lies here.", CAP(text));
@@ -962,7 +978,7 @@ static void apply_restring(struct char_data *ch, struct obj_data *obj, struct ki
         obj->ex_description != obj_proto[GET_OBJ_RNUM(obj)].ex_description)
       free_ex_descriptions(obj->ex_description);
     CREATE(new_descr, struct extra_descr_data, 1);
-    new_descr->keyword = strdup(text);
+    new_descr->keyword = strdup(obj->name);
     new_descr->description = strdup("You don't notice any extra details.\n");
     obj->ex_description = new_descr;
   }
@@ -2029,9 +2045,9 @@ static bool kit_activity_recheck(struct char_data *ch, void *target, void *conte
   if (!ch || !kit || !op || kit->carried_by != ch || !FIGHTING(ch) == false ||
       GET_POS(ch) < POS_STANDING || ch->desc == NULL)
     return false;
-  if (op->type == SCMD_DISENCHANT &&
+  if ((op->type == SCMD_DISENCHANT || op->type == SCMD_RESTRING) &&
       (kit->contains == NULL ||
-       domain_event_world_resolve_object(op->disenchant_target) != kit->contains ||
+       domain_event_world_resolve_object(op->source_item) != kit->contains ||
        GET_OBJ_LEVEL(kit->contains) != op->obj_level))
     return false;
   return plan_kit_operation(ch, kit, op->type, op->text, &again, false);
@@ -2181,8 +2197,8 @@ static bool start_kit_operation(struct char_data *ch, struct obj_data *kit,
   }
   CREATE(op, struct kit_operation, 1);
   *op = *planned;
-  if (op->type == SCMD_DISENCHANT)
-    op->disenchant_target = domain_event_object_handle(kit->contains);
+  if (op->type == SCMD_DISENCHANT || op->type == SCMD_RESTRING)
+    op->source_item = domain_event_object_handle(kit->contains);
   snprintf(description, sizeof(description), "using a crafting kit to %s",
            kit_operation_verb(op->type));
   definition.type = PRIMARY_ACTIVITY_CRAFT;
@@ -2273,7 +2289,9 @@ SPECIAL(crafting_kit)
     send_to_char(ch, "  create      - Create an item from a mold (materials come from your "
                      "crafting materials; 'craft mold' does the same)\r\n");
     send_to_char(ch, "  checkcraft  - Preview what create would make\r\n");
+#ifndef DISABLE_PLAYER_RESTRING
     send_to_char(ch, "  restring    - Change an item's short description\r\n");
+#endif
     send_to_char(ch, "  redesc      - Change an item's long description\r\n");
     send_to_char(ch, "  augment     - Combine two essences\r\n");
     send_to_char(ch, "  disenchant  - Attempt to extract an essence from a magic item\r\n");

@@ -54,7 +54,7 @@ YOUR NEXT STEP
   HELP CRAFT-BONUSES    Set item bonuses. See CRAFT-ENHANCEMENT and MOTES.
   HELP CRAFT-INSTRUMENT Set instrument properties. See CRAFT-LEVELADJUST
                         to tune the level and difficulty of an item.
-  HELP CRAFTING-KIT     Use molds, resize gear, or work with essences.
+  HELP CRAFTING-KIT     Use molds, rename or resize gear, or work with essences.
   HELP CRAFT-CATALOG   Find catalog recipes and use blueprints.
   HELP SUPPLYORDER     Make items for the quartermaster.
   HELP BREW            Brew potions. See ALCHEMY for rank and XP.
@@ -327,11 +327,19 @@ See Also: CRAFTING CRAFTING-STATIONS CRAFT-MATERIALS CRAFTSCORE TALENTS', 0, FAL
 ('restring', 'RESTRING renames an item through a carried crafting kit:
   restring <new name>
 
-The command is compiled only when ALLOW_OBJECT_RETSRINGS_BY_PLAYERS is enabled.
-That option is disabled in the default example configuration, so RESTRING is not
-registered in the default build. REDESC (a new extra description) is a separate
-kit workflow. Both are skill-less: they cost gold, change the item only when
-the timed work completes, and award no craft experience.
+Put exactly one item in a crafting kit you are carrying. If the item has a
+material, include its lowercase name. For example, try the following.
+  restring a polished steel dagger
+
+Empty bags and ammo pouches first. You cannot rename spellbooks. RESTRING
+changes the item name, keywords and room description. If the item has an
+extra description, renaming resets it. Use REDESC after renaming to add
+details.
+
+Both commands cost gold and take time. You pay only when the work finishes.
+Neither requires a crafting skill or grants skill XP. You can still earn
+character XP. Use HELP COLORCODES for colors. The material name must
+remain visible. Swapping the item cancels the rename.
 
 See Also: CRAFTING CRAFTING-KIT', 0, FALSE),
 
@@ -521,6 +529,7 @@ it, then type the command:
   create <description>   make an item from a mold (see CREATE and MOLD)
   checkcraft             preview a mold project
   resize <size>          resize armor or a weapon
+  restring <new name>    rename one item (see RESTRING)
   redesc <text>          replace an item''s extra description
   augment                combine two essences
   disenchant             try to extract one essence from a magic item
@@ -533,8 +542,8 @@ CRAFT MOLD and the kit''s CREATE use the same workflow. CHECKCRAFT is
 the kit preview. CRAFT CHECK is for the separate equipment editor.
 
 The kit changes its contents when timed work completes. Cancellation
-leaves those items in the kit. RESTRING is a separate kit option when
-enabled by the build. See its help for the restrictions.
+leaves those items in the kit. RESTRING is available by default. See
+HELP RESTRING for naming rules.
 
 See Also: CRAFTING CRAFT-MOLD CREATE CHECKCRAFT CRAFT-MATERIALS ALCHEMY
           AUGMENT DISENCHANT RESIZE RESTRING BONE-ARMOR REFORGE ACTIVITY', 0, FALSE),
