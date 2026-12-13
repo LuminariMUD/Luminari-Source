@@ -581,6 +581,74 @@ void Test_craft_pauldron_without_a_mold_completes_and_round_trips(CuTest *tc)
   CuAssertTrue(tc, persisted);
 }
 
+void Test_craft_armor_class_apply_caps_selection_saved_projects_and_criticals(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct obj_affected_type *slot, *base;
+
+  craft_project_begin(&f);
+  craft_project_ready_long_sword(ch);
+  SET_ABILITY(ch, ABILITY_CRAFT_WEAPONSMITHING, 40);
+  slot = &GET_CRAFT(ch).affected[0];
+  base = &f.object_proto[real_object(WEAPON_PROTO)].affected[0];
+
+  do_craft(ch, "bonuses 1 armor-class enhancement 7", 0, 0);
+  CuAssertIntEquals(tc, APPLY_NONE, slot->location);
+  CuAssertTrue(tc, craft_project_output_has(&f, "(Enhancement) is 6"));
+  do_craft(ch, "bonuses 1 armor-class enhancement 6", 0, 0);
+  CuAssertIntEquals(tc, 6, slot->modifier);
+
+  /* Previously funded +10 projects and inherited template bonuses cannot bypass the cap. */
+  slot->modifier = 10;
+  GET_CRAFT(ch).motes_required[0] =
+      craft_motes_required(APPLY_AC_NEW, 10, BONUS_TYPE_ENHANCEMENT, 0);
+  craft_create_complete(ch);
+  CuAssertTrue(tc, ch->carrying == NULL);
+  CuAssertTrue(tc, craft_project_output_has(&f, "Armor Class exceeds +6"));
+  do_craft(ch, "bonuses 1 reset", 0, 0);
+  *base = (struct obj_affected_type){APPLY_AC_NEW, 7, BONUS_TYPE_ENHANCEMENT, 0};
+  CuAssertTrue(tc, !is_craft_ready(ch, FALSE));
+  CuAssertIntEquals(tc, 7, base->modifier);
+  base->modifier = 6;
+  base[2] = (struct obj_affected_type){APPLY_STR, 1, BONUS_TYPE_ENHANCEMENT, 0};
+
+  do_craft(ch, "bonuses 2 armor-class deflection 6", 0, 0);
+  CuAssertIntEquals(tc, APPLY_NONE, GET_CRAFT(ch).affected[1].location);
+  /* Restored player slots must obey the selection limit even when fully funded. */
+  *slot = (struct obj_affected_type){APPLY_AC_NEW, 6, BONUS_TYPE_DEFLECTION, 0};
+  GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE) = 100;
+  do_craft(ch, "motes add 1", 0, 0);
+  CuAssertIntEquals(tc, 0, GET_CRAFT(ch).motes_required[0]);
+  GET_CRAFT(ch).motes_required[0] = craft_motes_required(APPLY_AC_NEW, 6, BONUS_TYPE_DEFLECTION, 0);
+  GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE) -= GET_CRAFT(ch).motes_required[0];
+  CuAssertTrue(tc, !is_craft_ready(ch, FALSE));
+  craft_create_complete(ch);
+  CuAssertTrue(tc, ch->carrying == NULL);
+  do_craft(ch, "bonuses 1 reset", 0, 0);
+  CuAssertIntEquals(tc, 100, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE));
+
+  do_craft(ch, "bonuses 2 armor-class deflection 5", 0, 0);
+  CuAssertIntEquals(tc, 5, GET_CRAFT(ch).affected[1].modifier);
+  GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE) = 100;
+  do_craft(ch, "motes add 2", 0, 0);
+  CuAssertTrue(tc, is_craft_ready(ch, FALSE));
+
+  /* Roll 18, critical 4, then 16/24/27 improve only the two AC applies. The next
+   * critical (3) must fall back to Strength since both AC applies are capped. */
+  circle_srandom(93251);
+  craft_create_complete(ch);
+  CuAssertPtrNotNull(tc, ch->carrying);
+  CuAssertIntEquals(tc, 7, ch->carrying->affected[0].modifier);
+  CuAssertIntEquals(tc, 7, ch->carrying->affected[1].modifier);
+  CuAssertIntEquals(tc, 3, ch->carrying->affected[2].modifier);
+  CuAssertTrue(tc, craft_project_output_has(&f, "CRITICAL SUCCESS x2"));
+  craft_project_end(&f);
+
+  CuAssertIntEquals(tc, 6, adjust_bonus_value(APPLY_AC_NEW, 10));
+  CuAssertIntEquals(tc, 10, adjust_bonus_value(APPLY_STR, 10));
+}
+
 void Test_craft_stacking_bonuses_are_blocked_and_refundable(CuTest *tc)
 {
   struct craft_project_fixture f;

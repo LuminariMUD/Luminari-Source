@@ -1353,7 +1353,8 @@ static bool craft_bonus_allowed(int location, int type)
 /* read_object and crystal transfer convert legacy untyped bonuses to Enhancement. */
 static bool craft_forbidden_apply(const struct obj_affected_type *affect)
 {
-  if (affect->location == APPLY_FEAT)
+  if (affect->location == APPLY_FEAT ||
+      (affect->location == APPLY_AC_NEW && affect->modifier > MAX_GEAR_AC_APPLY))
     return true;
   if (affect->location == APPLY_NONE)
     return false;
@@ -1362,10 +1363,34 @@ static bool craft_forbidden_apply(const struct obj_affected_type *affect)
   return BONUS_TYPE_STACKS(affect->bonus_type);
 }
 
-static void report_disabled_bonus(struct char_data *ch, int slot)
+static int craft_bonus_limit(int location, int type)
 {
-  send_to_char(ch, "Bonus type disabled in slot %d. Clear it with 'craft bonuses %d reset'.\r\n",
-               slot + 1, slot + 1);
+  int limit = get_gear_bonus_amount_by_level(location, 30);
+
+  if (type == BONUS_TYPE_ENHANCEMENT)
+    limit *= 2;
+  return location == APPLY_AC_NEW ? MIN(limit, MAX_GEAR_AC_APPLY) : limit;
+}
+
+static bool craft_slot_allowed(struct char_data *ch, int slot, bool verbose)
+{
+  const struct obj_affected_type *affect = &GET_CRAFT(ch).affected[slot];
+  int ac_limit = craft_bonus_limit(APPLY_AC_NEW, affect->bonus_type);
+
+  if (affect->location == APPLY_AC_NEW && affect->modifier > ac_limit)
+  {
+    if (verbose)
+      send_to_char(
+          ch, "Armor Class exceeds +%d in slot %d. Clear it with 'craft bonuses %d reset'.\r\n",
+          ac_limit, slot + 1, slot + 1);
+    return false;
+  }
+  if (craft_bonus_allowed(affect->location, affect->bonus_type))
+    return true;
+  if (verbose)
+    send_to_char(ch, "Bonus type disabled in slot %d. Clear it with 'craft bonuses %d reset'.\r\n",
+                 slot + 1, slot + 1);
+  return false;
 }
 
 void set_crafting_motes(struct char_data *ch, const char *argument)
@@ -1484,11 +1509,8 @@ void set_crafting_motes(struct char_data *ch, const char *argument)
     bonus_type = GET_CRAFT(ch).affected[slot].bonus_type;
     specific = GET_CRAFT(ch).affected[slot].specific;
 
-    if (is_abbrev(arg1, "add") && !craft_bonus_allowed(location, bonus_type))
-    {
-      report_disabled_bonus(ch, slot);
+    if (is_abbrev(arg1, "add") && !craft_slot_allowed(ch, slot, TRUE))
       return;
-    }
     mote_type = crafting_mote_by_bonus_location(location, specific, bonus_type);
 
     have = GET_CRAFT_MOTES(ch, mote_type);
@@ -1996,11 +2018,7 @@ static void set_crafting_bonuses(struct char_data *ch, const char *argument)
     return;
   }
 
-  max_modifier = get_gear_bonus_amount_by_level(location, 30);
-
-  if (bonus_type == BONUS_TYPE_ENHANCEMENT)
-    max_modifier *= 2;
-
+  max_modifier = craft_bonus_limit(location, bonus_type);
   if (modifier > max_modifier)
   {
     send_to_char(ch, "The max bonus modifier for %s of type (%s) is %d.\r\n", apply_types[location],
@@ -2510,12 +2528,8 @@ void show_current_craft(struct char_data *ch)
             i + 1, i + 1);
         continue;
       }
-      if (!craft_bonus_allowed(GET_CRAFT(ch).affected[i].location,
-                               GET_CRAFT(ch).affected[i].bonus_type))
-      {
-        report_disabled_bonus(ch, i);
+      if (!craft_slot_allowed(ch, i, TRUE))
         continue;
-      }
       snprintf(spectext, sizeof(spectext), " ");
       switch (GET_CRAFT(ch).affected[i].location)
       {
@@ -3092,19 +3106,17 @@ static bool validate_craft_project(struct char_data *ch,
       {
         ready = FALSE;
         if (verbose)
-          send_to_char(ch, "This crafting template grants a feat or a stacking bonus. "
-                           "Please inform staff.\r\n");
+          send_to_char(ch,
+                       "This crafting template grants a feat, a stacking bonus or excessive AC. "
+                       "Please inform staff.\r\n");
         continue;
       }
     }
     if (GET_CRAFT(ch).affected[i].location != APPLY_NONE || GET_CRAFT(ch).affected[i].modifier != 0)
     {
-      if (!craft_bonus_allowed(GET_CRAFT(ch).affected[i].location,
-                               GET_CRAFT(ch).affected[i].bonus_type))
+      if (!craft_slot_allowed(ch, i, verbose))
       {
         ready = FALSE;
-        if (verbose)
-          report_disabled_bonus(ch, i);
         continue;
       }
       if (GET_CRAFT(ch).motes_required[i] !=
@@ -4494,77 +4506,63 @@ static obj_vnum craft_misc_spec_to_vnum(int s_type)
   return vnum;
 }
 
+#define MAX_CRITICAL_AC_APPLY (MAX_GEAR_AC_APPLY + 1)
+
+static void improve_craft_bonus(struct obj_affected_type *affect)
+{
+  affect->modifier += 2;
+  if (affect->location == APPLY_AC_NEW)
+    affect->modifier = MIN(affect->modifier, MAX_CRITICAL_AC_APPLY);
+}
+
 /* Process critical success on crafting - 5% base chance, can chain */
 void process_craft_critical_success(struct char_data *ch, struct obj_data *obj)
 {
   int crit_count = 0;
-  int i, bonus_increases = 0;
-  bool had_increase = FALSE;
-  int total_bonuses = 0;
-  int bonus_indices[MAX_OBJ_AFFECT];
-  bool has_enhancement = FALSE;
+  bool has_enhancement = (GET_OBJ_TYPE(obj) == ITEM_WEAPON || GET_OBJ_TYPE(obj) == ITEM_ARMOR) &&
+                         GET_OBJ_VAL(obj, 4) > 0;
 
-  /* Check for weapon or armor with enhancement bonus */
-  if (GET_OBJ_TYPE(obj) == ITEM_WEAPON || GET_OBJ_TYPE(obj) == ITEM_ARMOR)
+  for (;;)
   {
-    if (GET_OBJ_VAL(obj, 4) > 0)
-      has_enhancement = TRUE;
-  }
+    struct obj_affected_type *eligible[MAX_OBJ_AFFECT];
+    int i, count = 0;
+    bool improved = FALSE;
 
-  /* Count total bonuses and store their indices */
-  for (i = 0; i < MAX_OBJ_AFFECT; i++)
-  {
-    if (obj->affected[i].location != APPLY_NONE)
+    /* A previous critical may have capped the last eligible AC bonus. */
+    for (i = 0; i < MAX_OBJ_AFFECT; i++)
     {
-      bonus_indices[total_bonuses] = i;
-      total_bonuses++;
+      struct obj_affected_type *affect = &obj->affected[i];
+
+      if (affect->location == APPLY_NONE ||
+          (affect->location == APPLY_AC_NEW && affect->modifier >= MAX_CRITICAL_AC_APPLY))
+        continue;
+      eligible[count++] = affect;
     }
-  }
+    if ((!count && !has_enhancement) || rand_number(1, 100) > 5)
+      return;
 
-  /* If there are no bonuses and no enhancement, nothing to improve */
-  if (total_bonuses == 0 && !has_enhancement)
-    return;
-
-  /* Keep rolling for crits until we fail - 5% chance each time */
-  while (rand_number(1, 100) <= 5)
-  {
     crit_count++;
-    bonus_increases = 0;
-    had_increase = FALSE;
-
-    /* Process enhancement bonus for weapons/armor (25% chance) */
     if (has_enhancement && rand_number(1, 100) <= 25)
     {
       GET_OBJ_VAL(obj, 4)++;
-      bonus_increases++;
-      had_increase = TRUE;
+      improved = TRUE;
     }
-
-    /* Process each bonus with 25% chance to increase */
-    for (i = 0; i < total_bonuses; i++)
+    for (i = 0; i < count; i++)
     {
-      int idx = bonus_indices[i];
       if (rand_number(1, 100) <= 25)
       {
-        obj->affected[idx].modifier += 2;
-        bonus_increases++;
-        had_increase = TRUE;
+        improve_craft_bonus(eligible[i]);
+        improved = TRUE;
       }
     }
 
-    /* Guarantee at least one bonus increases if we didn't get any */
-    if (!had_increase)
+    /* Guarantee one improvement, preferring the item's enhancement. */
+    if (!improved)
     {
-      /* Prefer enhancement bonus if available, otherwise pick random bonus */
       if (has_enhancement)
-      {
         GET_OBJ_VAL(obj, 4)++;
-      }
-      else if (total_bonuses > 0)
-      {
-        int random_idx = bonus_indices[rand_number(0, total_bonuses - 1)];
-        obj->affected[random_idx].modifier += 2;
-      }
+      else
+        improve_craft_bonus(eligible[rand_number(0, count - 1)]);
     }
 
     /* Announce the critical success */
@@ -4574,7 +4572,6 @@ void process_craft_critical_success(struct char_data *ch, struct obj_data *obj)
       send_to_char(ch, "\tY**CRITICAL SUCCESS x%d!**\tn Another enhancement applied!\r\n",
                    crit_count);
   }
-  (void)bonus_increases;
 }
 
 static struct obj_data *build_craft_project_object(struct char_data *ch,
