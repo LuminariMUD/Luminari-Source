@@ -8057,6 +8057,16 @@ Keywords - these are the words used to target the item with commands.
 Shortdesc - this is what is displayed as the object's name.
 Roomdesc - displayed when the object is listed when one looks in a room.
 Extradesc - optional, displayed when someone looks at the item.
+
+Use HELP COLORCODES for colors in SHORTDESC and ROOMDESC. Keep keywords
+plain. Color codes count toward the 100 and 120 character limits. The
+visible text must still include the exact material and variant. For example:
+
+  craft shortdesc an @@Gash@@n lyre
+  craft roomdesc An @@Gash@@n lyre lies here.
+
+Use @@n to end a color. Any remaining color resets at the end of the text.
+Type two at-signs for a literal at-sign.
 #0
 CRAFT-ITEMTYPE
 
@@ -8263,6 +8273,16 @@ the recipe, required skill, materials, item level, and difficulty. For
 other recipes, list choices with CRAFT SPECIFICTYPE and CRAFT VARIANT
 after setting the previous step. Use the exact variant phrase and primary
 material in all three descriptions.
+
+Use HELP COLORCODES for colors in SHORTDESC and ROOMDESC. Keep keywords
+plain. Color codes count toward the 100 and 120 character limits. The
+visible text must still include the exact material and variant. For example:
+
+  craft shortdesc an @@Gash@@n club
+  craft roomdesc An @@Gash@@n club lies here.
+
+Use @@n to end a color. Any remaining color resets at the end of the text.
+Type two at-signs for a literal at-sign.
 
 YOUR NEXT STEP
 

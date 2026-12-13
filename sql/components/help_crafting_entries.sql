@@ -35,6 +35,16 @@ other recipes, list choices with CRAFT SPECIFICTYPE and CRAFT VARIANT
 after setting the previous step. Use the exact variant phrase and primary
 material in all three descriptions.
 
+Use HELP COLORCODES for colors in SHORTDESC and ROOMDESC. Keep keywords
+plain. Color codes count toward the 100 and 120 character limits. The
+visible text must still include the exact material and variant. For example:
+
+  craft shortdesc an @@Gash@@n club
+  craft roomdesc An @@Gash@@n club lies here.
+
+Use @@n to end a color. Any remaining color resets at the end of the text.
+Type two at-signs for a literal at-sign.
+
 YOUR NEXT STEP
 
   HELP HARVEST          Find materials and motes in the wilderness or at nodes.
@@ -703,6 +713,33 @@ See Also: CRAFTSCORE CRAFTING APPRENTICE HARVEST ALCHEMY', 0, FALSE)
 ON DUPLICATE KEY UPDATE entry = VALUES (entry), min_level = VALUES (min_level),
 auto_generated = VALUES (auto_generated);
 
+INSERT IGNORE INTO help_entries (tag, entry, min_level, auto_generated) VALUES
+('craft-extradesc', 'Usage: craft keywords (string)
+     : craft shortdesc (string)
+     : craft roomdesc (string)
+     : craft extradesc (string)
+
+These commands will set the various descriptions for the crafted item.
+Keywords - these are the words used to target the item with commands.
+Shortdesc - this is what is displayed as the object''s name.
+Roomdesc - displayed when the object is listed when one looks in a room.
+Extradesc - optional, displayed when someone looks at the item.', 0, FALSE);
+
+-- Preserve local crafting instructions and aliases when adding color examples.
+UPDATE help_entries
+SET entry = CONCAT(RTRIM(entry), CHAR(10), CHAR(10), 'Use HELP COLORCODES for colors in SHORTDESC and ROOMDESC. Keep keywords
+plain. Color codes count toward the 100 and 120 character limits. The
+visible text must still include the exact material and variant. For example:
+
+  craft shortdesc an @@Gash@@n lyre
+  craft roomdesc An @@Gash@@n lyre lies here.
+
+Use @@n to end a color. Any remaining color resets at the end of the text.
+Type two at-signs for a literal at-sign.')
+WHERE
+  tag = 'craft-extradesc'
+  AND entry NOT LIKE '%Use HELP COLORCODES for colors in SHORTDESC%';
+
 -- These commands now have dedicated player topics. Keep unrelated keywords.
 DELETE FROM help_keywords
 WHERE
@@ -729,6 +766,10 @@ WHERE
   AND alternate_keywords IS NOT NULL;
 
 INSERT IGNORE INTO help_keywords (help_tag, keyword) VALUES
+('craft-extradesc', 'CRAFT-EXTRADESC'),
+('craft-extradesc', 'CRAFT-KEYWORDS'),
+('craft-extradesc', 'CRAFT-ROOMDESC'),
+('craft-extradesc', 'CRAFT-SHORTDESC'),
 ('crafting', 'CRAFT'),
 ('crafting', 'CRAFTING'),
 ('craft-itemtype', 'CRAFT-ITEMTYPE'),

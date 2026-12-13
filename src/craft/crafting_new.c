@@ -16,7 +16,8 @@
 #include "craft.h"
 #include "magic/spells.h"
 #include "events/mud_event.h"
-#include "core/modify.h" // for parse_at()
+#include "core/modify.h"
+#include "core/helpers.h"
 #include "obj/treasure.h"
 #include "core/mudlim.h"
 #include "character/rewards.h"
@@ -1107,6 +1108,11 @@ static void set_crafting_keywords(struct char_data *ch, const char *arg2)
                  "You need to specify the keyword list. Do not add dashes to the keywords.\r\n");
     return;
   }
+  if (strpbrk(arg2, "@\t"))
+  {
+    send_to_char(ch, "Keep keywords plain. Use color codes in SHORTDESC or ROOMDESC.\r\n");
+    return;
+  }
   if (strstr(arg2, "-"))
   {
     send_to_char(ch, "Please do not use dashes in the keyword list, as it can affect the ability "
@@ -1154,109 +1160,97 @@ static void set_crafting_keywords(struct char_data *ch, const char *arg2)
   return;
 }
 
-static void set_crafting_short_desc(struct char_data *ch, const char *arg2)
+/* Only allow display colors here. Other protocol escapes have non-color effects.
+ * Keep a visible copy for recipe checks, including phrases split by color changes. */
+static bool craft_description_text(char *text, char *visible, bool *needs_reset)
 {
-  if (!*arg2)
-  {
-    send_to_char(ch, "You need to specify the object's short description.\r\n");
-    return;
-  }
+  const char *p;
 
-  if (strlen(arg2) > 100)
+  parse_at(text);
+  *needs_reset = false;
+  for (p = text; *p; ++p)
   {
-    send_to_char(ch, "The short description must be less than 100 characters.\r\n");
-    return;
+    if (*p != '\t')
+    {
+      *visible++ = *p;
+      continue;
+    }
+
+    ++p;
+    if (*p == '*')
+      *visible++ = '@';
+    else if (*p == '[' && p[1] && strchr("FfBb", p[1]) && strspn(p + 2, "012345") == 3 &&
+             p[5] == ']')
+    {
+      p += 5;
+      *needs_reset = true;
+    }
+    else if (*p && strchr("ndDrRgGyYbBmMcCwWaAjJlLoOpPsStTvV123_+-=", *p))
+      *needs_reset = *p != 'n';
+    else
+      return false;
   }
-  if (GET_CRAFT(ch).crafting_item_type == 0 || GET_CRAFT(ch).crafting_specific == 0 ||
-      GET_CRAFT(ch).craft_variant == -1 || GET_CRAFT(ch).crafting_recipe == 0)
-  {
-    send_to_char(ch, "You must set item type, specific type and variant first.\r\n");
-    return;
-  }
-  if (GET_CRAFT(ch).materials[crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                                  .materials[0][GET_CRAFT(ch).craft_variant][0]][1] == 0)
-  {
-    send_to_char(ch, "You must add the primary material before you can set short description.\r\n");
-    return;
-  }
-  if (!strstr(arg2, crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                        .variant_descriptions[GET_CRAFT(ch).craft_variant]) ||
-      !strstr(arg2,
-              crafting_material_descriptions
-                  [GET_CRAFT(ch).materials[crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                                               .materials[0][GET_CRAFT(ch).craft_variant][0]][0]]))
-  {
-    send_to_char(
-        ch,
-        "You need to have the variant type '%s' and material type '%s' in your short "
-        "description.\r\n",
-        crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-            .variant_descriptions[GET_CRAFT(ch).craft_variant],
-        crafting_material_descriptions
-            [GET_CRAFT(ch).materials[crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                                         .materials[0][GET_CRAFT(ch).craft_variant][0]][0]]);
-    return;
-  }
-  if (GET_CRAFT(ch).short_description)
-    free(GET_CRAFT(ch).short_description);
-  GET_CRAFT(ch).short_description = strdup(arg2);
-  send_to_char(ch, "You have set the short description for your crafting item to:\r\n-- %s\r\n",
-               arg2);
-  return;
+  *visible = '\0';
+  return true;
 }
 
-static void set_crafting_room_desc(struct char_data *ch, const char *arg2)
+static void set_crafting_description(struct char_data *ch, char *text, bool room)
 {
-  if (!*arg2)
+  const char *field = room ? "room" : "short";
+  enum
   {
-    send_to_char(ch, "You need to specify the object's short description. This displays as the "
-                     "name of the item.\r\n");
-    return;
-  }
+    SHORT_LIMIT = 100,
+    ROOM_LIMIT = 120
+  };
+  const size_t limit = room ? ROOM_LIMIT : SHORT_LIMIT;
+  char **description = room ? &GET_CRAFT(ch).room_description : &GET_CRAFT(ch).short_description;
+  int recipe = GET_CRAFT(ch).crafting_recipe;
+  int variant = GET_CRAFT(ch).craft_variant;
+  int group;
+  const char *type, *material;
+  char visible[ROOM_LIMIT + 1], formatted[ROOM_LIMIT + sizeof("\tn")];
+  bool needs_reset;
 
-  if (strlen(arg2) > 120)
+  if (!*text || strlen(text) > limit)
   {
-    send_to_char(ch, "The room description must be less than 120 characters. This is what shows "
-                     "when you type 'look' in a room.\r\n");
+    send_to_char(ch, "Enter a %s description of 1 to %zu characters including color codes.\r\n",
+                 field, limit);
     return;
   }
-  if (GET_CRAFT(ch).crafting_item_type == 0 || GET_CRAFT(ch).crafting_specific == 0 ||
-      GET_CRAFT(ch).craft_variant == -1 || GET_CRAFT(ch).crafting_recipe == 0)
+  if (!GET_CRAFT(ch).crafting_item_type || !GET_CRAFT(ch).crafting_specific || variant == -1 ||
+      !recipe)
   {
     send_to_char(ch, "You must set item type, specific type and variant first.\r\n");
     return;
   }
-  if (GET_CRAFT(ch).materials[crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                                  .materials[0][GET_CRAFT(ch).craft_variant][0]][1] == 0)
+  group = crafting_recipes[recipe].materials[0][variant][0];
+  if (!GET_CRAFT(ch).materials[group][1])
   {
-    send_to_char(
-        ch, "You must add the primary material before you can set the long/room description\r\n");
+    send_to_char(ch, "You must add the primary material before setting the %s description.\r\n",
+                 field);
     return;
   }
-  if (!strstr(arg2, crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                        .variant_descriptions[GET_CRAFT(ch).craft_variant]) ||
-      !strstr(arg2,
-              crafting_material_descriptions
-                  [GET_CRAFT(ch).materials[crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                                               .materials[0][GET_CRAFT(ch).craft_variant][0]][0]]))
+  if (!craft_description_text(text, visible, &needs_reset))
   {
-    send_to_char(
-        ch,
-        "You need to have the variant type '%s' and material type '%s' in your long/room "
-        "description.\r\n",
-        crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-            .variant_descriptions[GET_CRAFT(ch).craft_variant],
-        crafting_material_descriptions
-            [GET_CRAFT(ch).materials[crafting_recipes[GET_CRAFT(ch).crafting_recipe]
-                                         .materials[0][GET_CRAFT(ch).craft_variant][0]][0]]);
+    send_to_char(ch, "Invalid color code. See HELP COLORCODES or double the at-sign.\r\n");
     return;
   }
-  if (GET_CRAFT(ch).room_description)
-    free(GET_CRAFT(ch).room_description);
-  GET_CRAFT(ch).room_description = strdup(arg2);
-  send_to_char(ch, "You have set the room description for your crafting item to:\r\n-- %s\r\n",
-               arg2);
-  return;
+  type = crafting_recipes[recipe].variant_descriptions[variant];
+  material = crafting_material_descriptions[GET_CRAFT(ch).materials[group][0]];
+  if (!strstr(visible, type) || !strstr(visible, material))
+  {
+    send_to_char(ch,
+                 "You need to have the variant type '%s' and material type '%s' in your "
+                 "%s description.\r\n",
+                 type, material, field);
+    return;
+  }
+
+  snprintf(formatted, sizeof(formatted), "%s%s", text, needs_reset ? "\tn" : "");
+  free(*description);
+  *description = strdup(formatted);
+  send_to_char(ch, "You have set the %s description for your crafting item to:\r\n-- %s\r\n", field,
+               *description);
 }
 
 static void set_crafting_extra_desc(struct char_data *ch, const char *arg2)
@@ -5528,12 +5522,12 @@ void newcraft_create(struct char_data *ch, const char *argument)
   else if (is_abbrev(arg1, "shortdesc"))
   {
     if (!craft_project_is_busy(ch))
-      set_crafting_short_desc(ch, arg2);
+      set_crafting_description(ch, arg2, false);
   }
   else if (is_abbrev(arg1, "roomdesc"))
   {
     if (!craft_project_is_busy(ch))
-      set_crafting_room_desc(ch, arg2);
+      set_crafting_description(ch, arg2, true);
   }
   else if (is_abbrev(arg1, "extradesc"))
   {
