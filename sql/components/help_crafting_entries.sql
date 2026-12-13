@@ -231,7 +231,13 @@ when that location requires one.
 
 For Armor Class, select up to +6 Enhancement or +5 Natural or Deflection.
 A critical success can raise an Armor Class apply to +7. Further critical
-successes cannot raise that apply above +7.
+successes cannot raise that apply above +7. Enhancement and Natural use
+earth motes. Deflection uses fire motes.
+
+For example, CRAFT BONUSES 1 ARMOR-CLASS ENHANCEMENT 6 costs 25 earth
+motes. Type MOTES EARTH for sources and CRAFT MOTES ADD 1 to fund it.
+For a skill, include its name, as in CRAFT BONUSES 2 SKILL-BONUS
+ENHANCEMENT 1 MINING.
 
 Crafting cannot grant feats or stacking bonuses such as Universal, Dodge
 or Circumstance. Use CRAFT BONUSES <slot> RESET to clear a disabled bonus
@@ -559,16 +565,27 @@ See Also: CRAFTING CRAFT-MOLD CREATE CHECKCRAFT CRAFT-MATERIALS ALCHEMY
        motes <mote type>
        craft motes <add|remove> <enhancement|quality|effectiveness|breakability|slot>
 
-CRAFTMATERIALS shows your mote balances. MOTES lists the types, and
-MOTES <type> shows which bonuses that type can fund. Potion brewing,
-golem crafting, and magical equipment bonuses spend motes.
+CRAFTMATERIALS shows your balances. MOTES lists the types. Type MOTES
+EARTH, for example, to see where to get earth motes and what they fund.
+Potion brewing, golem crafting and magical equipment bonuses spend motes.
 
-In the wilderness, type HARVEST to see the resources at your feet. Type
-the mote category shown to work it, for example HARVEST WATER, GATHER
-HERBS, or MINE CRYSTAL. Water yields water motes, herbs yield light, salt
-yields ice, and clay or a stone-mote resource yields earth. Crystal
-yields depend on the crystal found. Harvesting other materials can give
-bonus motes. SALVAGE can recover motes from eligible magical gear.
+Type HARVEST in the wilderness to see local resources. For a direct yield,
+use HARVEST CLAY for earth, HARVEST WATER for water, GATHER HERBS for
+light or MINE SALT for ice. A stone resource also yields earth when the
+command does not target stone as a crafting material.
+
+MINE CRYSTAL gives motes based on the crystal found. You cannot choose
+the crystal by name. Try another location if you keep finding the same one.
+
+  Air        arcanite
+  Dark       nethermote, voidshards
+  Fire       sunstone, bloodstone
+  Ice        frostgem
+  Light      dreamquartz
+  Lightning  stormcrystal
+
+Harvesting crafting materials can award bonus motes. SALVAGE can also
+recover motes from eligible magical gear.
 
 For an equipment project, set the enhancement, instrument property, or
 numbered bonus slot first. CRAFT MOTES ADD reserves the required motes
