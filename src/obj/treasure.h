@@ -25,6 +25,7 @@
 /* added this because the apply_X bonus is capped, stop it before
    it causes problems */
 #define RANDOM_BONUS_CAP 127
+#define MAX_GEAR_AC_APPLY 6
 
 /* misc-slots for random/determined magic items */
 #define TRS_SLOT_FINGER 1

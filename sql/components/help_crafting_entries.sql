@@ -229,6 +229,10 @@ is an APPLY name. Use Enhancement for the type. Armor Class also accepts
 Natural and Deflection. SPECIFIC identifies a skill or spell-slot class
 when that location requires one.
 
+For Armor Class, select up to +6 Enhancement or +5 Natural or Deflection.
+A critical success can raise an Armor Class apply to +7. Further critical
+successes cannot raise that apply above +7.
+
 Crafting cannot grant feats or stacking bonuses such as Universal, Dodge
 or Circumstance. Use CRAFT BONUSES <slot> RESET to clear a disabled bonus
 and recover its assigned motes before continuing a saved project.

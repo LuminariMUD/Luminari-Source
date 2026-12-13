@@ -1804,17 +1804,15 @@ static bool plan_create(struct char_data *ch, struct obj_data *kit, const char *
   if (craft_object_has_forbidden_apply(mold))
   {
     if (verbose)
-      send_to_char(
-          ch,
-          "Feats and stacking bonuses are disabled. Remove the affected mold from the kit.\r\n");
+      send_to_char(ch, "Feats, stacking bonuses and excessive AC are disabled. Remove the affected "
+                       "mold from the kit.\r\n");
     return false;
   }
   if (craft_object_has_forbidden_apply(crystal))
   {
     if (verbose)
-      send_to_char(
-          ch,
-          "Feats and stacking bonuses are disabled. Remove the affected crystal from the kit.\r\n");
+      send_to_char(ch, "Feats, stacking bonuses and excessive AC are disabled. Remove the affected "
+                       "crystal from the kit.\r\n");
     return false;
   }
 

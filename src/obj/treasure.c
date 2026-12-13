@@ -621,6 +621,9 @@ int adjust_bonus_value(int apply_location, int bonus)
   int adjusted_bonus = bonus;
   switch (apply_location)
   {
+  case APPLY_AC_NEW:
+    adjusted_bonus = MIN(bonus, MAX_GEAR_AC_APPLY);
+    break;
   case APPLY_HIT:
     adjusted_bonus = bonus * 12;
     break;

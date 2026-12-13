@@ -950,7 +950,9 @@ static obj_rnum catalog_craft_output(struct char_data *ch, struct craft_data *cr
   }
   if (craft_object_has_forbidden_apply(&obj_proto[output]))
   {
-    send_to_char(ch, "This recipe grants a feat or a stacking bonus. Please inform staff.\r\n");
+    send_to_char(
+        ch,
+        "This recipe grants a feat, a stacking bonus or excessive AC. Please inform staff.\r\n");
     return NOTHING;
   }
 
