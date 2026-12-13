@@ -3696,3 +3696,143 @@ void Test_catalog_craft_resolves_success_retry_and_failure(CuTest *tc)
   CuAssertIntEquals(tc, 0, failure_active);
   CuAssertIntEquals(tc, 0, failure_objects);
 }
+
+/* Select exact percentile boundaries without depending on a platform-specific seed. */
+static unsigned long disenchant_seed(int extraction, int destruction)
+{
+  unsigned long seed;
+
+  for (seed = 1; seed < 500000; seed++)
+  {
+    circle_srandom(seed);
+    if (rand_number(1, 100) == extraction &&
+        (destruction == 0 || rand_number(1, 100) == destruction))
+      return seed;
+  }
+  return 0;
+}
+
+void Test_craft_disenchant_preview_and_outcomes(CuTest *tc)
+{
+  const struct craft_test_prototype row = {MAGICAL_ESSENCE, 0, 0, "essence"};
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct obj_data *kit, *item, *replacement;
+  unsigned long seed, saved_pulse = pulse;
+  bool created_commands = complete_cmd_info == NULL;
+  int cmd;
+  char argument[] = "";
+
+  craft_project_begin(&f);
+  craft_project_use_prototypes(&f, &row, 1);
+  GET_OBJ_TYPE(&obj_proto[real_object(MAGICAL_ESSENCE)]) = ITEM_ESSENCE;
+  craft_project_start_events();
+  CuAssertIntEquals(tc, DOMAIN_EVENT_OK, domain_event_runtime_init());
+  if (created_commands)
+    create_command_list();
+  cmd = find_command("disenchant");
+  CuAssertTrue(tc, cmd >= 0);
+  GET_POS(ch) = POS_STANDING;
+  kit = read_object(ITEM_PROTOTYPE, VIRTUAL);
+  GET_OBJ_TYPE(kit) = ITEM_CONTAINER;
+  obj_to_char(kit, ch);
+  item = read_object(ITEM_PROTOTYPE, VIRTUAL);
+  SET_OBJ_FLAG(item, ITEM_MAGIC);
+  GET_OBJ_LEVEL(item) = 5;
+  obj_to_obj(item, kit);
+
+  crafting_kit(ch, kit, cmd, argument);
+  CuAssertTrue(tc, craft_project_output_has(&f, "Extraction: 25%"));
+  CuAssertTrue(tc, craft_project_output_has(&f, "Essence level: 1-2"));
+  CuAssertTrue(tc, craft_project_output_has(&f, "Base Alchemy XP: 250"));
+  CuAssertTrue(tc, craft_project_output_has(&f, "50% chance of destruction"));
+  CuAssertIntEquals(tc, 0, GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY));
+  craft_project_advance_seconds(65);
+  CuAssertPtrEquals(tc, item, kit->contains);
+  seed = disenchant_seed(26, 51);
+  CuAssertTrue(tc, seed != 0);
+  circle_srandom(seed);
+  craft_project_advance_seconds(1);
+  CuAssertTrue(tc, craft_project_output_has(&f, "item survived"));
+  CuAssertPtrEquals(tc, item, kit->contains);
+  CuAssertIntEquals(tc, 250, GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY));
+
+  /* Retry the surviving item. The other side of the coin consumes it. */
+  craft_project_reset_output(&f);
+  crafting_kit(ch, kit, cmd, argument);
+  seed = disenchant_seed(26, 50);
+  CuAssertTrue(tc, seed != 0);
+  circle_srandom(seed);
+  craft_project_advance_seconds(66);
+  CuAssertTrue(tc, craft_project_output_has(&f, "item was destroyed"));
+  CuAssertPtrEquals(tc, NULL, kit->contains);
+  CuAssertIntEquals(tc, 1, craft_project_live_objects());
+  CuAssertIntEquals(tc, 500, GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY));
+
+  item = read_object(ITEM_PROTOTYPE, VIRTUAL);
+  SET_OBJ_FLAG(item, ITEM_MAGIC);
+  GET_OBJ_LEVEL(item) = 20;
+  obj_to_obj(item, kit);
+  craft_project_reset_output(&f);
+  crafting_kit(ch, kit, cmd, argument);
+  CuAssertTrue(tc, craft_project_output_has(&f, "Extraction: 5%"));
+  obj_from_obj(item);
+  replacement = read_object(ITEM_PROTOTYPE, VIRTUAL);
+  SET_OBJ_FLAG(replacement, ITEM_MAGIC);
+  GET_OBJ_LEVEL(replacement) = 20;
+  obj_to_obj(replacement, kit);
+  craft_project_advance_seconds(70);
+  CuAssertPtrEquals(tc, replacement, kit->contains);
+  CuAssertIntEquals(tc, 500, GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY));
+  extract_obj(item);
+
+  GET_OBJ_LEVEL(replacement) = 5;
+  SET_ABILITY(ch, ABILITY_CRAFT_ALCHEMY, 5);
+  craft_project_reset_output(&f);
+  crafting_kit(ch, kit, cmd, argument);
+  CuAssertTrue(tc, craft_project_output_has(&f, "Extraction: 100%"));
+  primary_activity_cancel(ch, PRIMARY_ACTIVITY_END_PLAYER_CANCELLED, false);
+  CuAssertPtrEquals(tc, replacement, kit->contains);
+
+  SET_ABILITY(ch, ABILITY_CRAFT_ALCHEMY, 1);
+  GET_OBJ_LEVEL(replacement) = 7;
+  f.specials.saved.talent_ranks[TALENT_PROFICIENT_ALCHEMY] = 5;
+  craft_project_reset_output(&f);
+  crafting_kit(ch, kit, cmd, argument);
+  CuAssertTrue(tc, craft_project_output_has(&f, "Base: 30%"));
+  CuAssertTrue(tc, craft_project_output_has(&f, "Extraction: 40%"));
+  seed = disenchant_seed(40, 0);
+  CuAssertTrue(tc, seed != 0);
+  circle_srandom(seed);
+  craft_project_advance_seconds(70);
+  CuAssertPtrEquals(tc, NULL, kit->contains);
+  CuAssertIntEquals(tc, 2, craft_project_live_objects());
+  CuAssertIntEquals(tc, MAGICAL_ESSENCE, GET_OBJ_VNUM(ch->carrying));
+  CuAssertTrue(tc, GET_OBJ_LEVEL(ch->carrying) >= 1 && GET_OBJ_LEVEL(ch->carrying) <= 3);
+  CuAssertIntEquals(tc, 850, GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY));
+
+  /* A new crafter succeeds at the inclusive 25% boundary and earns rank one. */
+  SET_ABILITY(ch, ABILITY_CRAFT_ALCHEMY, 0);
+  f.specials.saved.talent_ranks[TALENT_PROFICIENT_ALCHEMY] = 0;
+  item = read_object(ITEM_PROTOTYPE, VIRTUAL);
+  SET_OBJ_FLAG(item, ITEM_MAGIC);
+  GET_OBJ_LEVEL(item) = 5;
+  obj_to_obj(item, kit);
+  crafting_kit(ch, kit, cmd, argument);
+  seed = disenchant_seed(25, 0);
+  CuAssertTrue(tc, seed != 0);
+  circle_srandom(seed);
+  craft_project_advance_seconds(70);
+  CuAssertIntEquals(tc, 3, craft_project_live_objects());
+  CuAssertPtrEquals(tc, NULL, kit->contains);
+  CuAssertIntEquals(tc, MAGICAL_ESSENCE, GET_OBJ_VNUM(ch->carrying));
+  CuAssertIntEquals(tc, 1100, GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY));
+  CuAssertIntEquals(tc, 1, GET_ABILITY(ch, ABILITY_CRAFT_ALCHEMY));
+
+  if (created_commands)
+    free_command_list();
+  craft_project_end(&f);
+  domain_event_runtime_shutdown();
+  event_free_all();
+  pulse = saved_pulse;
+}
