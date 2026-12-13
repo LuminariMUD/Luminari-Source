@@ -225,10 +225,13 @@ See Also: CRAFTING CRAFT-SHOW CRAFT-RESET CRAFTING-TOOLS ACTIVITY', 0, FALSE),
        newcraft bonuses <slot 1-6> <location> <type> <modifier> [specific]
 
 Adds one of up to six object affects. Valid slots are 1 through 6. The location
-is an APPLY name; type is normally enhancement or universal, with natural armor
-and deflection also allowed for armor class. SPECIFIC identifies a skill or
-spell-slot class when that location requires one. Crafting cannot grant feats.
-To clear an old Grant-Feat bonus, use CRAFT BONUSES <slot> RESET.
+is an APPLY name. Use Enhancement for the type. Armor Class also accepts
+Natural and Deflection. SPECIFIC identifies a skill or spell-slot class
+when that location requires one.
+
+Crafting cannot grant feats or stacking bonuses such as Universal, Dodge
+or Circumstance. Use CRAFT BONUSES <slot> RESET to clear a disabled bonus
+and recover its assigned motes before continuing a saved project.
 
 Fund each slot afterwards with CRAFT MOTES ADD <slot> (or NEWCRAFT MOTES ADD
 <slot>). CRAFT CHECK fails until every bonus slot has its motes.

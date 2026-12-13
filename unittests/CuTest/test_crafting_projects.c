@@ -581,6 +581,84 @@ void Test_craft_pauldron_without_a_mold_completes_and_round_trips(CuTest *tc)
   CuAssertTrue(tc, persisted);
 }
 
+void Test_craft_stacking_bonuses_are_blocked_and_refundable(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct primary_activity_snapshot snapshot;
+  struct obj_affected_type *slot, *prototype;
+  int type, motes, before;
+  char command[128];
+
+  craft_project_begin(&f);
+  craft_project_ready_long_sword(ch);
+  SET_ABILITY(ch, ABILITY_CRAFT_WEAPONSMITHING, 40);
+  slot = &GET_CRAFT(ch).affected[2];
+  prototype = &f.object_proto[real_object(WEAPON_PROTO)].affected[2];
+
+  for (type = 0; type < NUM_BONUS_TYPES; type++)
+  {
+    if (!BONUS_TYPE_STACKS(type))
+      continue;
+    snprintf(command, sizeof(command), "bonuses 3 armor-class %s 1", bonus_types[type]);
+    do_craft(ch, command, 0, 0);
+    CuAssertIntEquals(tc, APPLY_NONE, slot->location);
+
+    /* A previously funded project must pass the same checks at completion. */
+    *slot = (struct obj_affected_type){APPLY_STR, 1, type, 0};
+    motes = craft_motes_required(APPLY_STR, 1, type, 0);
+    GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE) = motes;
+    do_craft(ch, "motes add 3", 0, 0);
+    CuAssertIntEquals(tc, 0, GET_CRAFT(ch).motes_required[2]);
+    GET_CRAFT(ch).motes_required[2] = motes;
+    craft_project_reset_output(&f);
+    do_craft(ch, "show", 0, 0);
+    CuAssertTrue(tc, craft_project_output_has(&f, "craft bonuses 3 reset"));
+    CuAssertTrue(tc, !is_craft_ready(ch, false));
+    do_craft(ch, "start", 0, 0);
+    CuAssertTrue(tc, !primary_activity_snapshot(ch, &snapshot));
+    craft_create_complete(ch);
+    CuAssertTrue(tc, ch->carrying == NULL);
+    before = GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE);
+    do_craft(ch, "bonuses 3 reset", 0, 0);
+    CuAssertIntEquals(tc, before + motes, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_FIRE));
+    CuAssertTrue(tc, is_craft_ready(ch, false));
+  }
+
+  do_craft(ch, "bonuses 3 strength univ 1", 0, 0);
+  CuAssertIntEquals(tc, APPLY_NONE, slot->location);
+  *prototype = (struct obj_affected_type){APPLY_STR, 1, BONUS_TYPE_UNIVERSAL, 0};
+  CuAssertTrue(tc, !is_craft_ready(ch, false));
+  CuAssertIntEquals(tc, BONUS_TYPE_UNIVERSAL, prototype->bonus_type);
+  do_craft(ch, "bonuses 3 armor-class deflection 1", 0, 0);
+  CuAssertIntEquals(tc, BONUS_TYPE_DEFLECTION, slot->bonus_type);
+  do_craft(ch, "bonuses 3 reset", 0, 0);
+  do_craft(ch, "bonuses 3 armor-class natural 1", 0, 0);
+  CuAssertIntEquals(tc, BONUS_TYPE_NATURALARMOR, slot->bonus_type);
+  craft_project_end(&f);
+}
+
+void Test_random_gear_uses_nonstacking_bonuses(CuTest *tc)
+{
+  struct obj_data obj = {0};
+  int i, j, generated = 0;
+
+  SET_BIT_AR(GET_OBJ_WEAR(&obj), ITEM_WEAR_FINGER);
+  for (i = 0; i < 64; i++)
+  {
+    memset(obj.affected, 0, sizeof(obj.affected));
+    assign_random_bonuses(&obj, 30, MAX_OBJ_AFFECT);
+    for (j = 0; j < MAX_OBJ_AFFECT; j++)
+    {
+      if (obj.affected[j].location == APPLY_NONE)
+        continue;
+      generated++;
+      CuAssertTrue(tc, !BONUS_TYPE_STACKS(obj.affected[j].bonus_type));
+    }
+  }
+  CuAssertTrue(tc, generated > 0);
+}
+
 void Test_craft_feat_grants_are_disabled_for_new_and_saved_projects(CuTest *tc)
 {
   struct craft_project_fixture f;
@@ -3421,6 +3499,12 @@ void Test_kit_create_makes_equipment_from_a_mold_and_balances(CuTest *tc)
   craft_project_reset_output(&f);
   crystal->affected[0].location = APPLY_STR;
   crystal->affected[0].modifier = 1;
+  crystal->affected[0].bonus_type = BONUS_TYPE_DODGE;
+  crafting_kit(ch, kit, create_cmd, "a steel breastplate");
+  CuAssertTrue(tc, craft_project_output_has(&f, "Remove the affected crystal"));
+  CuAssertTrue(tc, !primary_activity_snapshot(ch, &snapshot));
+  crystal->affected[0].bonus_type = BONUS_TYPE_UNDEFINED;
+  craft_project_reset_output(&f);
   mold->affected[1].location = APPLY_FEAT;
   mold->affected[1].modifier = FEAT_TOUGHNESS;
   crafting_kit(ch, kit, create_cmd, "a steel breastplate");
@@ -3743,6 +3827,11 @@ void Test_catalog_craft_resolves_success_retry_and_failure(CuTest *tc)
   /* Rank 40 reads as 200 on the legacy scale: it beats any roll up to 40. */
   SET_ABILITY(ch, ABILITY_CRAFT_WEAPONSMITHING, 40);
   proto_bonus = &obj_proto[real_object(WEAPON_PROTO)].affected[0];
+  *proto_bonus = (struct obj_affected_type){APPLY_STR, 1, BONUS_TYPE_CIRCUMSTANCE, 0};
+  do_craft_with_kits(ch, "Plain Dagger", 0, 0);
+  CuAssertTrue(tc, craft_project_output_has(&f, "stacking bonus"));
+  CuAssertTrue(tc, !primary_activity_snapshot(ch, &snapshot));
+  craft_project_reset_output(&f);
   *proto_bonus = feat;
   do_craft_with_kits(ch, "Plain Dagger", 0, 0);
   feat_refused = craft_project_output_has(&f, "This recipe grants a feat") &&

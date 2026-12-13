@@ -111,9 +111,9 @@ int materials_sort_info[NUM_CRAFT_MATS];
   "-- slot needs to be 1-6 as an item can only have 6 bonuses total\r\n"                           \
   "-- bonus location is what the bonus affects. Eg. strength, hit-points, reflex-save, etc. Type " \
   "'applies' for a list.\r\n"                                                                      \
-  "-- bonus type is either enhancement or universal. See HELP CRAFTING for more info\r\n"          \
+  "-- use enhancement. Armor Class also accepts natural and deflection\r\n"                        \
   "-- modifier is how much the bonus will affect that associated stat\r\n"                         \
-  "-- specific is only required for feat, skill, and spell slot bonus types\r\n"                   \
+  "-- specific is only required for skill and spell slot bonus types\r\n"                          \
   "\r\n"                                                                                           \
   "To reset a bonus slot type: craft bonus [slot] reset\r\n"
 
@@ -1340,6 +1340,34 @@ int get_enhancement_mote_type(struct char_data *ch __attribute__((unused)), int 
   return CRAFTING_MOTE_NONE;
 }
 
+/* Use the same rules for command input and projects restored from player files. */
+static bool craft_bonus_allowed(int location, int type)
+{
+  if (BONUS_TYPE_STACKS(type))
+    return false;
+  return type == BONUS_TYPE_ENHANCEMENT ||
+         (location == APPLY_AC_NEW &&
+          (type == BONUS_TYPE_DEFLECTION || type == BONUS_TYPE_NATURALARMOR));
+}
+
+/* read_object and crystal transfer convert legacy untyped bonuses to Enhancement. */
+static bool craft_forbidden_apply(const struct obj_affected_type *affect)
+{
+  if (affect->location == APPLY_FEAT)
+    return true;
+  if (affect->location == APPLY_NONE)
+    return false;
+  if (affect->bonus_type == BONUS_TYPE_UNDEFINED && affect->modifier != 0)
+    return false;
+  return BONUS_TYPE_STACKS(affect->bonus_type);
+}
+
+static void report_disabled_bonus(struct char_data *ch, int slot)
+{
+  send_to_char(ch, "Bonus type disabled in slot %d. Clear it with 'craft bonuses %d reset'.\r\n",
+               slot + 1, slot + 1);
+}
+
 void set_crafting_motes(struct char_data *ch, const char *argument)
 {
   int slot = 0, enhancement = 0, method = 0;
@@ -1456,6 +1484,11 @@ void set_crafting_motes(struct char_data *ch, const char *argument)
     bonus_type = GET_CRAFT(ch).affected[slot].bonus_type;
     specific = GET_CRAFT(ch).affected[slot].specific;
 
+    if (is_abbrev(arg1, "add") && !craft_bonus_allowed(location, bonus_type))
+    {
+      report_disabled_bonus(ch, slot);
+      return;
+    }
     mote_type = crafting_mote_by_bonus_location(location, specific, bonus_type);
 
     have = GET_CRAFT_MOTES(ch, mote_type);
@@ -1788,7 +1821,7 @@ static void set_crafting_bonuses(struct char_data *ch, const char *argument)
 {
   char arg1[100], // bonus slot (0-5)
       arg2[100],  // bonus location
-      arg3[100],  // bonus type (enhancement or universal)
+      arg3[100],  // bonus type
       arg4[100],  // bonus modifier
       arg5[100],  // bonus specific
       temp[100], spectext[100];
@@ -1938,44 +1971,11 @@ static void set_crafting_bonuses(struct char_data *ch, const char *argument)
       break;
   }
 
-  if (i >= NUM_BONUS_TYPES)
-  {
-    send_to_char(ch, "You need to specify a valid bonus type. Valid bonus types are:\r\n"
-                     "Armor Class: Enhancement, Deflection, Natural, Universal\r\n"
-                     "Other Bonuses: Enhancement, Universal\r\n"
-                     "Universal bonuses are divided by 3, since it stacks.\r\n");
-    return;
-  }
-
   bonus_type = i;
-
-  switch (location)
+  if (!craft_bonus_allowed(location, bonus_type))
   {
-  case APPLY_AC_NEW:
-    switch (bonus_type)
-    {
-    case BONUS_TYPE_ENHANCEMENT:
-    case BONUS_TYPE_DEFLECTION:
-    case BONUS_TYPE_NATURALARMOR:
-    case BONUS_TYPE_UNIVERSAL:
-      break;
-    default:
-      send_to_char(ch, "Armor class bonus types are restricted to: enhancement, natural, "
-                       "deflection and universal.\r\n");
-      return;
-    }
-    break;
-  default:
-    switch (bonus_type)
-    {
-    case BONUS_TYPE_ENHANCEMENT:
-    case BONUS_TYPE_UNIVERSAL:
-      break;
-    default:
-      send_to_char(ch, "Bonus types are restricted to: enhancement and universal.\r\n");
-      return;
-    }
-    break;
+    send_to_char(ch, "Use Enhancement. Armor Class also accepts Natural and Deflection.\r\n");
+    return;
   }
 
   if (GET_CRAFT(ch).affected[slot].modifier != 0)
@@ -2508,6 +2508,12 @@ void show_current_craft(struct char_data *ch)
         send_to_char(
             ch, "-- slot %d: Grant-Feat is disabled. Clear it with 'craft bonuses %d reset'.\r\n",
             i + 1, i + 1);
+        continue;
+      }
+      if (!craft_bonus_allowed(GET_CRAFT(ch).affected[i].location,
+                               GET_CRAFT(ch).affected[i].bonus_type))
+      {
+        report_disabled_bonus(ch, i);
         continue;
       }
       snprintf(spectext, sizeof(spectext), " ");
@@ -3078,17 +3084,29 @@ static bool validate_craft_project(struct char_data *ch,
                      i + 1, i + 1);
       continue;
     }
-    if (GET_CRAFT(ch).affected[i].location == APPLY_NONE && project->prototype != NOTHING &&
-        obj_proto[project->prototype].affected[i].location == APPLY_FEAT)
+    if (GET_CRAFT(ch).affected[i].location == APPLY_NONE && project->prototype != NOTHING)
     {
-      ready = FALSE;
-      if (verbose)
-        send_to_char(
-            ch, "This item's crafting template grants a feat. Please inform a staff member.\r\n");
-      continue;
+      const struct obj_affected_type *base = &obj_proto[project->prototype].affected[i];
+
+      if (craft_forbidden_apply(base))
+      {
+        ready = FALSE;
+        if (verbose)
+          send_to_char(ch, "This crafting template grants a feat or a stacking bonus. "
+                           "Please inform staff.\r\n");
+        continue;
+      }
     }
     if (GET_CRAFT(ch).affected[i].location != APPLY_NONE || GET_CRAFT(ch).affected[i].modifier != 0)
     {
+      if (!craft_bonus_allowed(GET_CRAFT(ch).affected[i].location,
+                               GET_CRAFT(ch).affected[i].bonus_type))
+      {
+        ready = FALSE;
+        if (verbose)
+          report_disabled_bonus(ch, i);
+        continue;
+      }
       if (GET_CRAFT(ch).motes_required[i] !=
           craft_motes_required(GET_CRAFT(ch).affected[i].location,
                                GET_CRAFT(ch).affected[i].modifier,
@@ -4528,13 +4546,7 @@ void process_craft_critical_success(struct char_data *ch, struct obj_data *obj)
       int idx = bonus_indices[i];
       if (rand_number(1, 100) <= 25)
       {
-        int increase = 1;
-
-        /* Universal bonuses increase by 1, others by 2 */
-        if (obj->affected[idx].bonus_type != BONUS_TYPE_UNIVERSAL)
-          increase = 2;
-
-        obj->affected[idx].modifier += increase;
+        obj->affected[idx].modifier += 2;
         bonus_increases++;
         had_increase = TRUE;
       }
@@ -4551,12 +4563,7 @@ void process_craft_critical_success(struct char_data *ch, struct obj_data *obj)
       else if (total_bonuses > 0)
       {
         int random_idx = bonus_indices[rand_number(0, total_bonuses - 1)];
-        int increase = 1;
-
-        if (obj->affected[random_idx].bonus_type != BONUS_TYPE_UNIVERSAL)
-          increase = 2;
-
-        obj->affected[random_idx].modifier += increase;
+        obj->affected[random_idx].modifier += 2;
       }
     }
 
@@ -6534,14 +6541,14 @@ int crafting_skill_type(int skill)
   return CRAFT_SKILL_TYPE_NONE;
 }
 
-bool craft_object_has_feat_apply(const struct obj_data *obj)
+bool craft_object_has_forbidden_apply(const struct obj_data *obj)
 {
   int i;
 
   if (obj == NULL)
     return false;
   for (i = 0; i < MAX_OBJ_AFFECT; i++)
-    if (obj->affected[i].location == APPLY_FEAT)
+    if (craft_forbidden_apply(&obj->affected[i]))
       return true;
   return false;
 }
@@ -7581,8 +7588,7 @@ static int craft_project_base_level(struct char_data *ch, const struct obj_data 
           affect->bonus_type == BONUS_TYPE_UNDEFINED ? BONUS_TYPE_ENHANCEMENT : affect->bonus_type;
     }
     if (affect->location == APPLY_FEAT || !is_valid_apply(affect->location) ||
-        affect->modifier == 0 ||
-        (bonus_type != BONUS_TYPE_UNIVERSAL && bonus_type != BONUS_TYPE_ENHANCEMENT))
+        affect->modifier == 0 || bonus_type != BONUS_TYPE_ENHANCEMENT)
       continue;
     level +=
         get_level_adjustment_by_apply_and_modifier(affect->location, affect->modifier, bonus_type);
@@ -9501,16 +9507,6 @@ static void show_mote_bonuses(struct char_data *ch, int mote)
       {
         send_to_char(ch, "%s (Natural), ", apply_types[i]);
         length += (int)strlen(apply_types[i]) + 12; // +12 for " (Natural), "
-        if (length > 80)
-        {
-          send_to_char(ch, "\r\n");
-          length = 0;
-        }
-      }
-      if (crafting_mote_by_bonus_location(i, 0, BONUS_TYPE_DODGE) == mote)
-      {
-        send_to_char(ch, "%s (Dodge), ", apply_types[i]);
-        length += (int)strlen(apply_types[i]) + 8; // +8 for " (Dodge), "
         if (length > 80)
         {
           send_to_char(ch, "\r\n");

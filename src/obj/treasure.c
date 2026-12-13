@@ -6274,24 +6274,9 @@ void assign_a_random_apply_to_slot(struct obj_data *obj, int olevel, int i)
   obj->affected[i].location = apply;
   obj->affected[i].modifier = get_gear_bonus_amount_by_level(apply, olevel);
   if (apply == APPLY_AC_NEW)
-  {
-    switch (dice(1, 3))
-    {
-    case 1:
-      obj->affected[i].bonus_type = BONUS_TYPE_NATURALARMOR;
-      break;
-    case 2:
-      obj->affected[i].bonus_type = BONUS_TYPE_DEFLECTION;
-      break;
-    case 3:
-      obj->affected[i].bonus_type = BONUS_TYPE_DODGE;
-      break;
-    default:
-      break;
-    }
-  }
+    obj->affected[i].bonus_type = dice(1, 2) == 1 ? BONUS_TYPE_NATURALARMOR : BONUS_TYPE_DEFLECTION;
   else
-    obj->affected[i].bonus_type = BONUS_TYPE_UNIVERSAL;
+    obj->affected[i].bonus_type = adjust_bonus_type(apply);
 
   if (apply == APPLY_SKILL)
   {
