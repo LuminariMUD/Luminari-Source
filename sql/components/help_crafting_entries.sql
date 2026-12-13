@@ -391,8 +391,9 @@ It has its own base rank in CRAFTSCORE. Alchemist class levels grant
 class abilities and extracts. The crafting rank comes from Alchemy XP.
 
 You can brew or disenchant at rank 0. Brewing uses a skill roll and
-awards XP on successes and failed rolls. Disenchanting destroys the
-source item and awards XP even when it yields no essence. An
+awards XP on successes and failed rolls. DISENCHANT can yield an
+essence even at rank 0. Success consumes the item. On failure the item
+has a 50% chance to survive in the kit. Either outcome grants XP. An
 APPRENTICE contract can also advance Alchemy. Rank 1 takes 1,000 XP
 and unlocks CRAFT IMBUE when you have a magical essence.
 
@@ -512,7 +513,7 @@ it, then type the command:
   resize <size>          resize armor or a weapon
   redesc <text>          replace an item''s extra description
   augment                combine two essences
-  disenchant             dismantle one magic item for XP and a chance at essence
+  disenchant             try to extract one essence from a magic item
   bonearmor <text>       convert armor to bone with the Bone Armor feat
   reforge <type>         change the type of a weapon, armor, or shield
 
@@ -577,14 +578,24 @@ tailoring, or weaponsmithing by wear location and material).
 See Also:  CRAFTING-KIT CHECKCRAFT MOLD CRYSTAL ESSENCE CRAFTMATERIALS CRAFTING', 0, FALSE),
 
 ('disenchant', 'Put one magical item of level 5 or higher in a carried CRAFTING-KIT.
-Type DISENCHANT and wait for the timed work to finish. A completed
-attempt destroys the item and gives 50 Alchemy XP per item level even
-when the essence check fails. Cancelling before completion keeps it.
+Type DISENCHANT. The game shows the odds, possible essence levels and
+base Alchemy XP as work starts. ACTIVITY CANCEL stops work before the
+roll, leaving the item in the kit and awarding no XP.
 
-You can disenchant at Alchemy rank 0 to train. An item cannot yield an
-essence at Alchemy rank 0 or 1. Rank 2 gives a chance on a level-5 item,
-and stronger items require more skill. Use only gear you are willing
-to lose. Any magical essence you recover can be used for CRAFT IMBUE.
+At Alchemy rank 0 a level-5 item has a 25% chance to yield an essence.
+Add 15 percentage points per base Alchemy rank and subtract 5 for each
+item level above 5. The base chance ranges from 5% to 100%. Each rank
+of Proficient Alchemy then adds 2 percentage points, up to 10 extra
+points. The final chance cannot exceed 100%.
+
+Success consumes the item and gives one magical essence. Its level is
+random from 1 through half the item level, rounded down. Failure gives
+no essence and has a 50% chance to destroy the item. If it survives,
+it stays in the kit and you can try again.
+
+Every completed attempt earns 50 base Alchemy XP per item level, even
+if the item survives. A level-5 item gives 250 base XP per attempt.
+CRAFT IMBUE requires base Alchemy rank 1 and a magical essence.
 
 See Also: CRAFTING-KIT ALCHEMY CRAFTSCORE ESSENCE AUGMENT CRAFT-IMBUE', 0, FALSE),
 

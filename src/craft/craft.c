@@ -843,6 +843,8 @@ struct kit_operation
   int reforge_index;
   int obj_level;
   int chance_of_crit;
+  struct domain_entity_handle disenchant_target;
+  int extraction_chance;
   int essence_level;
   int material;    /* create: the balance material used */
   int mats_needed; /* create: units debited */
@@ -1487,6 +1489,9 @@ static void apply_augment(struct char_data *ch, struct obj_data *kit, struct kit
 static bool plan_disenchant(struct char_data *ch, struct obj_data *kit, const char *argument,
                             struct kit_operation *op, bool verbose)
 {
+  int rank = get_craft_skill_value(ch, ABILITY_CRAFT_ALCHEMY);
+  int bonus = 2 * MIN(5, get_proficient_talent_bonus(ch, ABILITY_CRAFT_ALCHEMY));
+  int base;
   int count;
   struct obj_data *obj = kit_single_item(kit, &count);
 
@@ -1516,37 +1521,62 @@ static bool plan_disenchant(struct char_data *ch, struct obj_data *kit, const ch
   op->quest = AQ_CRAFT_DISENCHANT;
   op->cost = 0;
   op->obj_level = GET_OBJ_LEVEL(obj);
+  base = MAX(5, 25 + 15 * rank - 5 * (op->obj_level - 5));
+  base = MIN(100, base);
+  op->extraction_chance = MIN(100, base + bonus);
+  if (verbose)
+  {
+    act("You assess $p for disenchantment.", false, ch, obj, NULL, TO_CHAR);
+    send_to_char(ch,
+                 "Item level: %d   Alchemy rank: %d\r\n"
+                 "Base: %d%%   Proficient Alchemy: +%d%%   Extraction: %d%%\r\n"
+                 "Essence level: 1-%d   Base Alchemy XP: %d\r\n"
+                 "Success consumes the item. On failure it has a 50%% chance of destruction.\r\n",
+                 op->obj_level, rank, base, bonus, op->extraction_chance, op->obj_level / 2,
+                 craft_operation_exp(op->obj_level));
+  }
   op->seconds = MAX(12, craft_legacy_kit_seconds(ch, op->skill, 11));
   op->legacy_exp = kit_legacy_exp(10 * GET_LEVEL(ch) + GET_LEVEL(ch), op->seconds);
   return true;
 }
 
-/* The item's level is captured before extraction; the check and the essence roll resolve here. */
-static void apply_disenchant(struct char_data *ch, struct obj_data *obj, struct kit_operation *op)
+/* Resolve the displayed odds once. Only a failed extraction rolls for survival. */
+static bool apply_disenchant(struct char_data *ch, struct obj_data *obj,
+                             const struct kit_operation *op)
 {
-  struct obj_data *essence;
-  int chem_check = craft_legacy_skill_equivalent(ch, op->skill) + d20(ch);
-  int essence_level = dice(1, MAX(1, op->obj_level / 2));
+  struct obj_data *essence = NULL;
+  bool consume = true;
 
-  obj_from_obj(obj);
-  extract_obj(obj);
-  if (chem_check <= (op->obj_level * 3 + 10))
+  if (rand_number(1, 100) <= op->extraction_chance)
   {
-    send_to_char(ch, "You are having difficulty extracting the magical essence...\r\n");
+    essence = read_object(MAGICAL_ESSENCE, VIRTUAL);
+    if (!essence)
+    {
+      log("SYSERR: disenchant failed to load essence object %d", MAGICAL_ESSENCE);
+      send_to_char(ch, "The essence could not be created. Your item is safe in the kit.\r\n");
+      return false;
+    }
+    GET_OBJ_LEVEL(essence) = dice(1, op->obj_level / 2);
   }
-  else if (!(essence = read_object(MAGICAL_ESSENCE, VIRTUAL)))
-  {
-    log("SYSERR: disenchant failed to load essence object %d", MAGICAL_ESSENCE);
-    send_to_char(ch, "Report to staff please: disenchant failed to load essence object.\r\n");
-  }
+  else if (rand_number(1, 100) <= 50)
+    send_to_char(ch, "Extraction failed and the item was destroyed.\r\n");
   else
   {
-    GET_OBJ_LEVEL(essence) = essence_level;
+    consume = false;
+    send_to_char(ch, "Extraction failed. Your item survived and remains in the kit.\r\n");
+  }
+  if (consume)
+  {
+    obj_from_obj(obj);
+    extract_obj(obj);
+  }
+  if (essence)
+  {
     obj_to_char(essence, ch);
     act("You extract $p.", false, ch, essence, 0, TO_CHAR);
   }
-  act("You complete the disenchantment process.", false, ch, 0, 0, TO_CHAR);
   act("$n finishes the disenchanting process.", false, ch, 0, 0, TO_ROOM);
+  return true;
 }
 
 /* ---- create (mold) ---- */
@@ -1999,6 +2029,11 @@ static bool kit_activity_recheck(struct char_data *ch, void *target, void *conte
   if (!ch || !kit || !op || kit->carried_by != ch || !FIGHTING(ch) == false ||
       GET_POS(ch) < POS_STANDING || ch->desc == NULL)
     return false;
+  if (op->type == SCMD_DISENCHANT &&
+      (kit->contains == NULL ||
+       domain_event_world_resolve_object(op->disenchant_target) != kit->contains ||
+       GET_OBJ_LEVEL(kit->contains) != op->obj_level))
+    return false;
   return plan_kit_operation(ch, kit, op->type, op->text, &again, false);
 }
 
@@ -2012,7 +2047,7 @@ static void kit_activity_complete(struct char_data *ch, void *target, void *cont
 
   if (!ch || !kit || !op || kit->carried_by != ch)
     return;
-  if (!plan_kit_operation(ch, kit, op->type, op->text, &now, true))
+  if (!plan_kit_operation(ch, kit, op->type, op->text, &now, op->type != SCMD_DISENCHANT))
   {
     send_to_char(ch, "Your crafting work comes to nothing; the kit's contents no longer suit "
                      "it.\r\n");
@@ -2030,6 +2065,8 @@ static void kit_activity_complete(struct char_data *ch, void *target, void *cont
     return;
   }
   obj = kit_single_item(kit, &count);
+  if (!obj && now.type != SCMD_CRAFT && now.type != SCMD_AUGMENT)
+    return;
   switch (now.type)
   {
   case SCMD_RESTRING:
@@ -2073,7 +2110,7 @@ static void kit_activity_complete(struct char_data *ch, void *target, void *cont
     apply_augment(ch, kit, &now);
     break;
   case SCMD_DISENCHANT:
-    apply_disenchant(ch, obj, &now);
+    applied = apply_disenchant(ch, obj, op);
     break;
   case SCMD_CRAFT:
     apply_create(ch, kit, &now);
@@ -2144,6 +2181,8 @@ static bool start_kit_operation(struct char_data *ch, struct obj_data *kit,
   }
   CREATE(op, struct kit_operation, 1);
   *op = *planned;
+  if (op->type == SCMD_DISENCHANT)
+    op->disenchant_target = domain_event_object_handle(kit->contains);
   snprintf(description, sizeof(description), "using a crafting kit to %s",
            kit_operation_verb(op->type));
   definition.type = PRIMARY_ACTIVITY_CRAFT;
@@ -2237,7 +2276,7 @@ SPECIAL(crafting_kit)
     send_to_char(ch, "  restring    - Change an item's short description\r\n");
     send_to_char(ch, "  redesc      - Change an item's long description\r\n");
     send_to_char(ch, "  augment     - Combine two essences\r\n");
-    send_to_char(ch, "  disenchant  - Extract an essence from a magic item\r\n");
+    send_to_char(ch, "  disenchant  - Attempt to extract an essence from a magic item\r\n");
     send_to_char(ch, "  bonearmor   - Convert armor to bone\r\n");
     send_to_char(ch, "  reforge     - Reforge weapons, armor, and shields\r\n");
     return TRUE;

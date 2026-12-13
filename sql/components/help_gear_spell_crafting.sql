@@ -6,8 +6,8 @@ VALUES ('CRAFT-IMBUE', 'Usage: craft imbue list
        craft imbue <carried item> <spell name>
 
 You need base Alchemy rank 1 and one magical essence in your inventory.
-See ALCHEMY for ways to earn the first rank. DISENCHANT can produce an
-essence if the crafter''s Alchemy is high enough for the source item.
+See ALCHEMY for ways to earn the first rank. You can extract an
+essence with DISENCHANT even at rank 0.
 You can also use an essence another crafter gives you.
 
 The item must have all three gear-spell slots empty. A defensive recipe
