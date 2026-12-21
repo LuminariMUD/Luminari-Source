@@ -759,7 +759,7 @@ void Test_rent_keeps_prototype_free_notes_and_potions_only(CuTest *tc)
   note->name = strdup("letter paper");
   note->short_description = strdup("a letter");
   note->description = strdup("A letter lies here.");
-  note->action_description = strdup("A secret message.\r\n");
+  note->action_description = strdup("Meet at ~noon.\r\n\r\nVals: 99\r\n#-1\r\nLast line.\r\n");
   GET_OBJ_TYPE(note) = ITEM_NOTE;
   GET_OBJ_RENT(note) = 10;
   obj_to_char(note, &w.owner);
@@ -784,7 +784,9 @@ void Test_rent_keeps_prototype_free_notes_and_potions_only(CuTest *tc)
     {
       if (GET_OBJ_TYPE(obj) == ITEM_NOTE)
         note_restored =
-            obj->action_description && strstr(obj->action_description, "A secret message.");
+            obj->action_description &&
+            !strcmp(obj->action_description, "Meet at ~noon.\n\nVals: 99\n#-1\nLast line.\n") &&
+            GET_OBJ_VAL(obj, 0) == 0 && GET_OBJ_RENT(obj) == 10;
       if (GET_OBJ_TYPE(obj) == ITEM_POTION)
         potion_restored = GET_OBJ_VAL(obj, 0) == 10 && GET_OBJ_VAL(obj, 1) == SPELL_MAGE_ARMOR &&
                           GET_OBJ_VAL(obj, 2) == SPELL_BLESS && GET_OBJ_VAL(obj, 3) == -1;

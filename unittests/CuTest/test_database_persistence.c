@@ -3611,6 +3611,16 @@ static bool same_gear_spell_override(const struct obj_data *expected, const stru
          memcmp(expected->wpn_spells, loaded->wpn_spells, sizeof(expected->wpn_spells)) == 0;
 }
 
+static bool saved_descriptions_match(const struct obj_data *obj)
+{
+  const struct extra_descr_data *extra = obj->ex_description;
+
+  return obj->action_description &&
+         !strcmp(obj->action_description, "First line\n\nType: 99\nLast ~ line") && extra &&
+         extra->keyword && !strcmp(extra->keyword, "engraving") && extra->description &&
+         !strcmp(extra->description, "Top\n\nBottom\n");
+}
+
 void Test_object_ability_and_gear_spells_round_trip_across_save_paths(CuTest *tc)
 {
   const char *enabled = getenv("LUMINARI_TEST_MYSQL_ENABLE");
@@ -3689,6 +3699,11 @@ void Test_object_ability_and_gear_spells_round_trip_across_save_paths(CuTest *tc
   memset(objects[2]->wpn_spells, 0, sizeof(objects[2]->wpn_spells));
   objects[3] = read_object(index.vnum, VIRTUAL); /* Old record without an override tag. */
 
+  objects[0]->action_description = strdup("First line\n\nType: 99\nLast ~ line");
+  CREATE(objects[0]->ex_description, struct extra_descr_data, 1);
+  objects[0]->ex_description->keyword = strdup("engraving");
+  objects[0]->ex_description->description = strdup("Top\n\nBottom\n");
+
   if (enabled != NULL && strcmp(enabled, "1") == 0)
   {
     connection = open_test_database();
@@ -3733,7 +3748,8 @@ void Test_object_ability_and_gear_spells_round_trip_across_save_paths(CuTest *tc
         loaded = objsave_parse_objects_db(GET_NAME(&owner), NOWHERE);
         player_ok = player_ok && loaded != NULL && loaded->next == NULL &&
                     same_special_ability_order(objects[i], loaded->obj) &&
-                    same_gear_spell_override(objects[i], loaded->obj);
+                    same_gear_spell_override(objects[i], loaded->obj) &&
+                    (i != 0 || saved_descriptions_match(loaded->obj));
         extract_loaded_objects(loaded);
       }
       if (mysql_query(connection, "DELETE FROM house_data") ||
@@ -3744,7 +3760,8 @@ void Test_object_ability_and_gear_spells_round_trip_across_save_paths(CuTest *tc
         loaded = objsave_parse_objects_db(NULL, 900);
         house_ok = house_ok && loaded != NULL && loaded->next == NULL &&
                    same_special_ability_order(objects[i], loaded->obj) &&
-                   same_gear_spell_override(objects[i], loaded->obj);
+                   same_gear_spell_override(objects[i], loaded->obj) &&
+                   (i != 0 || saved_descriptions_match(loaded->obj));
         extract_loaded_objects(loaded);
       }
       if (mysql_query(connection, "DELETE FROM player_save_objs_sheathed") ||
@@ -3755,7 +3772,8 @@ void Test_object_ability_and_gear_spells_round_trip_across_save_paths(CuTest *tc
         loaded = objsave_parse_objects_db_sheath(GET_NAME(&owner), 77, 1, NULL);
         sheath_ok = sheath_ok && loaded != NULL && loaded->next == NULL &&
                     same_special_ability_order(objects[i], loaded->obj) &&
-                    same_gear_spell_override(objects[i], loaded->obj);
+                    same_gear_spell_override(objects[i], loaded->obj) &&
+                    (i != 0 || saved_descriptions_match(loaded->obj));
         extract_loaded_objects(loaded);
       }
       if (mysql_query(connection, "DELETE FROM pet_save_objs") ||
@@ -3765,11 +3783,25 @@ void Test_object_ability_and_gear_spells_round_trip_across_save_paths(CuTest *tc
       else
         pet_ok = pet_ok && pet.carrying != NULL &&
                  same_special_ability_order(objects[i], pet.carrying) &&
-                 same_gear_spell_override(objects[i], pet.carrying);
+                 same_gear_spell_override(objects[i], pet.carrying) &&
+                 (i != 0 || saved_descriptions_match(pet.carrying));
       while (pet.carrying != NULL)
         extract_obj(pet.carrying);
     }
     fclose(fixture);
+  }
+
+  /* An unterminated description must not turn its body into another object. */
+  if (connection != NULL)
+  {
+    player_ok =
+        player_ok &&
+        mysql_query(connection, "INSERT INTO player_save_objs (name, serialized_obj) VALUES "
+                                "('BrokenText', '#-1\nADes:\nunfinished\n#-1\nType: 1\n'),"
+                                "('BrokenText', '#-1\nEDes:\nkey~\n')") == 0;
+    loaded = objsave_parse_objects_db(CuMutableString("BrokenText"), NOWHERE);
+    player_ok = player_ok && loaded == NULL;
+    extract_loaded_objects(loaded);
   }
 
   fixture = tmpfile();

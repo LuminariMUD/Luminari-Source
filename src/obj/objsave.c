@@ -2778,6 +2778,111 @@ obj_save_data *objsave_parse_objects(FILE *fl)
   return head;
 }
 
+/* Borrow slices of the row buffer, retaining empty lines inside descriptions. */
+static char **objsave_split_lines(char *text)
+{
+  char **lines, *cursor;
+  size_t count = 2, index = 0;
+
+  for (cursor = text; *cursor; cursor++)
+    if (*cursor == '\n')
+      count++;
+  lines = (char **)calloc(count, sizeof(*lines));
+  if (lines == NULL)
+    return NULL;
+  lines[index++] = text;
+  for (cursor = text; *cursor; cursor++)
+    if (*cursor == '\n')
+    {
+      *cursor = '\0';
+      lines[index++] = cursor + 1;
+    }
+  return lines;
+}
+
+static char *objsave_read_text(char ***position)
+{
+  char **line, **start;
+  char *terminator, *text, *output;
+  size_t length = 0, part;
+
+  start = *position + 1;
+  for (line = start; *line != NULL; line++)
+  {
+    /* The editor permits inline tildes. Only a line-ending tilde ends the field. */
+    terminator = strrchr(*line, '~');
+    if (terminator && (!terminator[1] || (terminator[1] == '\r' && !terminator[2])))
+    {
+      length += (size_t)(terminator - *line);
+      text = malloc(length + 1);
+      if (text == NULL)
+        return NULL;
+      output = text;
+      while (start != line)
+      {
+        part = strlen(*start);
+        memcpy(output, *start++, part);
+        output += part;
+        *output++ = '\n';
+      }
+      part = (size_t)(terminator - *line);
+      memcpy(output, *line, part);
+      output[part] = '\0';
+      *position = line;
+      return text;
+    }
+    length += strlen(*line) + 1;
+  }
+  return NULL;
+}
+
+static bool objsave_set_text(char **destination, const char *prototype, char *replacement)
+{
+  if (replacement == NULL)
+    return false;
+  if (*destination != prototype)
+    free(*destination);
+  *destination = replacement;
+  return true;
+}
+
+static bool objsave_read_description(struct obj_data *obj, char ***position, bool action)
+{
+  const struct obj_data *prototype =
+      GET_OBJ_RNUM(obj) != NOTHING ? &obj_proto[GET_OBJ_RNUM(obj)] : NULL;
+  struct extra_descr_data *new_desc, **tail;
+  char *keyword, *description;
+
+  if (action)
+    return objsave_set_text(&obj->action_description,
+                            prototype ? prototype->action_description : NULL,
+                            objsave_read_text(position));
+
+  keyword = objsave_read_text(position);
+  description = keyword != NULL ? objsave_read_text(position) : NULL;
+  if (keyword == NULL || description == NULL)
+  {
+    free(keyword);
+    free(description);
+    return false;
+  }
+  new_desc = calloc(1, sizeof(*new_desc));
+  if (new_desc == NULL)
+  {
+    free(keyword);
+    free(description);
+    return false;
+  }
+  new_desc->keyword = keyword;
+  new_desc->description = description;
+  if (prototype != NULL && obj->ex_description == prototype->ex_description)
+    obj->ex_description = NULL;
+  for (tail = &obj->ex_description; *tail != NULL; tail = &(*tail)->next)
+    ;
+  *tail = new_desc;
+  return true;
+}
+
 /* Parses the object records stored in the db, and returns the first object in a
  * linked list, which also handles location if worn. This list can then be
  * handled by house code, listrent code, autoeq code, etc. */
@@ -2907,10 +3012,10 @@ obj_save_data *objsave_parse_objects_db(char *name, room_vnum house_vnum)
     }
 
     /* Tokenize the serialized object data */
-    lines = tokenize(serialized_obj, "\n");
+    lines = serialized_obj ? objsave_split_lines(serialized_obj) : NULL;
     if (!lines)
     {
-      log("SYSERR: tokenize() failed in objsave_parse_objects_db for %s data",
+      log("SYSERR: Unable to split fields in objsave_parse_objects_db for %s data",
           loading_house_data ? "house" : "player");
       free(serialized_obj);
       continue; /* Skip this object and try the next one */
@@ -2921,12 +3026,8 @@ obj_save_data *objsave_parse_objects_db(char *name, room_vnum house_vnum)
 
     for (line = lines; line && *line; ++line)
     {
-      /* Skip empty lines that might have been created */
       if (!**line)
-      {
         continue;
-      }
-
       if (**line == '#')
       {
         abilities_left = -1;
@@ -3050,29 +3151,23 @@ obj_save_data *objsave_parse_objects_db(char *name, room_vnum house_vnum)
         continue;
       }
 
-      /* Validate line is not empty before parsing tag */
-      if (!**line)
+      tag_argument(*line, tag);
+      if (!strcmp(tag, "ADes") || !strcmp(tag, "EDes"))
       {
-        log("WARNING: Empty line encountered while parsing object data");
+        if (!objsave_read_description(temp, &line, *tag == 'A'))
+        {
+          log("SYSERR: Invalid %s in saved object %d.", tag, nr);
+          extract_obj(temp);
+          temp = NULL;
+          break;
+        }
         continue;
       }
-
-      tag_argument(*line, tag);
       num = parse_int(*line);
-      /* we need an incrementor here */
-
       switch (*tag)
       {
       case 'A':
-        if (!strcmp(tag, "ADes"))
-        {
-          char error[40];
-          snprintf(error, sizeof(error) - 1, "rent(Ades):%s", temp->name);
-          /* DO NOT free(*line) - will be freed by free_tokens() */
-          ++line;
-          temp->action_description = strdup(*line);
-        }
-        else if (!strcmp(tag, "Aff "))
+        if (!strcmp(tag, "Aff "))
         {
           t[4] = 0;
           strict_sscanf(*line, "%d %d %d %d %d", &t[0], &t[1], &t[2], &t[3], &t[4]);
@@ -3107,28 +3202,6 @@ obj_save_data *objsave_parse_objects_db(char *name, room_vnum house_vnum)
       case 'D':
         if (!strcmp(tag, "Desc"))
           temp->description = strdup(*line);
-        break;
-      case 'E':
-        if (!strcmp(tag, "EDes"))
-        {
-          struct extra_descr_data *new_desc;
-          char error[40];
-          snprintf(error, sizeof(error) - 1, "rent(Edes): %s", temp->name);
-          // if (temp->item_number != NOTHING && // Regular object //
-          //     temp->ex_description &&         // with ex_desc == prototype //
-          //     (temp->ex_description ==
-          //      obj_proto[real_object(temp->item_number)].ex_description))
-          temp->ex_description = NULL;
-          CREATE(new_desc, struct extra_descr_data, 1);
-          /* DO NOT free(*line) - will be freed by free_tokens() */
-          ++line;
-          new_desc->keyword = strdup(*line);
-          /* DO NOT free(*line) - will be freed by free_tokens() */
-          ++line;
-          new_desc->description = strdup(*line);
-          new_desc->next = temp->ex_description;
-          temp->ex_description = new_desc;
-        }
         break;
       case 'F':
         if (!strcmp(tag, "Flag"))
@@ -3272,8 +3345,6 @@ obj_save_data *objsave_parse_objects_db(char *name, room_vnum house_vnum)
       default:
         log("Unknown tag in saved obj: %s", tag);
       }
-
-      /* DO NOT free(*line) here - the lines array will be freed by free_tokens() */
     }
 
     /* So now if temp is not null, we have an object.
@@ -3318,7 +3389,7 @@ obj_save_data *objsave_parse_objects_db(char *name, room_vnum house_vnum)
       temp = NULL;
     }
 
-    free_tokens(lines);   /* Free the tokenized lines */
+    free(lines);
     free(serialized_obj); /* Done with this! */
   }
 
@@ -4188,75 +4259,6 @@ static bool pet_object_flags(const char *text, int *flags)
   return *text == '\0';
 }
 
-/* Borrow slices of the row buffer, retaining empty lines inside descriptions. */
-static char **pet_object_split_lines(char *text)
-{
-  char **lines, *cursor;
-  size_t count = 2, index = 0;
-
-  for (cursor = text; *cursor; cursor++)
-    if (*cursor == '\n')
-      count++;
-  lines = (char **)calloc(count, sizeof(*lines));
-  if (lines == NULL)
-    return NULL;
-  lines[index++] = text;
-  for (cursor = text; *cursor; cursor++)
-    if (*cursor == '\n')
-    {
-      *cursor = '\0';
-      lines[index++] = cursor + 1;
-    }
-  return lines;
-}
-
-static char *pet_object_read_text(char ***position)
-{
-  char **line, **start;
-  char *terminator, *text, *output;
-  size_t length = 0, part;
-
-  start = *position + 1;
-  for (line = start; *line != NULL; line++)
-  {
-    terminator = strchr(*line, '~');
-    if (terminator != NULL)
-    {
-      if (terminator[1] != '\0' && !(terminator[1] == '\r' && terminator[2] == '\0'))
-        return NULL;
-      length += (size_t)(terminator - *line);
-      text = malloc(length + 1);
-      if (text == NULL)
-        return NULL;
-      output = text;
-      while (start != line)
-      {
-        part = strlen(*start);
-        memcpy(output, *start++, part);
-        output += part;
-        *output++ = '\n';
-      }
-      part = (size_t)(terminator - *line);
-      memcpy(output, *line, part);
-      output[part] = '\0';
-      *position = line;
-      return text;
-    }
-    length += strlen(*line) + 1;
-  }
-  return NULL;
-}
-
-static bool pet_object_set_text(char **destination, const char *prototype, char *replacement)
-{
-  if (replacement == NULL)
-    return false;
-  if (*destination != prototype)
-    free(*destination);
-  *destination = replacement;
-  return true;
-}
-
 /* Pet object failures are reported with the identity needed to find the row --
  * owner ID, pet row ID, object vnum -- and never with the serialized payload or
  * the SQL statement that carried it. */
@@ -4355,7 +4357,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
       break;
     }
 
-    lines = pet_object_split_lines(serialized_obj);
+    lines = objsave_split_lines(serialized_obj);
     if (!lines)
     {
       log("SYSERR: Unable to split saved pet object fields");
@@ -4499,13 +4501,6 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
         continue;
       }
 
-      /* Validate line is not empty before parsing tag */
-      if (!**line)
-      {
-        log("WARNING: Empty line encountered while parsing object data");
-        continue;
-      }
-
       if (strlen(*line) < 5 || (*line)[4] != ':')
         goto malformed;
       tag_argument(*line, tag);
@@ -4529,9 +4524,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
       case 'A':
         if (!strcmp(tag, "ADes"))
         {
-          if (!pet_object_set_text(&temp->action_description,
-                                   prototype ? prototype->action_description : NULL,
-                                   pet_object_read_text(&line)))
+          if (!objsave_read_description(temp, &line, true))
             goto malformed;
         }
         else if (!strcmp(tag, "Aff "))
@@ -4564,39 +4557,16 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
       case 'D':
         if (!strcmp(tag, "Desc"))
         {
-          if (!pet_object_set_text(&temp->description, prototype ? prototype->description : NULL,
-                                   strdup(*line)))
+          if (!objsave_set_text(&temp->description, prototype ? prototype->description : NULL,
+                                strdup(*line)))
             goto malformed;
         }
         break;
       case 'E':
         if (!strcmp(tag, "EDes"))
         {
-          struct extra_descr_data *new_desc, **tail;
-          char *keyword, *description;
-
-          keyword = pet_object_read_text(&line);
-          description = keyword != NULL ? pet_object_read_text(&line) : NULL;
-          if (keyword == NULL || description == NULL)
-          {
-            free(keyword);
-            free(description);
+          if (!objsave_read_description(temp, &line, false))
             goto malformed;
-          }
-          new_desc = calloc(1, sizeof(*new_desc));
-          if (new_desc == NULL)
-          {
-            free(keyword);
-            free(description);
-            goto malformed;
-          }
-          new_desc->keyword = keyword;
-          new_desc->description = description;
-          if (prototype != NULL && temp->ex_description == prototype->ex_description)
-            temp->ex_description = NULL;
-          for (tail = &temp->ex_description; *tail != NULL; tail = &(*tail)->next)
-            ;
-          *tail = new_desc;
         }
         break;
       case 'F':
@@ -4627,7 +4597,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
       case 'N':
         if (!strcmp(tag, "Name"))
         {
-          if (!pet_object_set_text(&temp->name, prototype ? prototype->name : NULL, strdup(*line)))
+          if (!objsave_set_text(&temp->name, prototype ? prototype->name : NULL, strdup(*line)))
             goto malformed;
         }
         break;
@@ -4652,8 +4622,8 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
       case 'S':
         if (!strcmp(tag, "Shrt"))
         {
-          if (!pet_object_set_text(&temp->short_description,
-                                   prototype ? prototype->short_description : NULL, strdup(*line)))
+          if (!objsave_set_text(&temp->short_description,
+                                prototype ? prototype->short_description : NULL, strdup(*line)))
             goto malformed;
         }
         else if (!strcmp(tag, "Size"))
@@ -4758,7 +4728,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
       temp = NULL;
     }
 
-    free((void *)lines);  /* Free the tokenized lines */
+    free(lines);
     free(serialized_obj); /* Done with this! */
     lines = NULL;
     serialized_obj = NULL;
@@ -4775,7 +4745,7 @@ decoded:
   if (parse_failed)
   {
     if (lines != NULL)
-      free((void *)lines);
+      free(lines);
     free(serialized_obj);
     if (temp != NULL)
       extract_obj(temp);
@@ -5102,12 +5072,12 @@ obj_save_data *objsave_parse_objects_db_sheath(char *name, long int sheath_idnum
     int num, j = 0, abilities_left = -1;
 
     /* Get the data from the row structure. */
-    serialized_obj = strdup(row[0]);
+    serialized_obj = row[0] ? strdup(row[0]) : NULL;
 
-    lines = tokenize(serialized_obj, "\n");
+    lines = serialized_obj ? objsave_split_lines(serialized_obj) : NULL;
     if (!lines)
     {
-      log("SYSERR: tokenize() failed in objsave_parse_objects_db_sheath for sheath %s", name);
+      log("SYSERR: Unable to split fields in objsave_parse_objects_db_sheath for sheath %s", name);
       free(serialized_obj);
       continue; /* Skip this object and try the next one */
     }
@@ -5117,6 +5087,8 @@ obj_save_data *objsave_parse_objects_db_sheath(char *name, long int sheath_idnum
 
     for (line = lines; line && *line; ++line)
     {
+      if (!**line)
+        continue;
       if (**line == '#')
       {
         abilities_left = -1;
@@ -5230,29 +5202,23 @@ obj_save_data *objsave_parse_objects_db_sheath(char *name, long int sheath_idnum
         continue;
       }
 
-      /* Validate line is not empty before parsing tag */
-      if (!**line)
+      tag_argument(*line, tag);
+      if (!strcmp(tag, "ADes") || !strcmp(tag, "EDes"))
       {
-        log("WARNING: Empty line encountered while parsing object data");
+        if (!objsave_read_description(temp, &line, *tag == 'A'))
+        {
+          log("SYSERR: Invalid %s in saved object %d.", tag, nr);
+          extract_obj(temp);
+          temp = NULL;
+          break;
+        }
         continue;
       }
-
-      tag_argument(*line, tag);
       num = parse_int(*line);
-      /* we need an incrementor here */
-
       switch (*tag)
       {
       case 'A':
-        if (!strcmp(tag, "ADes"))
-        {
-          char error[40];
-          snprintf(error, sizeof(error) - 1, "rent(Ades):%s", temp->name);
-          /* DO NOT free(*line) - will be freed by free_tokens() */
-          ++line;
-          temp->action_description = strdup(*line);
-        }
-        else if (!strcmp(tag, "Aff "))
+        if (!strcmp(tag, "Aff "))
         {
           t[4] = 0;
           strict_sscanf(*line, "%d %d %d %d %d", &t[0], &t[1], &t[2], &t[3], &t[4]);
@@ -5281,28 +5247,6 @@ obj_save_data *objsave_parse_objects_db_sheath(char *name, long int sheath_idnum
       case 'D':
         if (!strcmp(tag, "Desc"))
           temp->description = strdup(*line);
-        break;
-      case 'E':
-        if (!strcmp(tag, "EDes"))
-        {
-          struct extra_descr_data *new_desc;
-          char error[40];
-          snprintf(error, sizeof(error) - 1, "rent(Edes): %s", temp->name);
-          // if (temp->item_number != NOTHING && // Regular object
-          //     temp->ex_description &&         // with ex_desc == prototype
-          //     (temp->ex_description ==
-          //      obj_proto[real_object(temp->item_number)].ex_description))
-          temp->ex_description = NULL;
-          CREATE(new_desc, struct extra_descr_data, 1);
-          /* DO NOT free(*line) - will be freed by free_tokens() */
-          ++line;
-          new_desc->keyword = strdup(*line);
-          /* DO NOT free(*line) - will be freed by free_tokens() */
-          ++line;
-          new_desc->description = strdup(*line);
-          new_desc->next = temp->ex_description;
-          temp->ex_description = new_desc;
-        }
         break;
       case 'F':
         if (!strcmp(tag, "Flag"))
@@ -5444,8 +5388,6 @@ obj_save_data *objsave_parse_objects_db_sheath(char *name, long int sheath_idnum
       default:
         log("Unknown tag in saved obj: %s", tag);
       }
-
-      /* DO NOT free(*line) here - the lines array will be freed by free_tokens() */
     }
 
     /* So now if temp is not null, we have an object.
@@ -5493,7 +5435,7 @@ obj_save_data *objsave_parse_objects_db_sheath(char *name, long int sheath_idnum
       temp = NULL;
     }
 
-    free_tokens(lines);   /* Free the tokenized lines */
+    free(lines);
     free(serialized_obj); /* Done with this! */
   }
 
