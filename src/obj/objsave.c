@@ -1459,9 +1459,10 @@ static int Crash_is_unrentable(struct obj_data *obj)
   if (!obj)
     return FALSE;
 
-  /* Delivered notes are unique objects and must survive rent without a prototype. */
+  /* Delivered notes and brewed potions are created without prototypes. */
   if (OBJ_FLAGGED(obj, ITEM_NORENT) || GET_OBJ_RENT(obj) < 0 ||
-      (GET_OBJ_RNUM(obj) == NOTHING && GET_OBJ_TYPE(obj) != ITEM_NOTE) ||
+      (GET_OBJ_RNUM(obj) == NOTHING && GET_OBJ_TYPE(obj) != ITEM_NOTE &&
+       GET_OBJ_TYPE(obj) != ITEM_POTION) ||
       GET_OBJ_TYPE(obj) == ITEM_KEY)
   {
     log("Crash_is_unrentable: removing object %s", obj->short_description);

@@ -17,11 +17,13 @@
 #include "../../src/core/handler.h"
 #include "../../src/core/help.h"
 #include "../../src/core/interpreter.h"
+#include "../../src/craft/brew.h"
 #include "../../src/database/mysql.h"
 #include "../../src/dgscript/dg_event.h"
 #include "../../src/events/domain_event_runtime.h"
 #include "../../src/events/domain_event_types.h"
 #include "../../src/events/domain_event_world.h"
+#include "../../src/magic/spells.h"
 #include "../../src/net/protocol.h"
 #include "../../src/obj/house.h"
 #include "../../src/obj/objsave.h"
@@ -742,12 +744,13 @@ static int saves_player_rows(struct transactions_world *w)
                             "' LOCK IN SHARE MODE");
 }
 
-void Test_rent_keeps_a_prototype_free_note_but_not_other_unprototyped_objects(CuTest *tc)
+void Test_rent_keeps_prototype_free_notes_and_potions_only(CuTest *tc)
 {
   struct transactions_world w;
-  struct obj_data *note, *other;
+  struct obj_data *note, *potion, *other;
   obj_save_data *loaded;
-  bool restored;
+  int spells[] = {SPELL_MAGE_ARMOR, SPELL_BLESS};
+  bool note_restored = false, potion_restored = false;
   int rows;
 
   if (!transactions_world_begin(tc, &w))
@@ -760,6 +763,10 @@ void Test_rent_keeps_a_prototype_free_note_but_not_other_unprototyped_objects(Cu
   GET_OBJ_TYPE(note) = ITEM_NOTE;
   GET_OBJ_RENT(note) = 10;
   obj_to_char(note, &w.owner);
+  CLASS_LEVEL((&w.owner), CLASS_ALCHEMIST) = 10;
+  potion = create_multi_spell_potion(spells, 2, &w.owner);
+  CuAssertPtrNotNull(tc, potion);
+  obj_to_char(potion, &w.owner);
   other = create_obj();
   other->short_description = strdup("an unprototyped treasure");
   GET_OBJ_TYPE(other) = ITEM_TREASURE;
@@ -768,21 +775,28 @@ void Test_rent_keeps_a_prototype_free_note_but_not_other_unprototyped_objects(Cu
   Crash_rentsave(&w.owner, 0);
   rows = saves_player_rows(&w);
   loaded = objsave_parse_objects_db(GET_NAME(&w.owner), NOWHERE);
-  restored = loaded != NULL && loaded->next == NULL && loaded->obj != NULL &&
-             GET_OBJ_RNUM(loaded->obj) == NOTHING && GET_OBJ_TYPE(loaded->obj) == ITEM_NOTE &&
-             loaded->obj->action_description != NULL &&
-             strstr(loaded->obj->action_description, "A secret message.") != NULL;
   while (loaded != NULL)
   {
     obj_save_data *next = loaded->next;
+    struct obj_data *obj = loaded->obj;
 
+    if (obj && GET_OBJ_RNUM(obj) == NOTHING)
+    {
+      if (GET_OBJ_TYPE(obj) == ITEM_NOTE)
+        note_restored =
+            obj->action_description && strstr(obj->action_description, "A secret message.");
+      if (GET_OBJ_TYPE(obj) == ITEM_POTION)
+        potion_restored = GET_OBJ_VAL(obj, 0) == 10 && GET_OBJ_VAL(obj, 1) == SPELL_MAGE_ARMOR &&
+                          GET_OBJ_VAL(obj, 2) == SPELL_BLESS && GET_OBJ_VAL(obj, 3) == -1;
+    }
     extract_obj(loaded->obj);
     free(loaded);
     loaded = next;
   }
   transactions_world_end(tc, &w);
-  CuAssertIntEquals(tc, 1, rows);
-  CuAssertTrue(tc, restored);
+  CuAssertIntEquals(tc, 2, rows);
+  CuAssertTrue(tc, note_restored);
+  CuAssertTrue(tc, potion_restored);
 }
 
 static int saves_house_rows(struct transactions_world *w)
