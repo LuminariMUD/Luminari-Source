@@ -1,0 +1,10 @@
+--- a/lib/world/wld/3.wld
++++ b/lib/world/wld/3.wld
+@@ -1568,7 +1568,5 @@ #370 Sanctus War Supply-Orders
+ 0 0 368
+ C
+ 0 0
+-Z
+-Crafting Quest
+ S
+ #371
