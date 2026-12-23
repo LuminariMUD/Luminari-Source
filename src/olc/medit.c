@@ -66,6 +66,7 @@ static bool medit_mode_requires_number(int mode)
   case MEDIT_ADD_FEATS:
   case MEDIT_ADD_SPELLS:
   case MEDIT_SPEC_PROC:
+  case OLC_SCRIPT_EDIT: /* dg_script_edit_parse() reads its own input */
     return false;
   default:
     return true;
