@@ -488,7 +488,8 @@ Key flags affecting behavior:
 - **MOB_GUARD**: Protect citizens
 - **MOB_SPEC**: Has special procedure
 - **MOB_NO_AI**: Disable all AI behaviors
-- **MOB_NOCLASS**: Disable class behaviors
+- **MOB_NOCLASS**: Disable class behaviors, including familiar calls, combat spell selection,
+  and out-of-combat buffs. Racial actions and explicitly assigned spells remain available.
 - **MOB_BUFF_OUTSIDE_COMBAT**: Buff when not fighting (Campaign DL)
 
 ### Special Flags

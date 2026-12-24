@@ -96,6 +96,13 @@ static bool mobile_has_resource_recovery_work(const struct char_data *ch)
   return mob_spell_slots_need_recovery(ch) || known_spell_slots_need_recovery(ch);
 }
 
+/* An omitted class loads as zero (wizard). Known spells must not enable class AI
+ * either. Explicitly assigned spells have their own combat action below. */
+static bool mobile_uses_spell_ai(const struct char_data *ch)
+{
+  return !MOB_FLAGGED(ch, MOB_NOCLASS) && (IS_NPC_CASTER(ch) || mob_has_known_spells(ch));
+}
+
 /* Race and class behavior for a fighting NPC: one decision per six-second
  * attack rotation, as the pre-refactor mobile heartbeat made it. Special
  * procedures that handled the combat turn take precedence; see perform_violence(). */
@@ -118,7 +125,7 @@ void npc_combat_behave(struct char_data *ch)
     npc_ability_behave(ch);
   else if (dice(1, 4) == 3 && mob_knows_assigned_spells(ch))
     npc_assigned_spells(ch);
-  else if (IS_NPC_CASTER(ch) || mob_has_known_spells(ch))
+  else if (mobile_uses_spell_ai(ch))
   {
     /* Wizard and sorcerer mobs use the specialized combat AI. */
     if (GET_CLASS(ch) == CLASS_WIZARD || GET_CLASS(ch) == CLASS_SORCERER)
@@ -137,8 +144,8 @@ mobile_work_mask mobile_activity_room_reaction_reasons(const struct char_data *c
   if (MOB_FLAGGED(ch, MOB_AGGRESSIVE) || MOB_FLAGGED(ch, MOB_ROL_AGGR_RACE_EVIL) ||
       MOB_FLAGGED(ch, MOB_ROL_AGGR_RACE_GOOD) || MOB_FLAGGED(ch, MOB_AGGR_EVIL) ||
       MOB_FLAGGED(ch, MOB_AGGR_NEUTRAL) || MOB_FLAGGED(ch, MOB_AGGR_GOOD) || MEMORY(ch) != NULL ||
-      MOB_FLAGGED(ch, MOB_ROL_ARCHER) || IS_NPC_CASTER(ch) || IS_PSIONIC(ch) ||
-      mob_has_known_spells(ch))
+      MOB_FLAGGED(ch, MOB_ROL_ARCHER) || mobile_uses_spell_ai(ch) ||
+      (!MOB_FLAGGED(ch, MOB_NOCLASS) && IS_PSIONIC(ch)))
     return MOBILE_WORK_ROOM_REACTION;
   return MOBILE_WORK_NONE;
 }
@@ -310,7 +317,7 @@ static struct char_data *run_mobile_activity(struct char_data *start, size_t nod
     {
       if ((requested_work & MOBILE_WORK_ROOM_REACTION) && !FIGHTING(ch))
       {
-        if (!rand_number(0, 15) && (IS_NPC_CASTER(ch) || mob_has_known_spells(ch)))
+        if (!rand_number(0, 15) && mobile_uses_spell_ai(ch))
         {
           /* Wizards and sorcerers use specialized long-duration pre-buffs. */
           if (npc_room_has_player(ch))
