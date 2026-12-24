@@ -116,6 +116,7 @@ void gui_room_desc_wrap_open(struct char_data *ch);
 void gui_room_desc_wrap_close(struct char_data *ch);
 int BAB(struct char_data *ch);
 bool is_dragon_rider_mount(struct char_data *ch);
+bool controls_dragon_mount(struct char_data *ch, struct char_data *mount);
 bool is_riding_dragon_mount(struct char_data *ch);
 bool is_high_hp_mob(struct char_data *mob);
 bool is_poison_spell(int spell);

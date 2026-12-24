@@ -11200,7 +11200,7 @@ Level 5 - Adept Rider
   cast 'obscuring mist'
 
 Level 7 - Skilled Rider
-  cast 'heal mount' <paladin mount>
+  cast 'heal mount' dragon
   cast 'acid arrow' <target>
 
 Level 9 - Master Rider
@@ -11208,10 +11208,19 @@ Level 9 - Master Rider
   cast 'slow' <target>
 
 Keep the single quotes and replace <target> with a name, for example
-cast 'acid arrow' goblin. Heal mount only works on your own paladin
-mount. It cannot heal your bonded dragon.
+cast 'acid arrow' goblin. For Heal Mount, target your own living,
+controlled bonded dragon in the same room. You can be on foot or
+mounted. Use the dragon's name if more than one is present.
 
-See also: SPELLLIST CAST ABILITIES DRAGON-MOUNT
+Point recovery
+Your maximum is your Dragonrider level, doubled for a Dragon Scion
+bond. You recover one point at a time. Divide 1,800 real seconds
+(one MUD day) by your maximum and round down to whole seconds.
+With 7 points, one returns every 4 minutes 17 seconds. With 10,
+one returns every 3 minutes. Spending another point does not reset
+the timer. COOLDOWNS shows the time until the next point.
+
+See also: SPELLLIST HEAL-MOUNT ABILITIES COOLDOWNS DRAGON-MOUNT
 #0
 DRAINING-BLAST SPELL-DRAINING-BLAST
 
@@ -16439,13 +16448,17 @@ HEAL-MOUNT SPELL-HEAL-MOUNT
 	D>Saving Throw:    	W N/A 	n
 	D>Damage Type:     	W N/A 	n
 	D>Description:	n
-	n
-	nThis paladin-only spell will heal the paladin's mount for a substantial amount.
-	n
-	n
-	n
-	YSee also:	n SPELLS
-	n
+Heal Mount restores health to your own mount.
+
+Paladins can heal their own paladin mount as usual.
+
+Dragonriders gain Skilled Rider at Dragonrider level 7. With one
+Dragoon Point available, use cast 'heal mount' dragon on your own
+living, controlled bonded dragon in the same room. You do not need
+to be riding it. The spell heals 20 + 10 per Dragonrider level
+before bonuses and spends one point. No preparation is required.
+
+See also: DRAGOON-POINTS DRAGON-MOUNT SPELLLIST
 #0
 HEAL-SPELL HEALING-SPELL
 
@@ -35514,7 +35527,8 @@ the list. Use SPELLS to check your current spells.
 
 Dragonrider spells come from rider feats and have no spell circles.
 SPELLLIST DRAGONRIDER shows all seven spells by Dragonrider level
-and the CAST command for each. See HELP DRAGOON POINTS.
+and the CAST command for each. It also shows how often you regain
+a Dragoon Point. See HELP DRAGOON POINTS.
 
 See also: SKILLS SPELLS CAST DRAGOON-POINTS
 #0

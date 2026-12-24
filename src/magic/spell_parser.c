@@ -588,6 +588,20 @@ int find_ability_num(char *name)
   return (-1);
 }
 
+/* Check before preparation and again at resolution. Control and points can change mid-cast. */
+static bool valid_heal_mount_target(struct char_data *ch, struct char_data *target, int casttype)
+{
+  if (is_paladin_mount(ch, target))
+    return true;
+  if (casttype == CAST_SPELL && controls_dragon_mount(ch, target) &&
+      isDragonRiderMagic(ch, SPELL_HEAL_MOUNT))
+    return true;
+
+  send_to_char(ch, "Target your own paladin mount or bonded dragon. Healing your dragon\r\n"
+                   "requires Skilled Rider, control of the dragon and 1 Dragoon Point.\r\n");
+  return false;
+}
+
 /* This function is the very heart of the entire magic system.  All invocations
  * of all types of magic -- objects, spoken and unspoken PC and NPC spells, the
  * works -- all come through this function eventually. This is also the entry
@@ -975,6 +989,9 @@ SAVING_WILL here...  */
 
   if (HAS_FEAT(caster, FEAT_DIVINER) && SINFO.schoolOfMagic == DIVINATION)
     spell_level += 5;
+
+  if (spellnum == SPELL_HEAL_MOUNT && !valid_heal_mount_target(caster, cvict, casttype))
+    return 0;
 
   if (isDragonRiderMagic(caster, spellnum))
   {
@@ -2799,6 +2816,9 @@ int cast_spell(struct char_data *ch, struct char_data *tch, struct obj_data *tob
     send_to_char(ch, "You cannot cast this spell upon yourself!\r\n");
     return (0);
   }
+
+  if (spellnum == SPELL_HEAL_MOUNT && !valid_heal_mount_target(ch, tch, CAST_SPELL))
+    return 0;
 
   if (IS_SET(SINFO.routines, MAG_GROUPS) && !GROUP(ch))
   {
@@ -5600,7 +5620,7 @@ void mag_assign_spells(void)
   spello(SPELL_HEAL, "heal", 65, 50, 1, POS_FIGHTING, TAR_CHAR_ROOM, FALSE,
          MAG_POINTS | MAG_UNAFFECTS, NULL, 5, 18, CONJURATION, FALSE);
   spello(SPELL_HEAL_MOUNT, "heal mount", 65, 50, 1, POS_FIGHTING, TAR_CHAR_ROOM | TAR_NOT_SELF,
-         FALSE, MAG_POINTS | MAG_UNAFFECTS, NULL, 5, 18, CONJURATION, FALSE);
+         FALSE, MAG_POINTS, NULL, 5, 18, CONJURATION, FALSE);
   spello(SPELL_DISPEL_GOOD, "dispel good", 65, 50, 1, POS_FIGHTING, TAR_CHAR_ROOM | TAR_FIGHT_VICT,
          TRUE, MAG_DAMAGE, NULL, 5, 18, ABJURATION, FALSE);
   spello(SPELL_MASS_CURE_SERIOUS, "mass cure serious", 85, 70, 1, POS_FIGHTING, TAR_IGNORE, FALSE,
@@ -7125,7 +7145,7 @@ static const struct
     {FEAT_ADEPT_RIDER, SPELL_DARKNESS, ""},
     {FEAT_ADEPT_RIDER, SPELL_DAYLIGHT, ""},
     {FEAT_ADEPT_RIDER, SPELL_OBSCURING_MIST, ""},
-    {FEAT_SKILLED_RIDER, SPELL_HEAL_MOUNT, " <paladin mount>"},
+    {FEAT_SKILLED_RIDER, SPELL_HEAL_MOUNT, " dragon"},
     {FEAT_SKILLED_RIDER, SPELL_ACID_ARROW, " <target>"},
     {FEAT_MASTER_RIDER, SPELL_LIGHTNING_BOLT, " <target>"},
     {FEAT_MASTER_RIDER, SPELL_SLOW, " <target>"},
@@ -7134,11 +7154,18 @@ static const struct
 void list_dragonrider_spells(struct char_data *ch)
 {
   const struct class_feat_assign *assignment;
+  int points = get_daily_uses(ch, FEAT_DRAGOON_POINTS);
   size_t i;
 
   send_to_char(ch, "Dragonrider spells unlock by class level. Spell circles do not apply.\r\n"
                    "Use cast 'spell name' for 1 Dragoon Point. No preparation needed.\r\n"
                    "Check your remaining points with 'abilities'.\r\n");
+  if (points > 0)
+    send_to_char(ch, "You recover 1 point every %d seconds. Check 'cooldowns' for the next.\r\n",
+                 SECS_PER_MUD_DAY / points);
+  else
+    send_to_char(ch, "Recover 1 point every %d seconds divided by your maximum points.\r\n",
+                 SECS_PER_MUD_DAY);
   for (i = 0; i < sizeof(dragonrider_spells) / sizeof(dragonrider_spells[0]); i++)
   {
     int feat = dragonrider_spells[i].feat;

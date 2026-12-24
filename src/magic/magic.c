@@ -14069,10 +14069,12 @@ void mag_points(int level, struct char_data *ch, struct char_data *victim,
     to_vict = "$n \tWheals\tn you.";
     break;
   case SPELL_HEAL_MOUNT:
+    /* The casting path validates the target before spending the last Dragoon Point. */
     if (!is_paladin_mount(ch, victim))
     {
-      send_to_char(ch, "You can only cast this upon your paladin mount.\r\n");
-      return;
+      if (!controls_dragon_mount(ch, victim))
+        return;
+      level = CLASS_LEVEL(ch, CLASS_DRAGONRIDER);
     }
     healing = level * 10 + 20;
     to_notvict = "$n \tWheals\tn $N.";
