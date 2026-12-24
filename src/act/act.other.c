@@ -7329,6 +7329,11 @@ ACMD(do_spelllist)
         send_to_char(ch, "That is not a valid class!\r\n");
         return;
       }
+      if (class == CLASS_DRAGONRIDER)
+      {
+        list_dragonrider_spells(ch);
+        return;
+      }
       if (*arg1)
       {
         circle = parse_int(arg1);

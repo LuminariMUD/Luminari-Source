@@ -2123,6 +2123,7 @@ bool isSummonerMagic(struct char_data *ch, int spellnum);
 bool isPaleMasterMagic(struct char_data *ch, int spellnum);
 bool isThornMagic(struct char_data *ch, int spellnum);
 bool isSkullMagic(struct char_data *ch, int spellnum);
+void list_dragonrider_spells(struct char_data *ch);
 bool isDragonRiderMagic(struct char_data *ch, int spellnum);
 bool isBozakMagic(struct char_data *ch, int spellnum);
 int find_cantrip_class(struct char_data *ch, int spellnum);

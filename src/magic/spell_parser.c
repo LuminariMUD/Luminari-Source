@@ -7115,55 +7115,64 @@ bool isThornMagic(struct char_data *ch, int spellnum)
   return false;
 }
 
+/* Keep the public spell list and the at-will casting check in sync. */
+static const struct
+{
+  int feat;
+  int spell;
+  const char *target;
+} dragonrider_spells[] = {
+    {FEAT_ADEPT_RIDER, SPELL_DARKNESS, ""},
+    {FEAT_ADEPT_RIDER, SPELL_DAYLIGHT, ""},
+    {FEAT_ADEPT_RIDER, SPELL_OBSCURING_MIST, ""},
+    {FEAT_SKILLED_RIDER, SPELL_HEAL_MOUNT, " <paladin mount>"},
+    {FEAT_SKILLED_RIDER, SPELL_ACID_ARROW, " <target>"},
+    {FEAT_MASTER_RIDER, SPELL_LIGHTNING_BOLT, " <target>"},
+    {FEAT_MASTER_RIDER, SPELL_SLOW, " <target>"},
+};
+
+void list_dragonrider_spells(struct char_data *ch)
+{
+  const struct class_feat_assign *assignment;
+  size_t i;
+
+  send_to_char(ch, "Dragonrider spells unlock by class level. Spell circles do not apply.\r\n"
+                   "Use cast 'spell name' for 1 Dragoon Point. No preparation needed.\r\n"
+                   "Check your remaining points with 'abilities'.\r\n");
+  for (i = 0; i < sizeof(dragonrider_spells) / sizeof(dragonrider_spells[0]); i++)
+  {
+    int feat = dragonrider_spells[i].feat;
+    int spell = dragonrider_spells[i].spell;
+
+    if (i == 0 || feat != dragonrider_spells[i - 1].feat)
+    {
+      for (assignment = class_list[CLASS_DRAGONRIDER].featassign_list; assignment;
+           assignment = assignment->next)
+        if (assignment->feat_num == feat)
+        {
+          send_to_char(ch, "\r\nLevel %d - %s\r\n", assignment->level_received,
+                       feat_list[feat].name);
+          break;
+        }
+    }
+    send_to_char(ch, "  cast '%s'%s\r\n", spell_name(spell), dragonrider_spells[i].target);
+  }
+}
+
 bool isDragonRiderMagic(struct char_data *ch, int spellnum)
 {
+  size_t i;
+
   if (!ch)
     return false;
 
-  int uses_remaining = 0;
-  bool is_valid_spell = false;
+  for (i = 0; i < sizeof(dragonrider_spells) / sizeof(dragonrider_spells[0]); i++)
+    if (dragonrider_spells[i].spell == spellnum)
+      return HAS_REAL_FEAT(ch, dragonrider_spells[i].feat) &&
+             HAS_REAL_FEAT(ch, FEAT_DRAGOON_POINTS) &&
+             daily_uses_remaining(ch, FEAT_DRAGOON_POINTS) > 0;
 
-  switch (spellnum)
-  {
-  case SPELL_DARKNESS:
-  case SPELL_DAYLIGHT:
-  case SPELL_OBSCURING_MIST:
-    if (HAS_REAL_FEAT(ch, FEAT_ADEPT_RIDER))
-      is_valid_spell = true;
-    break;
-  case SPELL_HEAL_MOUNT:
-  case SPELL_ACID_ARROW:
-    if (HAS_REAL_FEAT(ch, FEAT_SKILLED_RIDER))
-      is_valid_spell = true;
-    break;
-  case SPELL_LIGHTNING_BOLT:
-  case SPELL_SLOW:
-    if (HAS_REAL_FEAT(ch, FEAT_MASTER_RIDER))
-      is_valid_spell = true;
-    break;
-  default:
-    break;
-  }
-
-  if (is_valid_spell)
-  {
-    if (!HAS_REAL_FEAT(ch, FEAT_DRAGOON_POINTS))
-    {
-      return false;
-    }
-
-    if ((uses_remaining = daily_uses_remaining(ch, FEAT_DRAGOON_POINTS)) == 0)
-    {
-      return false;
-    }
-
-    if (uses_remaining < 0)
-    {
-      return false;
-    }
-  }
-
-  return is_valid_spell;
+  return false;
 }
 
 bool isSkullMagic(struct char_data *ch, int spellnum)

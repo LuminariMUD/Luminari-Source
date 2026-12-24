@@ -11184,6 +11184,35 @@ Dragonbone: Can only be used to make weapons, unless the crafter has the bone ar
 Dragonscale: Can only be used to make metal armors
 Dragonhide: Can only be used to make cloth or leather armors
 #0
+DRAGONRIDER-SPELLS DRAGOON-POINTS SPELLLIST-DRAGONRIDER
+
+Usage: spelllist dragonrider
+       cast 'spell name' [target]
+       abilities
+
+You gain Dragoon Points at Dragonrider level 1. Your first rider
+spells unlock at Dragonrider level 5. Each cast costs one Dragoon
+Point and needs no preparation. Use ABILITIES to check your points.
+
+Level 5 - Adept Rider
+  cast 'darkness'
+  cast 'daylight'
+  cast 'obscuring mist'
+
+Level 7 - Skilled Rider
+  cast 'heal mount' <paladin mount>
+  cast 'acid arrow' <target>
+
+Level 9 - Master Rider
+  cast 'lightning bolt' <target>
+  cast 'slow' <target>
+
+Keep the single quotes and replace <target> with a name, for example
+cast 'acid arrow' goblin. Heal mount only works on your own paladin
+mount. It cannot heal your bonded dragon.
+
+See also: SPELLLIST CAST ABILITIES DRAGON-MOUNT
+#0
 DRAINING-BLAST SPELL-DRAINING-BLAST
 
 	D>Usage:           	W cast 'draining blast'	n
@@ -35477,16 +35506,17 @@ See also:  EPIC-SPELLS
 #0
 SPELLLIST
 
-Usage:  spelllist <class name> 
-        spelllist <class name> <circle>
- 
-This command allows you to see all spells your class will get based
-on the circle of spells.
- 
-To see what spells you currently have access to at your level, use
-the SPELLS command.
- 
-See also: SKILLS SPELLS
+Usage: spelllist <class name> [circle]
+       spelllist dragonrider
+
+SPELLLIST shows a class's full spell list. Give a circle to narrow
+the list. Use SPELLS to check your current spells.
+
+Dragonrider spells come from rider feats and have no spell circles.
+SPELLLIST DRAGONRIDER shows all seven spells by Dragonrider level
+and the CAST command for each. See HELP DRAGOON POINTS.
+
+See also: SKILLS SPELLS CAST DRAGOON-POINTS
 #0
 SPELLQUESTS
 
