@@ -508,6 +508,53 @@ void TestFourArmsAutoEquipRestoresSlots(CuTest *tc)
   end_four_arm_fixture(&fixture);
 }
 
+void TestEquipmentSlotsHuman(CuTest *tc)
+{
+  struct four_arm_fixture fixture;
+  const char *output;
+
+  begin_four_arm_fixture(&fixture);
+  do_equipment(&fixture.ch, "", 0, 0);
+  CuAssertPtrNotNull(tc, strstr(fixture.descriptor.output, "Nothing."));
+  CuAssertTrue(tc, !strstr(fixture.descriptor.output, "(empty)"));
+
+  reset_output(&fixture);
+  do_equipment(&fixture.ch, "  SLOTS ", 0, 0);
+  output = fixture.descriptor.output;
+  CuAssertPtrNotNull(tc, strstr(output, "Worn On Feet"));
+  CuAssertPtrNotNull(tc, strstr(output, "(empty)"));
+  CuAssertPtrNotNull(tc, strstr(output, "SpellFail:"));
+  CuAssertTrue(tc, !strstr(output, "Nothing."));
+  CuAssertTrue(tc, !strstr(output, "Worn On Tail"));
+  CuAssertTrue(tc, !strstr(output, "Wielded Third"));
+  CuAssertTrue(tc, !strstr(output, "Harvesting Sickle"));
+  end_four_arm_fixture(&fixture);
+}
+
+void TestEquipmentSlotsRaceAndGrantedArms(CuTest *tc)
+{
+  struct four_arm_fixture fixture;
+  struct obj_data ring;
+  const char *output;
+
+  begin_four_arm_fixture(&fixture);
+  GET_REAL_RACE(&fixture.ch) = RACE_YUAN_TI;
+  init_armor(&ring, "a four-armed ring", ITEM_WEAR_FINGER, 0, 0);
+  grant_feat_on_object(&ring, FEAT_FOUR_ARMS);
+  equip_char(&fixture.ch, &ring, WEAR_FINGER_R);
+  reset_output(&fixture);
+  do_equipment(&fixture.ch, "slots", 0, 0);
+  output = fixture.descriptor.output;
+  CuAssertPtrNotNull(tc, strstr(output, "a four-armed ring"));
+  CuAssertPtrNotNull(tc, strstr(output, "Worn On Tail"));
+  CuAssertPtrNotNull(tc, strstr(output, "Worn On Lower Arms"));
+  CuAssertPtrNotNull(tc, strstr(output, "Wielded Fourth"));
+  CuAssertTrue(tc, !strstr(output, "Worn On Legs"));
+  CuAssertTrue(tc, !strstr(output, "Worn On Feet"));
+  CuAssertTrue(tc, !strstr(output, "Worn On Face"));
+  end_four_arm_fixture(&fixture);
+}
+
 /* Every position is listed exactly once in the equipment order and every
  * new slot has a display label. */
 void TestFourArmsSlotTablesAreComplete(CuTest *tc)

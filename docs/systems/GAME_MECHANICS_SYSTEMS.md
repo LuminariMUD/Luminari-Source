@@ -475,6 +475,11 @@ arms, and both together give six, so a race describes an extra pair with one
 of them, never both. Thri-Kreen, through its level-one Four Arms, is the only
 race with more than two arms, and no injury or arm-loss mechanic exists.
 
+`eq slots` uses `character_can_use_wear_slot()` to show every normal equipment
+position the character's anatomy supports, including empty positions. The list
+includes alternative uses of the same hands. Plain `eq` shows only worn items.
+Both views leave harvesting and crafting tools to `craft tools`.
+
 `wear_slot_arms_needed()` gives each position's requirement: one arm for the
 primary weapon, both held positions, shield, gloves, sleeves, right wrist and
 rings; two for the offhand weapon, both two-hand positions and the left wrist;
