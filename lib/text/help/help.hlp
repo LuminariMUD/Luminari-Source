@@ -12948,7 +12948,7 @@ Type 'eqrating' without an argument to find the item-slot reference #
 
 Topic  : Equipment Management
 Usage  : equipment
-         equipment <stat | slot | compare>
+         equipment slots
          wear <item>
          wield <weapon>
          remove <item>
@@ -12958,6 +12958,9 @@ Commands to view, don, remove, and evaluate worn weapons and armor.
 
 COMMANDS:
 - equipment (eq)       : Lists all currently worn equipment by body slot.
+- eq slots             : Shows worn and empty slots for your race and anatomy.
+                         Hand positions share arms. You cannot fill them all at once.
+                         Use craft tools to view equipped tools.
 - eqstats              : Displays total equipment stat bonuses, armor class, and resistances.
 - wear <item>          : Equips an item to its designated armor/accessory slot.
 - wield <weapon>       : Equips a weapon into mainhand or offhand.

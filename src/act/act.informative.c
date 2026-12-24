@@ -7391,7 +7391,9 @@ static bool show_wear_slot_in_eq(int wear_slot)
 
 ACMD(do_equipment)
 {
-  int i, found = 0;
+  int i;
+  bool found = false, show_slots;
+  char option[MAX_INPUT_LENGTH];
   int mxp_type = 2;
   char dex_max[20] = "No-Max";
   int j = compute_gear_max_dex(ch);
@@ -7402,22 +7404,27 @@ ACMD(do_equipment)
     return;
   }
 
+  any_one_arg_c(argument, option, sizeof(option));
+  show_slots = !str_cmp(option, "slots");
+
   if (j < 99) // 99 is our signal for no max dex
     snprintf(dex_max, sizeof(dex_max), "%d", j);
 
   send_to_char(ch, "You are using:\r\n");
   for (i = 0; i < NUM_WEARS; i++)
   {
-    if (!show_wear_slot_in_eq(eq_ordering_1[i]))
+    int slot = eq_ordering_1[i];
+
+    if (!show_wear_slot_in_eq(slot) || (show_slots && !character_can_use_wear_slot(ch, slot)))
       continue;
-    if (GET_EQ(ch, eq_ordering_1[i]))
+    if (GET_EQ(ch, slot))
     {
-      found = TRUE;
-      if (CAN_SEE_OBJ(ch, GET_EQ(ch, eq_ordering_1[i])))
+      found = true;
+      if (CAN_SEE_OBJ(ch, GET_EQ(ch, slot)))
       {
-        send_to_char(ch, "%s", wear_where[eq_ordering_1[i]]);
+        send_to_char(ch, "%s", wear_where[slot]);
         /* added this as a clue to players */
-        switch (eq_ordering_1[i])
+        switch (slot)
         {
         case WEAR_WIELD_1:
         case WEAR_WIELD_OFFHAND:
@@ -7425,7 +7432,7 @@ ACMD(do_equipment)
         case WEAR_WIELD_3:
         case WEAR_WIELD_4:
         case WEAR_WIELD_2H_2:
-          if (!is_proficient_with_weapon(ch, GET_WEAPON_TYPE(GET_EQ(ch, eq_ordering_1[i]))))
+          if (!is_proficient_with_weapon(ch, GET_WEAPON_TYPE(GET_EQ(ch, slot))))
             send_to_char(ch, "(not proficient) ");
           break;
         case WEAR_SHIELD:
@@ -7452,13 +7459,18 @@ ACMD(do_equipment)
         default:
           break;
         }
-        show_obj_to_char(GET_EQ(ch, eq_ordering_1[i]), ch, SHOW_OBJ_SHORT, mxp_type);
+        show_obj_to_char(GET_EQ(ch, slot), ch, SHOW_OBJ_SHORT, mxp_type);
       }
       else
       {
-        send_to_char(ch, "%s", wear_where[eq_ordering_1[i]]);
+        send_to_char(ch, "%s", wear_where[slot]);
         send_to_char(ch, "Something.\r\n");
       }
+    }
+    else if (show_slots)
+    {
+      found = true;
+      send_to_char(ch, "%s(empty)\r\n", wear_where[slot]);
     }
   }
   if (!found)
