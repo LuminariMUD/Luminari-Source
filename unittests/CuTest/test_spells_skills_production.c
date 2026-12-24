@@ -2096,3 +2096,50 @@ void Test_mob_semi_caster_spell_circles_follow_spell_level(CuTest *tc)
   for (i = 0; i < 4; i++)
     CuAssertIntEquals(tc, i + 1, paladin_circles[i]);
 }
+
+void Test_dragonrider_spelllist_and_dragoon_access(CuTest *tc)
+{
+  struct char_data ch;
+  struct descriptor_data descriptor = {0};
+  struct player_special_data player_specials = {0};
+  const char *expected = "Level 5 - adept rider\r\n"
+                         "  cast 'darkness'\r\n"
+                         "  cast 'daylight'\r\n"
+                         "  cast 'obscuring mist'\r\n"
+                         "\r\nLevel 7 - skilled rider\r\n"
+                         "  cast 'heal mount' <paladin mount>\r\n"
+                         "  cast 'acid arrow' <target>\r\n"
+                         "\r\nLevel 9 - master rider\r\n"
+                         "  cast 'lightning bolt' <target>\r\n"
+                         "  cast 'slow' <target>\r\n";
+
+  if (feat_list[FEAT_ADEPT_RIDER].name == NULL)
+    assign_feats();
+  if (class_list[CLASS_DRAGONRIDER].name == NULL)
+    load_class_list();
+  if (spell_info[SPELL_ARMOR].name == NULL || spell_info[SPELL_ARMOR].name == unused_spellname)
+    mag_assign_spells();
+
+  clear_char(&ch);
+  ch.player_specials = &player_specials;
+  ch.desc = &descriptor;
+  descriptor.character = &ch;
+  descriptor.output = descriptor.small_outbuf;
+  descriptor.bufspace = SMALL_BUFSIZE - 1;
+  descriptor.connected = CON_PLAYING;
+  descriptor.pProtocol = ProtocolCreate();
+
+  do_spelllist(&ch, "dragonrider", 0, 0);
+  CuAssertTrue(tc, strstr(descriptor.output, expected) != NULL);
+  CuAssertTrue(tc, strstr(descriptor.output, "1 Dragoon Point") != NULL);
+  CuAssertTrue(tc, strstr(descriptor.output, "abilities") != NULL);
+  cleanup_test_descriptor(&descriptor);
+
+  HAS_REAL_FEAT(&ch, FEAT_DRAGOON_POINTS) = 1;
+  CLASS_LEVEL((&ch), CLASS_DRAGONRIDER) = 5;
+  CuAssertTrue(tc, !isDragonRiderMagic(&ch, SPELL_DAYLIGHT));
+  HAS_REAL_FEAT(&ch, FEAT_ADEPT_RIDER) = 1;
+  CuAssertTrue(tc, isDragonRiderMagic(&ch, SPELL_DAYLIGHT));
+  CuAssertTrue(tc, !isDragonRiderMagic(&ch, SPELL_ACID_ARROW));
+  CuAssertTrue(tc, !isDragonRiderMagic(&ch, SPELL_SLOW));
+}
