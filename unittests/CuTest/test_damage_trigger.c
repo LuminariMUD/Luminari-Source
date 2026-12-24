@@ -435,6 +435,57 @@ void Test_damage_trigger_script_editor_returns_to_its_menu(CuTest *tc)
   CuAssertTrue(tc, quiet);
 }
 
+/* medit hands every script menu entry to the script editor: letters and "position, vnum" pairs reach
+ * it, and Q returns to the mobile menu. */
+void Test_damage_trigger_medit_script_menu_takes_letters_and_quits(CuTest *tc)
+{
+  struct descriptor_data descriptor;
+  struct oasis_olc_data olc;
+  struct char_data builder;
+  struct char_data mobile;
+  bool opened, attaching, attach_aborted, detaching, detach_aborted, quit, rejected;
+
+  memset(&descriptor, 0, sizeof(descriptor));
+  memset(&olc, 0, sizeof(olc));
+  damage_trigger_initialize_npc(&builder, "medit script builder");
+  damage_trigger_initialize_npc(&mobile, "medit script mobile");
+  descriptor.character = &builder;
+  descriptor.olc = &olc;
+  descriptor.pProtocol = ProtocolCreate();
+  CuAssertPtrNotNull(tc, descriptor.pProtocol);
+  if (descriptor.pProtocol == NULL)
+    return;
+  builder.desc = &descriptor;
+  olc.mob = &mobile;
+  olc.item_type = MOB_TRIGGER;
+  OLC_MODE(&descriptor) = MEDIT_MAIN_MENU;
+  damage_trigger_reset_output(&descriptor);
+
+  medit_parse(&descriptor, CuMutableString("s"));
+  opened = OLC_MODE(&descriptor) == OLC_SCRIPT_EDIT;
+  medit_parse(&descriptor, CuMutableString("n"));
+  attaching = OLC_SCRIPT_EDIT_MODE(&descriptor) == SCRIPT_NEW_TRIGGER;
+  medit_parse(&descriptor, CuMutableString("0, 5"));
+  attach_aborted = OLC_SCRIPT_EDIT_MODE(&descriptor) == SCRIPT_MAIN_MENU;
+  medit_parse(&descriptor, CuMutableString("x"));
+  detaching = OLC_SCRIPT_EDIT_MODE(&descriptor) == SCRIPT_DEL_TRIGGER;
+  medit_parse(&descriptor, CuMutableString("0"));
+  detach_aborted = OLC_SCRIPT_EDIT_MODE(&descriptor) == SCRIPT_MAIN_MENU;
+  medit_parse(&descriptor, CuMutableString("q"));
+  quit = OLC_MODE(&descriptor) == MEDIT_MAIN_MENU;
+  rejected = strstr(descriptor.output, "Try again") != NULL;
+
+  damage_trigger_reset_output(&descriptor);
+  ProtocolDestroy(descriptor.pProtocol);
+  CuAssertTrue(tc, opened);
+  CuAssertTrue(tc, attaching);
+  CuAssertTrue(tc, attach_aborted);
+  CuAssertTrue(tc, detaching);
+  CuAssertTrue(tc, detach_aborted);
+  CuAssertTrue(tc, quit);
+  CuAssertTrue(tc, !rejected);
+}
+
 void Test_damage_trigger_olc_flag_serializes_and_reloads_as_u(CuTest *tc)
 {
   struct damage_trigger_fixture fixture;
