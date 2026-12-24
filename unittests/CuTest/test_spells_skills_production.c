@@ -2107,7 +2107,7 @@ void Test_dragonrider_spelllist_and_dragoon_access(CuTest *tc)
                          "  cast 'daylight'\r\n"
                          "  cast 'obscuring mist'\r\n"
                          "\r\nLevel 7 - skilled rider\r\n"
-                         "  cast 'heal mount' <paladin mount>\r\n"
+                         "  cast 'heal mount' dragon\r\n"
                          "  cast 'acid arrow' <target>\r\n"
                          "\r\nLevel 9 - master rider\r\n"
                          "  cast 'lightning bolt' <target>\r\n"
@@ -2133,6 +2133,13 @@ void Test_dragonrider_spelllist_and_dragoon_access(CuTest *tc)
   CuAssertTrue(tc, strstr(descriptor.output, expected) != NULL);
   CuAssertTrue(tc, strstr(descriptor.output, "1 Dragoon Point") != NULL);
   CuAssertTrue(tc, strstr(descriptor.output, "abilities") != NULL);
+  CuAssertTrue(tc, strstr(descriptor.output, "1800 seconds") != NULL);
+  descriptor.output[0] = '\0';
+  descriptor.bufptr = 0;
+  descriptor.bufspace = SMALL_BUFSIZE - 1;
+  CLASS_LEVEL((&ch), CLASS_DRAGONRIDER) = 7;
+  do_spelllist(&ch, "dragonrider", 0, 0);
+  CuAssertTrue(tc, strstr(descriptor.output, "257 seconds") != NULL);
   cleanup_test_descriptor(&descriptor);
 
   HAS_REAL_FEAT(&ch, FEAT_DRAGOON_POINTS) = 1;

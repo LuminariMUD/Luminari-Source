@@ -11582,16 +11582,16 @@ bool can_npc_command(struct char_data *ch)
   return TRUE;
 }
 
+bool controls_dragon_mount(struct char_data *ch, struct char_data *mount)
+{
+  return ch && !IS_NPC(ch) && IN_ROOM(ch) != NOWHERE && is_dragon_rider_mount(mount) &&
+         mount->master == ch && AFF_FLAGGED(mount, AFF_CHARM) && IN_ROOM(mount) == IN_ROOM(ch) &&
+         GET_HIT(mount) > 0 && !MOB_FLAGGED(mount, MOB_NOTDEADYET);
+}
+
 bool is_riding_dragon_mount(struct char_data *ch)
 {
-  struct char_data *mount;
-
-  if (ch == NULL || IS_NPC(ch) || IN_ROOM(ch) == NOWHERE)
-    return false;
-  mount = RIDING(ch);
-  return is_dragon_rider_mount(mount) && mount->master == ch && AFF_FLAGGED(mount, AFF_CHARM) &&
-         RIDDEN_BY(mount) == ch && IN_ROOM(mount) == IN_ROOM(ch) && GET_HIT(mount) > 0 &&
-         !MOB_FLAGGED(mount, MOB_NOTDEADYET);
+  return ch && controls_dragon_mount(ch, RIDING(ch)) && RIDDEN_BY(RIDING(ch)) == ch;
 }
 
 bool is_dragon_rider_mount(struct char_data *ch)

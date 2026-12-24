@@ -16257,3 +16257,97 @@ void Test_gameplay_object_delete_hands_a_sheaths_weapons_to_its_wearer(CuTest *t
   CuAssertTrue(tc, renumbered);
   CuAssertPtrEquals(tc, saved_objects, object_list);
 }
+
+void Test_gameplay_heal_mount_dragonrider_and_paladin(CuTest *tc)
+{
+  struct restoration_command_fixture f;
+  struct char_data *ch, *mount, other;
+  struct mud_event_data *recovery;
+  int i, healed, remaining, paladin_healed;
+  bool rejected, last_point, recovery_scheduled, recovered;
+
+  begin_restoration_command_fixture(tc, &f, LUMINARI_IO_DRIVER_SELECT);
+  if (spell_info[SPELL_ARMOR].name == NULL || spell_info[SPELL_ARMOR].name == unused_spellname)
+    mag_assign_spells();
+  if (class_list[CLASS_DRAGONRIDER].name == NULL)
+    load_class_list();
+  ch = &f.game.actor;
+  mount = &f.game.victim;
+  GET_MOB_RNUM(mount) = 0;
+  SET_BIT_AR(AFF_FLAGS(mount), AFF_CHARM);
+  mount->master = ch;
+  f.game.mobile_index[0].vnum = MOB_PALADIN_MOUNT;
+  call_magic(ch, mount, NULL, SPELL_HEAL_MOUNT, 0, 10, CAST_SPELL);
+  paladin_healed = GET_HIT(mount) - 100;
+  rejected = char_has_mud_event(ch, eDRAGOONPOINTS) == NULL;
+  mount->master = NULL;
+  rejected &= !call_magic(ch, mount, NULL, SPELL_HEAL_MOUNT, 0, 10, CAST_SPELL);
+
+  GET_CLASS(ch) = CLASS_DRAGONRIDER;
+  CLASS_LEVEL(ch, CLASS_PALADIN) = 0;
+  CLASS_LEVEL(ch, CLASS_DRAGONRIDER) = 7;
+  SET_FEAT(ch, FEAT_DRAGOON_POINTS, 1);
+  f.game.mobile_index[0].vnum = PET_DRAGON_MOUNT_FIRST;
+  GET_HIT(mount) = 100;
+  mount->master = ch;
+  SET_BIT_AR(MOB_FLAGS(mount), MOB_C_DRAGON);
+  rejected &= !call_magic(ch, mount, NULL, SPELL_HEAL_MOUNT, 0, 10, CAST_SPELL);
+  SET_FEAT(ch, FEAT_SKILLED_RIDER, 1);
+  initialize_test_npc(&other, "other owner", 0);
+  mount->master = &other;
+  rejected &= !call_magic(ch, mount, NULL, SPELL_HEAL_MOUNT, 0, 10, CAST_SPELL);
+  mount->master = ch;
+  REMOVE_BIT_AR(AFF_FLAGS(mount), AFF_CHARM);
+  rejected &= !call_magic(ch, mount, NULL, SPELL_HEAL_MOUNT, 0, 10, CAST_SPELL);
+  SET_BIT_AR(AFF_FLAGS(mount), AFF_CHARM);
+  REMOVE_BIT_AR(MOB_FLAGS(mount), MOB_C_DRAGON);
+  rejected &= !call_magic(ch, mount, NULL, SPELL_HEAL_MOUNT, 0, 10, CAST_SPELL);
+  SET_BIT_AR(MOB_FLAGS(mount), MOB_C_DRAGON);
+  SET_BIT_AR(MOB_FLAGS(mount), MOB_NOTDEADYET);
+  rejected &= !call_magic(ch, mount, NULL, SPELL_HEAL_MOUNT, 0, 10, CAST_SPELL);
+  REMOVE_BIT_AR(MOB_FLAGS(mount), MOB_NOTDEADYET);
+  IN_ROOM(mount) = 1;
+  rejected &= !call_magic(ch, mount, NULL, SPELL_HEAL_MOUNT, 0, 10, CAST_SPELL);
+  IN_ROOM(mount) = 0;
+  rejected &= !call_magic(ch, mount, NULL, SPELL_HEAL_MOUNT, 0, 10, CAST_WAND);
+  rejected &= GET_HIT(mount) == 100 && daily_uses_remaining(ch, FEAT_DRAGOON_POINTS) == 7;
+
+  mount->player.name = CuMutableString("dragon");
+  do_gen_cast(ch, " 'heal mount' dragon", 0, SCMD_CAST_SPELL);
+  for (i = 0; i < 20 * PASSES_PER_SEC && GET_HIT(mount) == 100; i++)
+  {
+    pulse++;
+    event_test_advance();
+  }
+  healed = GET_HIT(mount) - 100;
+  remaining = daily_uses_remaining(ch, FEAT_DRAGOON_POINTS);
+  recovery = char_has_mud_event(ch, eDRAGOONPOINTS);
+  recovery_scheduled = recovery && mud_event_remaining(recovery) == 257L * PASSES_PER_SEC;
+  pulse++;
+  event_test_advance();
+  for (i = 0; i < 5; i++)
+    start_daily_use_cooldown(ch, FEAT_DRAGOON_POINTS);
+  mount_char(ch, mount);
+  GET_HIT(mount) = 100;
+  last_point = call_magic(ch, mount, NULL, SPELL_HEAL_MOUNT, 0, 10, CAST_SPELL) &&
+               GET_HIT(mount) == 190 && daily_uses_remaining(ch, FEAT_DRAGOON_POINTS) == 0;
+  rejected &= !call_magic(ch, mount, NULL, SPELL_HEAL_MOUNT, 0, 10, CAST_SPELL);
+  rejected &= GET_HIT(mount) == 190;
+  dismount_char(ch);
+  for (i = 1; i < 257 * PASSES_PER_SEC; i++)
+  {
+    pulse++;
+    event_test_advance();
+  }
+  recovered = daily_uses_remaining(ch, FEAT_DRAGOON_POINTS) == 1;
+  mount->master = NULL;
+  end_restoration_command_fixture(&f);
+
+  CuAssertTrue(tc, paladin_healed > 0);
+  CuAssertIntEquals(tc, 90, healed);
+  CuAssertIntEquals(tc, 6, remaining);
+  CuAssertTrue(tc, recovery_scheduled);
+  CuAssertTrue(tc, recovered);
+  CuAssertTrue(tc, last_point);
+  CuAssertTrue(tc, rejected);
+}
