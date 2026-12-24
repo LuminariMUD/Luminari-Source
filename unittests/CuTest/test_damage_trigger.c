@@ -435,6 +435,53 @@ void Test_damage_trigger_script_editor_returns_to_its_menu(CuTest *tc)
   CuAssertTrue(tc, quiet);
 }
 
+/* The fixture assigns trigger vnums from 9100. Build a list through the menu,
+ * insert at the head and between existing entries, then check the saved order. */
+void Test_damage_trigger_script_editor_saves_one_based_positions(CuTest *tc)
+{
+  struct damage_trigger_fixture fixture;
+  struct descriptor_data descriptor = {0};
+  struct oasis_olc_data olc = {0};
+  const char *entries[] = {"9101", "99, 9103", "1, 9100", "2, 9102", "9104", "0, 9103"};
+  char saved[128] = {0};
+  FILE *file;
+  size_t i;
+
+  CuAssertTrue(tc, damage_trigger_fixture_begin(&fixture));
+  for (i = 0; i < 5; i++)
+    CuAssertTrue(tc, damage_trigger_fixture_add(&fixture, "Position", "u", 100, "return 1"));
+
+  descriptor.character = &fixture.actor;
+  fixture.actor.desc = &descriptor;
+  descriptor.olc = &olc;
+  olc.item_type = MOB_TRIGGER;
+  descriptor.pProtocol = ProtocolCreate();
+  CuAssertPtrNotNull(tc, descriptor.pProtocol);
+  damage_trigger_reset_output(&descriptor);
+  dg_script_menu(&descriptor);
+  for (i = 0; i < sizeof(entries) / sizeof(entries[0]); i++)
+  {
+    damage_trigger_reset_output(&descriptor);
+    dg_script_edit_parse(&descriptor, CuMutableString("n"));
+    dg_script_edit_parse(&descriptor, CuMutableString(entries[i]));
+  }
+
+  file = tmpfile();
+  CuAssertPtrNotNull(tc, file);
+  fixture.victim.proto_script = OLC_SCRIPT(&descriptor);
+  script_save_to_disk(file, &fixture.victim, MOB_TRIGGER);
+  CuAssertTrue(tc, rewind_stream(file));
+  CuAssertTrue(tc, fread(saved, 1, sizeof(saved) - 1, file) > 0);
+  fclose(file);
+  free_proto_script(&fixture.victim.proto_script);
+  damage_trigger_reset_output(&descriptor);
+  ProtocolDestroy(descriptor.pProtocol);
+  damage_trigger_fixture_end(&fixture);
+
+  CuAssertIntEquals(tc, 5, OLC_VAL(&descriptor));
+  CuAssertStrEquals(tc, "T 9100\nT 9102\nT 9101\nT 9103\nT 9104\n", saved);
+}
+
 /* medit hands every script menu entry to the script editor: letters and "position, vnum" pairs reach
  * it, and Q returns to the mobile menu. */
 void Test_damage_trigger_medit_script_menu_takes_letters_and_quits(CuTest *tc)

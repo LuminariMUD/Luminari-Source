@@ -824,7 +824,7 @@ void dg_script_menu(struct descriptor_data *d)
 
 int dg_script_edit_parse(struct descriptor_data *d, char *arg)
 {
-  struct trig_proto_list *trig, *currtrig;
+  struct trig_proto_list *trig, *currtrig, **slot;
   int count, pos, vnum;
 
   switch (OLC_SCRIPT_EDIT_MODE(d))
@@ -871,7 +871,7 @@ int dg_script_edit_parse(struct descriptor_data *d, char *arg)
     if (count == 1)
     {
       vnum = pos;
-      pos = 999;
+      pos = INT_MAX; /* A vnum alone appends. */
     }
     else if (count != 2)
     {
@@ -904,27 +904,19 @@ int dg_script_edit_parse(struct descriptor_data *d, char *arg)
       }
     }
 
-    /* add the new info in position */
-    currtrig = OLC_SCRIPT(d);
+    /* Stop at the requested one-based slot or the end of a shorter list. */
+    slot = &OLC_SCRIPT(d);
+    while (*slot && pos > 1)
+    {
+      slot = &(*slot)->next;
+      pos--;
+    }
+
     CREATE(trig, struct trig_proto_list, 1);
     trig->vnum = vnum;
-
-    if (pos == 1 || !currtrig)
-    {
-      trig->next = OLC_SCRIPT(d);
-      OLC_SCRIPT(d) = trig;
-    }
-    else
-    {
-      while (currtrig->next && --pos)
-      {
-        currtrig = currtrig->next;
-      }
-      trig->next = currtrig->next;
-      currtrig->next = trig;
-    }
-    OLC_VAL(d)
-    ++;
+    trig->next = *slot;
+    *slot = trig;
+    OLC_VAL(d)++;
     break;
 
   case SCRIPT_DEL_TRIGGER:
