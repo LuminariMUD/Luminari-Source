@@ -54,6 +54,7 @@
 #include "../../src/obj/treasure.h"
 #include "../../src/clan/clan.h"
 #include "../../src/core/interpreter.h"
+#include "../../src/mob/mob_act.h"
 #include "../../src/mob/mob_utils.h"
 #include "../../src/mob/mob_known_spells.h"
 #include "../../src/mob/phenomenon_response.h"
@@ -9964,7 +9965,7 @@ void Test_combat_restoration_melee_spent_standard_suppresses_all_phases(CuTest *
 /* Run a PC against an NPC wizard for six attack rotations and return the first
  * pulse at which the NPC visibly used its class behavior (started a timed cast
  * or damaged the PC, whose melee it cannot hit). Zero means it never did. */
-static unsigned long first_npc_combat_behavior_pulse(CuTest *tc, int npc_level)
+static unsigned long first_npc_combat_behavior_pulse(CuTest *tc, int npc_level, bool classless)
 {
   struct gameplay_fixture f;
   struct player_special_data specials = {0};
@@ -9997,6 +9998,8 @@ static unsigned long first_npc_combat_behavior_pulse(CuTest *tc, int npc_level)
   CLASS_LEVEL((&f.actor), CLASS_WARRIOR) = 10;
   GET_LEVEL(&f.victim) = npc_level;
   GET_CLASS(&f.victim) = CLASS_WIZARD;
+  if (classless)
+    SET_BIT_AR(MOB_FLAGS(&f.victim), MOB_NOCLASS);
   /* Below a quarter of max hit points the wizard never tries to call a familiar. */
   GET_HIT(&f.actor) = GET_MAX_HIT(&f.actor) = 100000;
   GET_MAX_HIT(&f.victim) = 100000;
@@ -10039,7 +10042,7 @@ static unsigned long first_npc_combat_behavior_pulse(CuTest *tc, int npc_level)
 
 void Test_combat_restoration_npc_wizard_acts_once_per_rotation(CuTest *tc)
 {
-  unsigned long observed = first_npc_combat_behavior_pulse(tc, 10);
+  unsigned long observed = first_npc_combat_behavior_pulse(tc, 10, false);
 
   /* The NPC's phase 1 falls four seconds after joining and every six after. */
   CuAssertTrue(tc, observed != 0U);
@@ -10048,9 +10051,33 @@ void Test_combat_restoration_npc_wizard_acts_once_per_rotation(CuTest *tc)
                                                               (int)(6 RL_SEC)));
 }
 
+void Test_noclass_skips_default_wizard_in_combat(CuTest *tc)
+{
+  CuAssertIntEquals(tc, 0, (int)first_npc_combat_behavior_pulse(tc, 10, true));
+}
+
+void Test_noclass_skips_prebuff_work_but_keeps_aggression(CuTest *tc)
+{
+  struct gameplay_fixture f;
+  struct char_data *mob = &f.victim;
+
+  begin_gameplay_fixture(&f);
+  GET_MOB_RNUM(mob) = 0;
+  GET_CLASS(mob) = CLASS_WIZARD;
+  CuAssertIntEquals(tc, MOBILE_WORK_ROOM_REACTION, mobile_activity_room_reaction_reasons(mob));
+  SET_BIT_AR(MOB_FLAGS(mob), MOB_NOCLASS);
+  CuAssertIntEquals(tc, MOBILE_WORK_NONE, mobile_activity_room_reaction_reasons(mob));
+  GET_CLASS(mob) = CLASS_SORCERER;
+  MOB_KNOWS_SPELL(mob, SPELL_FIREBALL) = true;
+  CuAssertIntEquals(tc, MOBILE_WORK_NONE, mobile_activity_room_reaction_reasons(mob));
+  SET_BIT_AR(MOB_FLAGS(mob), MOB_AGGRESSIVE);
+  CuAssertIntEquals(tc, MOBILE_WORK_ROOM_REACTION, mobile_activity_room_reaction_reasons(mob));
+  end_gameplay_fixture(&f);
+}
+
 void Test_combat_restoration_npc_below_newbie_level_only_melees(CuTest *tc)
 {
-  CuAssertIntEquals(tc, 0, (int)first_npc_combat_behavior_pulse(tc, NEWBIE_LEVEL));
+  CuAssertIntEquals(tc, 0, (int)first_npc_combat_behavior_pulse(tc, NEWBIE_LEVEL, false));
 }
 
 static void verify_committed_attack_boundary(CuTest *tc, int scenario)
