@@ -6244,7 +6244,7 @@ static const struct racial_sla_info racial_sla_table[NUM_RACIAL_SLAS] = {
     /* SCMD_RSLA_PLANE_SHIFT */
     {FEAT_SLA_PLANE_SHIFT, SPELL_PLANE_SHIFT, RSLA_TARGET_SELF, RSLA_FLAG_PASS_ARG, "planeshift"},
     /* SCMD_RSLA_PSIONIC_BLAST */
-    {FEAT_SLA_PSIONIC_BLAST, PSIONIC_PSIONIC_BLAST, RSLA_TARGET_OPPONENT, 0, "mindblast"},
+    {FEAT_SLA_PSIONIC_BLAST, PSIONIC_PSIONIC_BLAST, RSLA_TARGET_ROOM, 0, "mindblast"},
     /* SCMD_RSLA_SCARE */
     {FEAT_SLA_SCARE, SPELL_SCARE, RSLA_TARGET_OPPONENT, 0, "roar"},
     /* SCMD_RSLA_HASTE */
@@ -6354,6 +6354,12 @@ ACMD(do_racial_sla)
   }
 
   one_argument(argument, arg, sizeof(arg));
+
+  if (sla->spellnum == PSIONIC_PSIONIC_BLAST && *arg)
+  {
+    send_to_char(ch, "Use 'mindblast' without a target. It attacks the whole room!\r\n");
+    return;
+  }
 
   switch (sla->target)
   {

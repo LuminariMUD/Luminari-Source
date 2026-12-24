@@ -4481,7 +4481,7 @@ void mag_affects_full(int level, struct char_data *ch, struct char_data *victim,
   struct affected_type af[MAX_SPELL_AFFECTS];
   int supplied_level = level;
   bool accum_affect = FALSE, accum_duration = FALSE;
-  const char *to_vict = NULL, *to_room = NULL;
+  const char *to_vict = NULL, *to_room = NULL, *to_caster = NULL;
   int i, j, x, spell_school = NOSCHOOL, dc_mod = 0;
   int enchantment_bonus = 0, illusion_bonus = 0, paralysis_bonus = 0, success = 0, misc_bonus = 0;
   /* bool is_mind_affect = FALSE; */ /* Unused variable - only assigned, never read */
@@ -5744,17 +5744,33 @@ void mag_affects_full(int level, struct char_data *ch, struct char_data *victim,
   case PSIONIC_PSIONIC_BLAST:
     if (!can_stun(victim))
     {
-      send_to_char(ch, "It seems your opponent cannot be stunned.\r\n");
+      act("$N is immune to your psionic blast.", FALSE, ch, NULL, victim, TO_CHAR);
       return;
     }
 
-    GET_DC_BONUS(ch) += GET_AUGMENT_PSP(ch) / 2;
     if (power_resistance(ch, victim, get_psionic_piercing_will_bonus(ch)))
+    {
+      act("$N resists your psionic blast.", FALSE, ch, NULL, victim, TO_CHAR);
+      act("You resist $n's psionic blast.", FALSE, ch, NULL, victim, TO_VICT);
       return;
+    }
     if (HAS_EVOLUTION(victim, EVOLUTION_UNDEAD_APPEARANCE))
       misc_bonus += get_evolution_appearance_save_bonus(victim);
+    /* savingthrow consumes the bonus. A resistant target must not pass it to the next. */
+    GET_DC_BONUS(ch) += GET_AUGMENT_PSP(ch) / 2;
     if (savingthrow(ch, victim, SAVING_WILL, misc_bonus, casttype, level, NOSCHOOL))
+    {
+      act("$N saves against your psionic blast.", FALSE, ch, NULL, victim, TO_CHAR);
+      act("You withstand $n's psionic blast.", FALSE, ch, NULL, victim, TO_VICT | TO_SLEEP);
       return;
+    }
+    if (affected_by_spell(victim, spellnum) || (IS_NPC(victim) && AFF_FLAGGED(victim, AFF_STUN)))
+    {
+      act("$N is already stunned.", FALSE, ch, NULL, victim, TO_CHAR);
+      act("You are already stunned.", FALSE, ch, NULL, victim, TO_VICT | TO_SLEEP);
+      return;
+    }
+    to_caster = "Your psionic blast stuns $n!";
     af[0].duration = 1 + (GET_AUGMENT_PSP(ch) / 2);
     SET_BIT_AR(af[0].bitvector, AFF_STUN);
     to_vict = "You have been stunned by $N's psionic blast!";
@@ -11239,8 +11255,10 @@ void mag_affects_full(int level, struct char_data *ch, struct char_data *victim,
   /* send messages */
   if (to_vict != NULL)
     act(to_vict, FALSE, victim, 0, ch, TO_CHAR);
+  if (to_caster != NULL)
+    act(to_caster, FALSE, victim, NULL, ch, TO_VICT);
   if (to_room != NULL)
-    act(to_room, ACT_CONDENSE_VALUE, victim, 0, ch, TO_ROOM);
+    act(to_room, ACT_CONDENSE_VALUE, victim, 0, ch, to_caster ? TO_NOTVICT : TO_ROOM);
 
   if (is_immune_to_ability_drain)
   {
@@ -11628,7 +11646,7 @@ void mag_groups(int level, struct char_data *ch, struct obj_data *obj, int spell
 /** Mass spells affect every creature in the room except the caster,
  * and his group members.
  */
-void mag_masses(int level, struct char_data *ch, struct obj_data *obj, int spellnum, int savetype,
+bool mag_masses(int level, struct char_data *ch, struct obj_data *obj, int spellnum, int savetype,
                 int casttype, int metamagic)
 {
   struct char_data *tch = NULL, *tch_next;
@@ -11636,6 +11654,7 @@ void mag_masses(int level, struct char_data *ch, struct obj_data *obj, int spell
   bool isUnEffect = false;
   bool isDamage = false;
   bool skip_groups = false;
+  bool blasted = false;
 
   switch (spellnum)
   {
@@ -11672,7 +11691,7 @@ void mag_masses(int level, struct char_data *ch, struct obj_data *obj, int spell
     {
       // need to spend 4 augmented psp or more in order for it to be an AoE effect
       mag_affects(level, ch, tch, obj, spellnum, metamagic, 1, casttype);
-      return;
+      return true;
     }
     isEffect = TRUE;
     skip_groups = true;
@@ -11699,7 +11718,7 @@ void mag_masses(int level, struct char_data *ch, struct obj_data *obj, int spell
     {
       // need to spend 4 augmented psp or more in order for it to be an AoE effect
       mag_affects(level, ch, tch, obj, spellnum, metamagic, 1, casttype);
-      return;
+      return true;
     }
     isEffect = TRUE;
     skip_groups = true;
@@ -11722,6 +11741,20 @@ void mag_masses(int level, struct char_data *ch, struct obj_data *obj, int spell
     if (skip_groups && !aoeOK(ch, tch, spellnum))
       continue;
 
+    if (spellnum == PSIONIC_PSIONIC_BLAST)
+    {
+      if (DEAD(tch) || GET_POS(tch) <= POS_STUNNED || MOB_FLAGGED(tch, MOB_NOKILL) ||
+          !pvp_ok(ch, tch, FALSE))
+        continue;
+
+      /* The attack starts combat even when the target resists or saves. */
+      if (!FIGHTING(ch) && GET_POS(ch) > POS_STUNNED)
+        set_fighting(ch, tch);
+      if (!FIGHTING(tch))
+        set_fighting(tch, ch);
+      blasted = true;
+    }
+
     if (isEffect)
       mag_affects(level, ch, tch, obj, spellnum, savetype, casttype, metamagic);
     if (isUnEffect)
@@ -11729,6 +11762,13 @@ void mag_masses(int level, struct char_data *ch, struct obj_data *obj, int spell
     if (isDamage)
       mag_damage(level, ch, tch, obj, spellnum, metamagic, 1, casttype);
   }
+
+  if (spellnum == PSIONIC_PSIONIC_BLAST && !blasted)
+  {
+    send_to_char(ch, "There is nobody here you can hit with a psionic blast.\r\n");
+    return false;
+  }
+  return true;
 }
 
 // CHARM PERSON CHARM_PERSON - enchantment (found in spells.c)

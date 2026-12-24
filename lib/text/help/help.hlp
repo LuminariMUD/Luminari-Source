@@ -18467,15 +18467,23 @@ INNATE-PSIONIC-BLAST MINDBLAST
 
 Innate Psionic Blast
 
-Usage: mindblast [opponent]
+Usage: mindblast
 Requires: the innate psionic blast feat (racial innate)
 Uses: 3 per day
 
-You unleash a stunning psionic blast, as the psionic blast power manifested
-at your character level. The power strikes every hostile in the room; you
-need an opponent present to use it.
+Mindblast takes no target. It attacks everyone in the room except you,
+your group and protected targets. Even neutral bystanders can join the
+fight. A Will save prevents the stun, but the attack still starts combat.
+One blast costs one use, regardless of how many targets it hits. If there
+are no eligible targets, you keep the use.
 
-See also: FEAT INFO INNATE PSIONIC BLAST
+Use 'containaoes' to toggle area protection. With protection on, fight
+first. The blast only targets those fighting you or your group.
+
+Type 'ability' or 'abilities' and look for Innate Psionic Blast to see
+how many uses you have left.
+
+See also: FEAT INFO INNATE PSIONIC BLAST, ABILITIES, CONTAIN-AOES
 #0
 INNATE-SCARE ROAR
 

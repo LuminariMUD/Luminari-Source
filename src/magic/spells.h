@@ -1963,7 +1963,7 @@ void mag_affects(int level, struct char_data *ch, struct char_data *victim, stru
                  int spellnum, int savetype, int casttype, int metamagic);
 void mag_groups(int level, struct char_data *ch, struct obj_data *obj, int spellnum, int savetype,
                 int casttype);
-void mag_masses(int level, struct char_data *ch, struct obj_data *obj, int spellnum, int savetype,
+bool mag_masses(int level, struct char_data *ch, struct obj_data *obj, int spellnum, int savetype,
                 int casttype, int metamagic);
 void mag_areas(int level, struct char_data *ch, struct obj_data *obj, int spellnum, int metamagic,
                int savetype, int casttype);

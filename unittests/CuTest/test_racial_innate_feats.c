@@ -24,6 +24,7 @@
 #include "../../src/core/interpreter.h"
 #include "../../src/core/lists.h"
 #include "../../src/magic/spells.h"
+#include "../../src/magic/psionics.h"
 #include "../../src/events/mud_event.h"
 #include "../../src/movement/movement_tracks.h"
 #include "../../src/core/mudlim.h"
@@ -1984,5 +1985,80 @@ void TestBloodlustRefusesCastingAndFleeing(CuTest *tc)
   do_disengage(&fixture.ch, "", 0, 0);
   CuAssertTrue(tc, FIGHTING(&fixture.ch) == NULL);
 
+  end_innate_fixture(&fixture);
+}
+
+void TestMindblastTargetsTheRoomAndEngagesEachOpponent(CuTest *tc)
+{
+  struct innate_fixture fixture;
+  struct char_data guard;
+  struct player_special_data specials = {0};
+  struct descriptor_data descriptor;
+  struct affected_type resistance;
+  const char *output;
+
+  begin_innate_fixture(&fixture);
+  make_innate_other_a_monster(&fixture);
+  if (!spell_info[PSIONIC_PSIONIC_BLAST].routines)
+    assign_psionic_powers();
+  CuAssertTrue(tc, spell_info[PSIONIC_PSIONIC_BLAST].targets == TAR_IGNORE);
+  SET_FEAT(&fixture.ch, FEAT_SLA_PSIONIC_BLAST, 1);
+
+  do_racial_sla(&fixture.ch, "two", 0, SCMD_RSLA_PSIONIC_BLAST);
+  CuAssertPtrNotNull(tc, strstr(fixture.ch_descriptor.output, "without a target"));
+  group_innate_fixture(&fixture);
+  do_racial_sla(&fixture.ch, "", 0, SCMD_RSLA_PSIONIC_BLAST);
+  fixture.ch.group = NULL;
+  fixture.other.group = NULL;
+  SET_BIT_AR(PRF_FLAGS(&fixture.ch), PRF_CONTAIN_AOE);
+  do_racial_sla(&fixture.ch, "", 0, SCMD_RSLA_PSIONIC_BLAST);
+  REMOVE_BIT_AR(PRF_FLAGS(&fixture.ch), PRF_CONTAIN_AOE);
+  SET_BIT_AR(MOB_FLAGS(&fixture.other), MOB_NOKILL);
+  do_racial_sla(&fixture.ch, "", 0, SCMD_RSLA_PSIONIC_BLAST);
+  REMOVE_BIT_AR(MOB_FLAGS(&fixture.other), MOB_NOKILL);
+  CuAssertTrue(tc, FIGHTING(&fixture.ch) == NULL);
+  CuAssertTrue(tc, FIGHTING(&fixture.other) == NULL);
+  CuAssertIntEquals(tc, 3, daily_uses_remaining(&fixture.ch, FEAT_SLA_PSIONIC_BLAST));
+
+  setup_innate_char(&guard, &specials, &descriptor, "guard");
+  SET_BIT_AR(MOB_FLAGS(&guard), MOB_ISNPC);
+  SET_BIT_AR(MOB_FLAGS(&guard), MOB_NOPARALYZE);
+  guard.player.short_descr = CuMutableString("a guard");
+  fixture.other.next_in_room = &guard;
+  reset_innate_output(&fixture.ch_descriptor);
+  do_racial_sla(&fixture.ch, "", 0, SCMD_RSLA_PSIONIC_BLAST);
+  CuAssertTrue(tc, FIGHTING(&fixture.ch) == &fixture.other);
+  CuAssertTrue(tc, FIGHTING(&fixture.other) == &fixture.ch);
+  CuAssertTrue(tc, FIGHTING(&guard) == &fixture.ch);
+  CuAssertIntEquals(tc, 2, daily_uses_remaining(&fixture.ch, FEAT_SLA_PSIONIC_BLAST));
+  output = fixture.ch_descriptor.output;
+  CuAssertPtrNotNull(tc, strstr(output, "A guard is immune to your psionic blast."));
+  if (AFF_FLAGGED(&fixture.other, AFF_STUN))
+    CuAssertPtrNotNull(tc, strstr(output, "Your psionic blast stuns innate two!"));
+  else
+    CuAssertPtrNotNull(tc, strstr(output, "Innate two saves against your psionic blast."));
+
+  /* Resistance on a subsequent blast still counts as an attack. */
+  stop_fighting(&guard);
+  REMOVE_BIT_AR(MOB_FLAGS(&guard), MOB_NOPARALYZE);
+  new_affect(&resistance);
+  resistance.spell = PSIONIC_POWER_RESISTANCE;
+  resistance.duration = 5;
+  resistance.location = APPLY_POWER_RES;
+  resistance.modifier = 100;
+  affect_to_char(&guard, &resistance);
+  reset_innate_output(&fixture.ch_descriptor);
+  do_racial_sla(&fixture.ch, "", 0, SCMD_RSLA_PSIONIC_BLAST);
+  CuAssertPtrNotNull(tc,
+                     strstr(fixture.ch_descriptor.output, "A guard resists your psionic blast."));
+  CuAssertTrue(tc, FIGHTING(&guard) == &fixture.ch);
+  CuAssertTrue(tc, FIGHTING(&fixture.ch) == &fixture.other);
+  CuAssertIntEquals(tc, 1, daily_uses_remaining(&fixture.ch, FEAT_SLA_PSIONIC_BLAST));
+
+  stop_fighting(&guard);
+  stop_fighting(&fixture.other);
+  stop_fighting(&fixture.ch);
+  fixture.other.next_in_room = NULL;
+  end_innate_char(&guard, &descriptor);
   end_innate_fixture(&fixture);
 }
