@@ -16322,7 +16322,7 @@ void Test_gameplay_heal_mount_dragonrider_and_paladin(CuTest *tc)
   healed = GET_HIT(mount) - 100;
   remaining = daily_uses_remaining(ch, FEAT_DRAGOON_POINTS);
   recovery = char_has_mud_event(ch, eDRAGOONPOINTS);
-  recovery_scheduled = recovery && mud_event_remaining(recovery) == 257 * PASSES_PER_SEC;
+  recovery_scheduled = recovery && mud_event_remaining(recovery) == 257L * PASSES_PER_SEC;
   pulse++;
   event_test_advance();
   for (i = 0; i < 5; i++)
