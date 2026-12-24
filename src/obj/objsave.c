@@ -3389,7 +3389,7 @@ obj_save_data *objsave_parse_objects_db(char *name, room_vnum house_vnum)
       temp = NULL;
     }
 
-    free(lines);
+    free((void *)lines);
     free(serialized_obj); /* Done with this! */
   }
 
@@ -4728,7 +4728,7 @@ static obj_save_data *objsave_parse_objects_db_pet(struct char_data *owner, long
       temp = NULL;
     }
 
-    free(lines);
+    free((void *)lines);
     free(serialized_obj); /* Done with this! */
     lines = NULL;
     serialized_obj = NULL;
@@ -4745,7 +4745,7 @@ decoded:
   if (parse_failed)
   {
     if (lines != NULL)
-      free(lines);
+      free((void *)lines);
     free(serialized_obj);
     if (temp != NULL)
       extract_obj(temp);
@@ -5435,7 +5435,7 @@ obj_save_data *objsave_parse_objects_db_sheath(char *name, long int sheath_idnum
       temp = NULL;
     }
 
-    free(lines);
+    free((void *)lines);
     free(serialized_obj); /* Done with this! */
   }
 
