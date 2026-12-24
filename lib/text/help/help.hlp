@@ -26397,22 +26397,23 @@ However, there are certain rules that come into play when augmenting:
 #0
 POWER-PSIONIC-BLAST PSIONIC-BLAST PSIONIC-POWER-PSIONIC-BLAST
 
-	D>Usage:           	W manifest 'psionic blast'	n
+	D>Usage:           	W manifest 0 'psionic blast'	n
 	D>Accumulative:    	W No 	n
 	D>Duration:        	W 1 round 	n
-	D>Discipine:       	W Telepathy 	n
-	D>Target(s):       	W All Enemies 	n
+	D>Discipline:       	W Telepathy	n
+	D>Target(s):       	W Room (no target)	n
 	D>Magic Resist:    	W Yes 	n
 	D>Saving Throw:    	W Will negates 	n
 	D>Damage Type:     	W N/A 	n
 	D>PSP Cost:        	W 5 	n
 	D>Description:	n
 	n
-	nThe air ripples with the force of your mental attack, which blasts the minds of
-	nall creatures in range. Psionic blast stuns all affected creatures for 1 round.
+	nThe blast attacks everyone in the room except you, your group and protected
+	ntargets. Even bystanders can join the fight. A Will save prevents the one-round
+	nstun, but the attack still starts combat. Use 'containaoes' to limit targets.
 	n
 	n	DAugment: 	nFor every 2 additional power points you spend, the duration of the
-	nstun effect increases by 1 round and the power’s save DC increases by 1.
+	nstun effect increases by 1 round and the power's save DC increases by 1.
 	n
 	YSee also:	n PSIONICS
 	n

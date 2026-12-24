@@ -6353,14 +6353,14 @@ ACMD(do_racial_sla)
     return;
   }
 
-  one_argument(argument, arg, sizeof(arg));
-
-  if (sla->spellnum == PSIONIC_PSIONIC_BLAST && *arg)
+  skip_spaces_c(&argument);
+  if (sla->spellnum == PSIONIC_PSIONIC_BLAST && *argument)
   {
     send_to_char(ch, "Use 'mindblast' without a target. It attacks the whole room!\r\n");
     return;
   }
 
+  one_argument(argument, arg, sizeof(arg));
   switch (sla->target)
   {
   case RSLA_TARGET_SELF:

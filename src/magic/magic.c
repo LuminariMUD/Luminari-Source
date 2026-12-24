@@ -5742,6 +5742,10 @@ void mag_affects_full(int level, struct char_data *ch, struct char_data *victim,
     break;
 
   case PSIONIC_PSIONIC_BLAST:
+  {
+    /* Innate uses never spend power points, even after an interrupted manifest. */
+    int augment = casttype == CAST_SPELL ? GET_AUGMENT_PSP(ch) / 2 : 0;
+
     if (!can_stun(victim))
     {
       act("$N is immune to your psionic blast.", FALSE, ch, NULL, victim, TO_CHAR);
@@ -5757,7 +5761,7 @@ void mag_affects_full(int level, struct char_data *ch, struct char_data *victim,
     if (HAS_EVOLUTION(victim, EVOLUTION_UNDEAD_APPEARANCE))
       misc_bonus += get_evolution_appearance_save_bonus(victim);
     /* savingthrow consumes the bonus. A resistant target must not pass it to the next. */
-    GET_DC_BONUS(ch) += GET_AUGMENT_PSP(ch) / 2;
+    GET_DC_BONUS(ch) += augment;
     if (savingthrow(ch, victim, SAVING_WILL, misc_bonus, casttype, level, NOSCHOOL))
     {
       act("$N saves against your psionic blast.", FALSE, ch, NULL, victim, TO_CHAR);
@@ -5771,11 +5775,12 @@ void mag_affects_full(int level, struct char_data *ch, struct char_data *victim,
       return;
     }
     to_caster = "Your psionic blast stuns $n!";
-    af[0].duration = 1 + (GET_AUGMENT_PSP(ch) / 2);
+    af[0].duration = 1 + augment;
     SET_BIT_AR(af[0].bitvector, AFF_STUN);
     to_vict = "You have been stunned by $N's psionic blast!";
     to_room = "$n has been stunned by $N's psionic blast!";
     break;
+  }
 
   case PSIONIC_SHARPENED_EDGE:
     af[0].duration = (level * 10 * SECS_PER_REAL_MIN) / (PULSE_VIOLENCE / PASSES_PER_SEC);

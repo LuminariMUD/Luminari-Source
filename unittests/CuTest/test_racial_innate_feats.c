@@ -2062,3 +2062,42 @@ void TestMindblastTargetsTheRoomAndEngagesEachOpponent(CuTest *tc)
   end_innate_char(&guard, &descriptor);
   end_innate_fixture(&fixture);
 }
+
+void TestMindblastDoesNotInheritManifestAugmentation(CuTest *tc)
+{
+  struct innate_fixture fixture;
+  struct char_data *caster = &fixture.ch;
+  int base_dc;
+
+  begin_innate_fixture(&fixture);
+  make_innate_other_a_monster(&fixture);
+  if (!spell_info[PSIONIC_PSIONIC_BLAST].routines)
+    assign_psionic_powers();
+  SET_FEAT(caster, FEAT_SLA_PSIONIC_BLAST, 1);
+  GET_PSP(caster) = 20;
+  do_manifest(caster, "4 'psionic blast' guard", 0, SCMD_CAST_PSIONIC);
+  CuAssertPtrNotNull(tc, strstr(fixture.ch_descriptor.output, "Omit the target"));
+  CuAssertIntEquals(tc, 20, GET_PSP(caster));
+  CuAssertIntEquals(tc, 0, GET_AUGMENT_PSP(caster));
+  CuAssertTrue(tc, !FIGHTING(caster));
+
+  /* A filler word is still an argument. Never turn it into a room attack. */
+  do_racial_sla(caster, " the", 0, SCMD_RSLA_PSIONIC_BLAST);
+  CuAssertTrue(tc, !FIGHTING(caster));
+  SET_BIT_AR(MOB_FLAGS(&fixture.other), MOB_NOKILL);
+  GET_DC_BONUS(caster) = 4;
+  do_racial_sla(caster, "", 0, SCMD_RSLA_PSIONIC_BLAST);
+  CuAssertIntEquals(tc, 0, GET_DC_BONUS(caster));
+  CuAssertIntEquals(tc, 3, daily_uses_remaining(caster, FEAT_SLA_PSIONIC_BLAST));
+  REMOVE_BIT_AR(MOB_FLAGS(&fixture.other), MOB_NOKILL);
+
+  do_racial_sla(caster, "", 0, SCMD_RSLA_PSIONIC_BLAST);
+  base_dc = test_get_last_savingthrow_challenge();
+  GET_AUGMENT_PSP(caster) = 8;
+  do_racial_sla(caster, "", 0, SCMD_RSLA_PSIONIC_BLAST);
+  CuAssertIntEquals(tc, base_dc, test_get_last_savingthrow_challenge());
+  CuAssertIntEquals(tc, 1, daily_uses_remaining(caster, FEAT_SLA_PSIONIC_BLAST));
+  stop_fighting(&fixture.other);
+  stop_fighting(caster);
+  end_innate_fixture(&fixture);
+}
