@@ -6140,8 +6140,10 @@ void assign_feats(void)
         "per day.");
   feato(FEAT_SLA_PSIONIC_BLAST, "innate psionic blast", TRUE, FALSE, FALSE,
         FEAT_TYPE_INNATE_ABILITY, "sla - mindblast 3/day",
-        "You can use 'mindblast' to unleash a stunning psionic blast at your enemies three times "
-        "per day.");
+        "Use 'mindblast' without a target 3 times per day. It attacks everyone in the room "
+        "except your group and protected targets. Even bystanders can join the fight. "
+        "A Will save prevents the stun, but not combat. Use 'containaoes' to toggle area "
+        "protection and 'ability' to check remaining uses under Innate Psionic Blast.");
   feato(FEAT_SLA_SCARE, "innate scare", TRUE, FALSE, FALSE, FEAT_TYPE_INNATE_ABILITY,
         "sla - roar to terrify an opponent 3/day",
         "You can use 'roar' to terrify an opponent three times per day.");

@@ -633,6 +633,10 @@ static int call_magic_impl(struct char_data *caster, struct char_data *cvict,
   if (caster == NULL || spellnum < 1 || spellnum > TOP_SPELL_DEFINE)
     return (0);
 
+  /* Item and mob callers can supply a primary victim even for a room attack. */
+  if (spellnum == PSIONIC_PSIONIC_BLAST)
+    cvict = NULL;
+
   if (!cast_wtrigger(caster, cvict, ovict, spellnum))
     return 0;
   if (!cast_otrigger(caster, ovict, spellnum))
@@ -1039,8 +1043,12 @@ SAVING_WILL here...  */
   if (IS_SET(SINFO.routines, MAG_GROUPS))
     mag_groups(spell_level, caster, ovict, spellnum, savetype, casttype);
 
-  if (IS_SET(SINFO.routines, MAG_MASSES))
-    mag_masses(spell_level, caster, ovict, spellnum, savetype, casttype, metamagic);
+  if (IS_SET(SINFO.routines, MAG_MASSES) &&
+      !mag_masses(spell_level, caster, ovict, spellnum, savetype, casttype, metamagic))
+  {
+    GET_DC_BONUS(caster) = 0;
+    return 0;
+  }
 
   if (IS_SET(SINFO.routines, MAG_AREAS))
     mag_areas(spell_level, caster, ovict, spellnum, metamagic, savetype, casttype);
@@ -3419,7 +3427,7 @@ ACMDU(do_gen_cast)
 
   target_arg = strtok(NULL, "\0");
 
-  snprintf(cast_arg3, sizeof(cast_arg3), "%s", target_arg);
+  strlcpy(cast_arg3, target_arg ? target_arg : "", sizeof(cast_arg3));
 
   // log("DEBUG: target t = %s", target_arg);
   // log("DEBUG: Argument = %s", argument);
@@ -3450,7 +3458,16 @@ ACMDU(do_gen_cast)
     }
   }
 
-  /* we have our spellnum now */
+  if (spellnum == PSIONIC_PSIONIC_BLAST && target_arg)
+  {
+    skip_spaces(&target_arg);
+    if (*target_arg)
+    {
+      send_to_char(ch, "Psionic blast attacks the whole room. Omit the target.\r\n");
+      GET_AUGMENT_PSP(ch) = 0;
+      return;
+    }
+  }
 
   /* Check for metamagic. */
   if (subcmd != SCMD_CAST_PSIONIC && subcmd != SCMD_CAST_SHADOW)
