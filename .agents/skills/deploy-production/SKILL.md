@@ -39,11 +39,47 @@ scripts at the release being deployed; documentation is not proof of the live ho
   (currently `master`) unless the user selects a release. Inspect branch/status and record
   pre-update HEAD, the current immutable release, executable hash/build ID, and service state.
   Preserve unrelated tracked edits and ignored runtime data.
-- Fetch and pin the approved remote revision, then fast-forward the existing release checkout
-  to that exact revision. For example, after verifying `origin/master`, use
-  `git fetch origin master` and `git merge --ff-only PINNED_SHA`. Never reset, clean, force a
-  merge, or discard production changes to make the update pass. Divergence or an overlapping
-  local edit requires reconciliation in development; keep the current game running.
+- Fetch and pin the approved remote revision (for example, `git fetch origin master`).
+  Verify pre-update HEAD is an ancestor of the pin. Check local changes against the incoming
+  paths before running `git merge --ff-only PINNED_SHA`. Reconcile divergence and overlapping
+  source edits in development with the game online. Handle tracked runtime help below.
+  Never reset, clean, force a merge, or discard production changes.
+
+### Tracked runtime help
+
+Before a release touches `lib/text/help/help.hlp` or Git reports it would overwrite that
+file, handle it automatically under the deployment authorization. A shared path or a Git
+refusal alone is no reason to stop or ask again. Scope this exception to that file alone.
+
+1. Coordinate help writers and use `HelpWriteBarrier(root, secrets.token_hex(32))` from
+   `scripts/help-sync/endpoint.py` as a context manager during the snapshot and update.
+   Respect existing locks. Verify a regular, non-symlink file and an unchanged index entry
+   relative to old HEAD. Save production bytes and metadata outside the checkout in a unique
+   protected recovery directory. Verify the backup byte-for-byte and record its hash, path
+   and both SHAs before changing anything.
+2. Extract baseline and incoming bytes with `git show OLD_SHA:lib/text/help/help.hlp` and
+   the same command at the pin. Compare both deltas from baseline. Use
+   `scripts/help-sync/catalog.py`'s `parse_help_hlp` to compare complete records including
+   keywords, body and minimum level. Keep duplicate records distinct. Identical edits,
+   one-sided changes and independent additions are safe when lossless. Inspect
+   ambiguous hunks by record, since adjacent edits can look like a conflict. Stop before
+   changing the checkout for incompatible edits to the same content, uncertain deletions or
+   renames, or other loss risks. Report affected topics and recovery evidence, keeping
+   players online.
+3. Recheck HEAD, index and live bytes under the barrier. If live equals baseline, fast-forward
+   normally and verify the incoming bytes. If incoming equals baseline, fast-forward normally
+   and verify live bytes stayed intact. Otherwise preserve the exact live projection.
+   In a guarded try/finally, temporarily restore only the worktree path with
+   `git restore --source=OLD_SHA --worktree -- lib/text/help/help.hlp`, then fast-forward to
+   the pin. On success or failure, atomically reinstate the verified production copy with
+   its metadata if needed. Only replace known baseline or incoming bytes. Preserve unexpected
+   concurrent changes and the backup for recovery. Verify live bytes against the snapshot
+   and check HEAD, index and unrelated edits before continuing. On drift, reassess from
+   fresh evidence. Never stash the tree, stage runtime data or commit on production.
+4. Report any incoming changes retained in Git but absent from the preserved projection.
+   The file is a projection of the help database. A checkout update does not publish those
+   topics, advance the sync baseline or authorize a catalog sync. Follow section 2 for an
+   explicitly requested sync and verify its new projection instead of restoring over it.
 
 Preserve `lib/.env`, `lib/mysql_config`, and the real headers under `src/config/`.
 Never replace them from examples. If old headers remain directly under `src/`, stop the
