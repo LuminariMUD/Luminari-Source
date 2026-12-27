@@ -8462,6 +8462,13 @@ its tool slot. The Crafting Benches of the Sanctus III crafting district hold
 one of each station, and Jufus the materials vendor sells the tools two rooms
 away; see CRAFTING.
 
+STATION BONUS
+Working beside the right station adds +2 to your skill for the roll. This
+applies to crafting projects, to refining at a smelter or loom, and to brewing
+beside an alchemy lab, which is not required to brew. Several stations in one
+room do not add up. Refining needs its station both to allocate the materials
+and to do the work.
+
 See also: CRAFTING, CRAFT-TOOLS, CRAFT-MATERIALS, CRAFT-TRAINER, SUPPLYORDER
 #0
 CRAFT-CATALOG CRAFTS
@@ -44551,7 +44558,8 @@ the cost, difficulty, and time. Two spells multiply the cost by 1.5
 and three by 2. The highest circle and extra spells raise the DC.
 
 You can brew at Alchemy rank 0. The roll adds your base Alchemy
-rank and any applicable Artificer skill bonus. A successful brew
+rank, any applicable Artificer skill bonus, and +2 beside an alchemy
+lab (see CRAFTING-STATIONS). A successful brew
 spends the resources, makes the potion, and earns Alchemy XP.
 A normal single-spell first-circle success gives 20 XP. Failed
 rolls still award XP and can cost gold or motes. A natural 20 on

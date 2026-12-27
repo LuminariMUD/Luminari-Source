@@ -130,7 +130,7 @@ static void brew_resolve(struct char_data *ch, struct brew_context *brew)
     }
 
     /* Give minimal alchemy experience for critical failure */
-    if (brewing_skill < LVL_STAFF)
+    if (get_craft_skill_value(ch, ABILITY_CRAFT_ALCHEMY) < LVL_STAFF)
       gain_craft_exp(ch, highest_circle * 5 + (num_spells - 1) * 2, ABILITY_CRAFT_ALCHEMY, TRUE);
 
     save_char(ch, 0);
@@ -151,7 +151,7 @@ static void brew_resolve(struct char_data *ch, struct brew_context *brew)
     }
 
     /* Give some alchemy experience for regular failure */
-    if (brewing_skill < LVL_STAFF)
+    if (get_craft_skill_value(ch, ABILITY_CRAFT_ALCHEMY) < LVL_STAFF)
       gain_craft_exp(ch, MAX(5, highest_circle * 3 / 4), ABILITY_CRAFT_ALCHEMY, TRUE);
 
     save_char(ch, 0);
@@ -305,7 +305,7 @@ static void brew_resolve(struct char_data *ch, struct brew_context *brew)
   }
 
   /* Give additional alchemy experience for completion */
-  if (brewing_skill < LVL_STAFF)
+  if (get_craft_skill_value(ch, ABILITY_CRAFT_ALCHEMY) < LVL_STAFF)
   {
     int completion_exp = highest_circle * 20 + (num_spells - 1) * 10;
     if (critical_success)
@@ -1133,7 +1133,8 @@ ACMD(do_brew)
 
   /* Calculate alchemy skill check DC (for later use in event) */
   dc = 10 + (highest_circle * 2) + (num_spells - 1) * 3; /* +3 DC per additional spell */
-  brewing_skill = get_craft_roll_value(ch, ABILITY_CRAFT_ALCHEMY);
+  brewing_skill = get_craft_roll_value(ch, ABILITY_CRAFT_ALCHEMY) +
+                  crafting_station_bonus(ch, ITEM_CRAFTING_ALCHEMY_LAB);
 
   /* Materials are available - start alchemy process without consuming them yet */
   send_to_char(ch, "You have the required materials. Starting alchemy process...\r\n");
@@ -1147,6 +1148,7 @@ ACMD(do_brew)
     }
   }
   send_to_char(ch, "\r\n");
+  show_crafting_station_bonus(ch, ITEM_CRAFTING_ALCHEMY_LAB);
   send_to_char(ch, "Alchemy skill check will be: skill(%d) + d20 vs DC %d\r\n", brewing_skill, dc);
 
   /* Calculate brewing time (5 seconds per spell level, +50% for multiple spells) */
