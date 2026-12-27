@@ -299,8 +299,9 @@ typedef int32_t IDXTYPE; /**< Fixed-width type for virtual and real indexes. */
 #define RAFF_KAPAK_ACID (1 << 15)
 #define RAFF_AIRY_WATER (1 << 16)
 #define RAFF_CAMP (1 << 17)
+#define RAFF_IMPROVED_CAMP (1 << 18) /* set along with RAFF_CAMP */
 /** The total number of Room Affections */
-#define NUM_RAFF 18
+#define NUM_RAFF 19
 
 /* Zone reset states: Used in zone_data.reset_state */
 #define ZONE_RESET_NORMAL 0 /**< Zone is operating normally */
@@ -3101,11 +3102,13 @@ typedef int32_t IDXTYPE; /**< Fixed-width type for virtual and real indexes. */
 /* Ship damage control (vessels-ships study S7): an epic feat of 5 ranks that
  * spares the owner's hull 4 + 4 * rank percent of each blow */
 #define FEAT_SHIP_DAMAGE_CONTROL 1323
+/* Improved camp: camps double as a field workshop, see rol_feats.c */
+#define FEAT_IMPROVED_CAMP 1324
 
 /** reserved above feat# + 1**/
-#define FEAT_LAST_FEAT 1324
+#define FEAT_LAST_FEAT 1325
 /** FEAT_LAST_FEAT + 1 ***/
-#define NUM_FEATS 1325
+#define NUM_FEATS 1326
 /** absolute cap **/
 #define MAX_FEATS 1500
 /*****/

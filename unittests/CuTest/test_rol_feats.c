@@ -222,6 +222,35 @@ void TestCampRoomAffectExpiresAndClearsTheSite(CuTest *tc)
   end_rol_feat_fixture(&fixture);
 }
 
+/* Only a camper with the feat pitches an improved camp, only someone with the feat can work there,
+ * and the camp's end clears both room flags (issue 216). */
+void TestImprovedCampIsAFieldWorkshopForTheFeat(CuTest *tc)
+{
+  struct rol_feat_fixture fixture;
+
+  begin_rol_feat_fixture(&fixture);
+  test_camp_create_site(&fixture.lead);
+  CuAssertTrue(tc, ROOM_AFFECTED(0, RAFF_CAMP));
+  CuAssertTrue(tc, !ROOM_AFFECTED(0, RAFF_IMPROVED_CAMP));
+  SET_FEAT(&fixture.lead, FEAT_IMPROVED_CAMP, 1);
+  CuAssertTrue(tc, !at_field_workshop(&fixture.lead));
+  rem_room_aff(fixture.rooms[0].affected_head);
+
+  test_camp_create_site(&fixture.lead);
+  CuAssertTrue(tc, ROOM_AFFECTED(0, RAFF_CAMP));
+  CuAssertTrue(tc, at_field_workshop(&fixture.lead));
+  CuAssertTrue(tc, !at_field_workshop(&fixture.second));
+  SET_FEAT(&fixture.second, FEAT_IMPROVED_CAMP, 1);
+  CuAssertTrue(tc, at_field_workshop(&fixture.second));
+
+  fixture.rooms[0].affected_head->timer = 1;
+  CuAssertIntEquals(tc, 1, (int)affect_update_room_one(&fixture.rooms[0]));
+  CuAssertIntEquals(tc, 0, (int)ROOM_AFFECTIONS(0));
+  CuAssertTrue(tc, !at_field_workshop(&fixture.lead));
+
+  end_rol_feat_fixture(&fixture);
+}
+
 void TestCampRejectsInvalidTerrainWithConsistentMessage(CuTest *tc)
 {
   struct rol_feat_fixture fixture;
@@ -670,6 +699,12 @@ void TestConvertedRolFeatPrerequisitesAreExact(CuTest *tc)
   CuAssertTrue(
       tc, rol_feat_has_prerequisite(FEAT_ESTABLISH_CAMP, FEAT_PREREQ_ABILITY, ABILITY_SURVIVAL, 3));
 
+  CuAssertIntEquals(tc, 2, rol_feat_prerequisite_count(FEAT_IMPROVED_CAMP));
+  CuAssertTrue(
+      tc, rol_feat_has_prerequisite(FEAT_IMPROVED_CAMP, FEAT_PREREQ_FEAT, FEAT_ESTABLISH_CAMP, 1));
+  CuAssertTrue(
+      tc, rol_feat_has_prerequisite(FEAT_IMPROVED_CAMP, FEAT_PREREQ_ABILITY, ABILITY_SURVIVAL, 8));
+
   CuAssertIntEquals(tc, 2, rol_feat_prerequisite_count(FEAT_GARROTE));
   CuAssertTrue(tc,
                rol_feat_has_prerequisite(FEAT_GARROTE, FEAT_PREREQ_ABILITY, ABILITY_STEALTH, 14));
@@ -680,11 +715,11 @@ void TestConvertedRolFeatPrerequisitesAreExact(CuTest *tc)
                rol_feat_has_prerequisite(FEAT_ACCOMPANY, FEAT_PREREQ_ABILITY, ABILITY_PERFORM, 5));
 }
 
-/* All five feats remain learnable; only bards receive Accompany for free. */
+/* These feats remain learnable; only bards receive Accompany for free. */
 void TestConvertedRolFeatsAreNormallyLearnableWithExactClassGrants(CuTest *tc)
 {
-  static const int feats[] = {FEAT_SHADOW, FEAT_CALM, FEAT_ESTABLISH_CAMP, FEAT_GARROTE,
-                              FEAT_ACCOMPANY};
+  static const int feats[] = {FEAT_SHADOW,        FEAT_CALM,    FEAT_ESTABLISH_CAMP,
+                              FEAT_IMPROVED_CAMP, FEAT_GARROTE, FEAT_ACCOMPANY};
   struct class_feat_assign *assignment;
   int accompany_assignments = 0;
   size_t i;

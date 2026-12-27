@@ -39,6 +39,7 @@
 #include "events/activity_manager.h"
 #include "events/affected_owners.h"
 #include "events/domain_event_world.h"
+#include "craft/crafting_new.h"
 
 /* the contested check both ends of a tail make */
 #define SHADOW_STEALTH_ROLL(ch) (compute_ability((ch), ABILITY_STEALTH) + d20(ch))
@@ -394,6 +395,14 @@ int camp_recovery_bonus(struct char_data *ch, int gain)
   return ROOM_AFFECTED(IN_ROOM(ch), RAFF_CAMP) ? gain / 2 : 0;
 }
 
+/* an improved camp is a workshop for anyone who knows how to run one, not only its builder: a room
+ * holds one camp, so a second camper with the feat could not pitch another */
+bool at_field_workshop(struct char_data *ch)
+{
+  return ch != NULL && !IS_NPC(ch) && VALID_ROOM_RNUM(IN_ROOM(ch)) &&
+         HAS_FEAT(ch, FEAT_IMPROVED_CAMP) && ROOM_AFFECTED(IN_ROOM(ch), RAFF_IMPROVED_CAMP);
+}
+
 static void camp_create_site(struct char_data *ch)
 {
   struct raff_node *raff = NULL;
@@ -406,12 +415,12 @@ static void camp_create_site(struct char_data *ch)
   CREATE(raff, struct raff_node, 1);
   raff->room = room;
   raff->timer = CAMP_DURATION;
-  raff->affection = RAFF_CAMP;
+  raff->affection = RAFF_CAMP | (HAS_FEAT(ch, FEAT_IMPROVED_CAMP) ? RAFF_IMPROVED_CAMP : 0);
   raff->spell = SKILL_CAMP;
   raff->next = raff_list;
   raff_list = raff;
   affected_room_owner_add(raff);
-  SET_BIT(ROOM_AFFECTIONS(room), RAFF_CAMP);
+  SET_BIT(ROOM_AFFECTIONS(room), raff->affection);
 }
 
 static void camp_set_return_point(struct char_data *ch, struct char_data *tch)
@@ -460,6 +469,8 @@ static void camp_apply_result(struct char_data *ch, bool successful_check)
   act("$n clears a site, sets $s gear and gets a fire going.", FALSE, ch, 0, 0, TO_ROOM);
   send_to_char(ch, "Anyone resting here will recover far more quickly.\r\n");
   camp_create_site(ch);
+  if (at_field_workshop(ch))
+    show_field_workshop(ch);
   camp_set_return_point(ch, ch);
   if (GROUP(ch))
   {

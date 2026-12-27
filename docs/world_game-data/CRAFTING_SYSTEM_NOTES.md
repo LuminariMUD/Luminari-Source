@@ -54,6 +54,15 @@ refining uses the recipe's `crafting_station_flag`, since smelting rolls mining
 and mining has no station, and brewing uses the alchemy lab, which stays
 optional.
 
+A camp pitched with the improved camp feat sets `RAFF_IMPROVED_CAMP` beside
+`RAFF_CAMP`, and `at_field_workshop()` (`src/character/rol_feats.c`) is true
+there for any character with the feat. `crafting_station_bonus()` then returns
+`CRAFT_FIELD_WORKSHOP_BONUS` (+1) for a station the character has a crafting
+tool for, carried or worn, when no station object is present. A tool serves the
+station of its skill (value 0), the forge tools also serve the smelter, and the
+carpentry table needs none, as in town. The check reads the tools at the time of
+the work, so nothing about them is stored with the camp.
+
 The legacy kit skills (slots 2071 to 2085) have no definitions, registrations,
 or notch cases. `craft_migrate_legacy_skills()` in `crafting_new.c` converts
 them once per character (CrMg stage 1): a value at or

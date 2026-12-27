@@ -5975,6 +5975,13 @@ void assign_feats(void)
         "becomes the return point for you and grouped companions present when it is completed.  "
         "Camps cannot "
         "be pitched indoors, underwater, while flying or while in combat.");
+  feato(FEAT_IMPROVED_CAMP, "improved camp", TRUE, TRUE, FALSE, FEAT_TYPE_GENERAL,
+        "your camps double as a field workshop",
+        "The camps you pitch are improved camps, which characters with this feat can use as a "
+        "field workshop.  Each crafting tool you carry or wear sets up the station its craft "
+        "uses, a forge also smelts, and a carpentry table needs no tool.  Work there gets a +1 "
+        "bonus, less than the +2 of a proper crafting station, and the two do not add up.  The "
+        "tools are not used up.");
   feato(FEAT_GARROTE, "garrote", TRUE, TRUE, FALSE, FEAT_TYPE_COMBAT,
         "strangling attack made from concealment",
         "While both sneaking and hiding, and with at least one hand free, you can loop a cord "
@@ -6231,6 +6238,8 @@ void assign_feats(void)
   feat_prereq_ability(FEAT_SHADOW, ABILITY_STEALTH, 21);
   feat_prereq_attribute(FEAT_CALM, AB_CHA, 19);
   feat_prereq_ability(FEAT_ESTABLISH_CAMP, ABILITY_SURVIVAL, 3);
+  feat_prereq_feat(FEAT_IMPROVED_CAMP, FEAT_ESTABLISH_CAMP, 1);
+  feat_prereq_ability(FEAT_IMPROVED_CAMP, ABILITY_SURVIVAL, 8);
   feat_prereq_ability(FEAT_GARROTE, ABILITY_STEALTH, 14);
   feat_prereq_bab(FEAT_GARROTE, 8);
   feat_prereq_ability(FEAT_ACCOMPANY, ABILITY_PERFORM, 5);

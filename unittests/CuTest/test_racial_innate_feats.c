@@ -231,9 +231,10 @@ void TestSep2026InnateFeatsAreRegisteredAsInnates(CuTest *tc)
     CuAssertTrue(tc, feat_list[feat].can_stack);
     CuAssertIntEquals(tc, FEAT_TYPE_INNATE_ABILITY, feat_list[feat].feat_type);
   }
-  /* only the vessel epic feat follows them */
+  /* only the vessel epic feat and improved camp follow them */
   CuAssertIntEquals(tc, FEAT_PSIONIC_RESISTANCE + 1, FEAT_SHIP_DAMAGE_CONTROL);
-  CuAssertIntEquals(tc, FEAT_SHIP_DAMAGE_CONTROL + 1, FEAT_LAST_FEAT);
+  CuAssertIntEquals(tc, FEAT_SHIP_DAMAGE_CONTROL + 1, FEAT_IMPROVED_CAMP);
+  CuAssertIntEquals(tc, FEAT_IMPROVED_CAMP + 1, FEAT_LAST_FEAT);
 
   /* the repurposed haste feat follows the same rules */
   CuAssertTrue(tc, feat_list[FEAT_HASTE].in_game);

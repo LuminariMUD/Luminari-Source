@@ -2952,6 +2952,78 @@ void Test_craft_station_adds_its_bonus_to_matching_checks(CuTest *tc)
   CuAssertTrue(tc, silent);
 }
 
+/** An improved camp stands in for each station whose tool its camper carries or wears, at a lesser
+ * bonus than a real one, and a project can be made there from start to finish (issue 216). */
+void Test_field_workshop_serves_the_stations_its_tools_set_up(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  enum domain_event_status runtime;
+  int plain_camp, no_feat, worn, smelter, carpentry, loom, carried, no_tool, both;
+  bool listed, unlisted, refused, ready, finished;
+
+  craft_project_begin(&f);
+  craft_project_start_events();
+  runtime = domain_event_runtime_init();
+  f.hammer.short_description = CuMutableString("a weaponsmith's hammer");
+  f.room.contents = NULL;
+  SET_FEAT(ch, FEAT_IMPROVED_CAMP, 1);
+  SET_BIT(ROOM_AFFECTIONS(0), RAFF_CAMP);
+  plain_camp = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
+  SET_BIT(ROOM_AFFECTIONS(0), RAFF_IMPROVED_CAMP);
+  SET_FEAT(ch, FEAT_IMPROVED_CAMP, 0);
+  no_feat = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
+  SET_FEAT(ch, FEAT_IMPROVED_CAMP, 1);
+
+  worn = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
+  smelter = crafting_station_bonus(ch, ITEM_CRAFTING_SMELTER);
+  carpentry = crafting_station_bonus(ch, ITEM_CRAFTING_CARPENTRY_TABLE);
+  loom = crafting_station_bonus(ch, ITEM_CRAFTING_LOOM);
+  show_field_workshop(ch);
+  listed = craft_project_output_has(&f, "a forge, using a weaponsmith's hammer") &&
+           craft_project_output_has(&f, "a carpentry table");
+  unlisted = !craft_project_output_has(&f, "a loom");
+
+  GET_EQ(ch, WEAR_CRAFT_WEAPON_HAMMER) = NULL;
+  no_tool = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
+  refused = !has_crafting_station_in_room(ch, ABILITY_CRAFT_WEAPONSMITHING);
+  ch->carrying = &f.hammer;
+  carried = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
+  ch->carrying = NULL;
+  GET_EQ(ch, WEAR_CRAFT_WEAPON_HAMMER) = &f.hammer;
+
+  f.room.contents = &f.forge;
+  both = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
+  f.room.contents = NULL;
+
+  craft_project_ready_long_sword(ch);
+  SET_ABILITY(ch, ABILITY_CRAFT_WEAPONSMITHING, 60);
+  ready = is_craft_ready(ch, TRUE);
+  craft_project_reset_output(&f);
+  newcraft_create(ch, "start");
+  craft_project_finish_work(ch);
+  finished = craft_project_output_has(&f, "field workshop here adds +1");
+  domain_event_runtime_shutdown();
+  event_free_all();
+  craft_project_end(&f);
+
+  CuAssertIntEquals(tc, DOMAIN_EVENT_OK, runtime);
+  CuAssertIntEquals(tc, 0, plain_camp);
+  CuAssertIntEquals(tc, 0, no_feat);
+  CuAssertIntEquals(tc, CRAFT_FIELD_WORKSHOP_BONUS, worn);
+  CuAssertIntEquals(tc, CRAFT_FIELD_WORKSHOP_BONUS, smelter);
+  CuAssertIntEquals(tc, CRAFT_FIELD_WORKSHOP_BONUS, carpentry);
+  CuAssertIntEquals(tc, 0, loom);
+  CuAssertTrue(tc, listed);
+  CuAssertTrue(tc, unlisted);
+  CuAssertIntEquals(tc, 0, no_tool);
+  CuAssertTrue(tc, refused);
+  CuAssertIntEquals(tc, CRAFT_FIELD_WORKSHOP_BONUS, carried);
+  CuAssertIntEquals(tc, CRAFT_STATION_BONUS, both);
+  CuAssertTrue(tc, ready);
+  CuAssertTrue(tc, finished);
+}
+
 /** Refining names its own station, because smelting rolls mining and mining has none. Work once
  * allocated could be started, and kept going, without the smelter. */
 void Test_refining_needs_and_gains_from_its_own_station(CuTest *tc)
