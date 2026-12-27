@@ -1329,14 +1329,12 @@ if(BUILD_TESTS)
         message(FATAL_ERROR "Failed to generate the CuTest test registry")
     endif()
 
-    # Prototypes for every Test function, included by CuTest.h.  A directory
-    # of its own keeps stray headers in the binary directory off the path.
-    set(CUTEST_GENERATED_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/cutest_generated)
-    file(MAKE_DIRECTORY ${CUTEST_GENERATED_INCLUDE_DIR})
+    # Prototypes for every Test function, included by CuTest.h from the build root
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cutest_generated)
     execute_process(
         COMMAND ${CUTEST_GENERATOR} --prototypes ${CUTEST_TEST_SOURCES}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        OUTPUT_FILE ${CUTEST_GENERATED_INCLUDE_DIR}/test_prototypes.h
+        OUTPUT_FILE ${CMAKE_CURRENT_BINARY_DIR}/cutest_generated/test_prototypes.h
         RESULT_VARIABLE CUTEST_GENERATOR_RESULT
     )
     if(NOT CUTEST_GENERATOR_RESULT EQUAL 0)
@@ -1352,10 +1350,7 @@ if(BUILD_TESTS)
     )
     add_dependencies(cutest refresh_build_identity)
     set_target_properties(cutest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
-    target_include_directories(
-        cutest
-        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/unittests/CuTest ${CUTEST_GENERATED_INCLUDE_DIR}
-    )
+    target_include_directories(cutest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/unittests/CuTest)
     target_compile_definitions(cutest PRIVATE LUMINARI_CUTEST)
     target_link_libraries(cutest PRIVATE luminari_build luminari_deps)
 
@@ -1377,7 +1372,7 @@ if(BUILD_TESTS)
         )
         target_include_directories(
             luminari_fuzz
-            PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/unittests/CuTest ${CUTEST_GENERATED_INCLUDE_DIR}
+            PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/unittests/CuTest
         )
         target_compile_definitions(luminari_fuzz PRIVATE LUMINARI_CUTEST)
         target_link_options(luminari_fuzz PRIVATE -fsanitize=fuzzer)

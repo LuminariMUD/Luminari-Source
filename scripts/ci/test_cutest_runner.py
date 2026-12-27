@@ -25,7 +25,8 @@ def build_runner(root, source, *flags):
     prototypes = subprocess.check_output(
         ["bash", str(CUTEST / "make-tests.sh"), "--prototypes", str(fixture)]
     )
-    (root / "test_prototypes.h").write_bytes(prototypes)
+    (root / "cutest_generated").mkdir()
+    (root / "cutest_generated/test_prototypes.h").write_bytes(prototypes)
     executable = root / "runner"
     subprocess.run(
         [
