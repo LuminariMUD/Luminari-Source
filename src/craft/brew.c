@@ -1134,7 +1134,7 @@ ACMD(do_brew)
   /* Calculate alchemy skill check DC (for later use in event) */
   dc = 10 + (highest_circle * 2) + (num_spells - 1) * 3; /* +3 DC per additional spell */
   brewing_skill = get_craft_roll_value(ch, ABILITY_CRAFT_ALCHEMY) +
-                  crafting_station_bonus(ch, ITEM_CRAFTING_ALCHEMY_LAB);
+                  crafting_station_bonus(ch, ABILITY_CRAFT_ALCHEMY);
 
   /* Materials are available - start alchemy process without consuming them yet */
   send_to_char(ch, "You have the required materials. Starting alchemy process...\r\n");
@@ -1148,7 +1148,7 @@ ACMD(do_brew)
     }
   }
   send_to_char(ch, "\r\n");
-  show_crafting_station_bonus(ch, ITEM_CRAFTING_ALCHEMY_LAB);
+  show_crafting_station_bonus(ch, ABILITY_CRAFT_ALCHEMY);
   send_to_char(ch, "Alchemy skill check will be: skill(%d) + d20 vs DC %d\r\n", brewing_skill, dc);
 
   /* Calculate brewing time (5 seconds per spell level, +50% for multiple spells) */

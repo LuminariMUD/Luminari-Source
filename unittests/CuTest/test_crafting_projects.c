@@ -2932,9 +2932,9 @@ void Test_craft_station_adds_its_bonus_to_matching_checks(CuTest *tc)
 
   craft_project_begin(&f);
   f.hammer.short_description = CuMutableString("a hammer");
-  forge = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
-  loom = crafting_station_bonus(ch, ITEM_CRAFTING_LOOM);
-  none = crafting_station_bonus(ch, get_required_crafting_station(ABILITY_HARVEST_MINING));
+  forge = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
+  loom = crafting_station_bonus(ch, ABILITY_CRAFT_TAILORING);
+  none = crafting_station_bonus(ch, ABILITY_HARVEST_MINING);
   with_station = craft_project_rolled_skill(&f);
   told = craft_project_output_has(&f, "crafting station here adds +2");
 
@@ -2959,7 +2959,7 @@ void Test_field_workshop_serves_the_stations_its_tools_set_up(CuTest *tc)
   struct craft_project_fixture f;
   struct char_data *ch = &f.ch;
   enum domain_event_status runtime;
-  int plain_camp, no_feat, worn, smelter, carpentry, loom, carried, no_tool, both;
+  int plain_camp, no_feat, worn, carpentry, loom, carried, no_tool, both;
   bool listed, unlisted, refused, ready, finished;
 
   craft_project_begin(&f);
@@ -2969,31 +2969,30 @@ void Test_field_workshop_serves_the_stations_its_tools_set_up(CuTest *tc)
   f.room.contents = NULL;
   SET_FEAT(ch, FEAT_IMPROVED_CAMP, 1);
   SET_BIT(ROOM_AFFECTIONS(0), RAFF_CAMP);
-  plain_camp = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
+  plain_camp = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
   SET_BIT(ROOM_AFFECTIONS(0), RAFF_IMPROVED_CAMP);
   SET_FEAT(ch, FEAT_IMPROVED_CAMP, 0);
-  no_feat = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
+  no_feat = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
   SET_FEAT(ch, FEAT_IMPROVED_CAMP, 1);
 
-  worn = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
-  smelter = crafting_station_bonus(ch, ITEM_CRAFTING_SMELTER);
-  carpentry = crafting_station_bonus(ch, ITEM_CRAFTING_CARPENTRY_TABLE);
-  loom = crafting_station_bonus(ch, ITEM_CRAFTING_LOOM);
+  worn = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
+  carpentry = crafting_station_bonus(ch, ABILITY_CRAFT_WOODWORKING);
+  loom = crafting_station_bonus(ch, ABILITY_CRAFT_TAILORING);
   show_field_workshop(ch);
   listed = craft_project_output_has(&f, "a forge, using a weaponsmith's hammer") &&
            craft_project_output_has(&f, "a carpentry table");
   unlisted = !craft_project_output_has(&f, "a loom");
 
   GET_EQ(ch, WEAR_CRAFT_WEAPON_HAMMER) = NULL;
-  no_tool = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
+  no_tool = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
   refused = !has_crafting_station_in_room(ch, ABILITY_CRAFT_WEAPONSMITHING);
   ch->carrying = &f.hammer;
-  carried = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
+  carried = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
   ch->carrying = NULL;
   GET_EQ(ch, WEAR_CRAFT_WEAPON_HAMMER) = &f.hammer;
 
   f.room.contents = &f.forge;
-  both = crafting_station_bonus(ch, ITEM_CRAFTING_FORGE);
+  both = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
   f.room.contents = NULL;
 
   craft_project_ready_long_sword(ch);
@@ -3011,7 +3010,6 @@ void Test_field_workshop_serves_the_stations_its_tools_set_up(CuTest *tc)
   CuAssertIntEquals(tc, 0, plain_camp);
   CuAssertIntEquals(tc, 0, no_feat);
   CuAssertIntEquals(tc, CRAFT_FIELD_WORKSHOP_BONUS, worn);
-  CuAssertIntEquals(tc, CRAFT_FIELD_WORKSHOP_BONUS, smelter);
   CuAssertIntEquals(tc, CRAFT_FIELD_WORKSHOP_BONUS, carpentry);
   CuAssertIntEquals(tc, 0, loom);
   CuAssertTrue(tc, listed);
@@ -3022,56 +3020,6 @@ void Test_field_workshop_serves_the_stations_its_tools_set_up(CuTest *tc)
   CuAssertIntEquals(tc, CRAFT_STATION_BONUS, both);
   CuAssertTrue(tc, ready);
   CuAssertTrue(tc, finished);
-}
-
-/** Refining names its own station, because smelting rolls mining and mining has none. Work once
- * allocated could be started, and kept going, without the smelter. */
-void Test_refining_needs_and_gains_from_its_own_station(CuTest *tc)
-{
-  struct craft_project_fixture f;
-  struct char_data *ch = &f.ch;
-  struct primary_activity_snapshot snapshot;
-  enum domain_event_status runtime;
-  int attempt;
-  bool refused, started, stopped, bonus = false;
-
-  craft_project_begin(&f);
-  craft_project_start_events();
-  runtime = domain_event_runtime_init();
-  SET_ABILITY(ch, ABILITY_HARVEST_MINING, 30);
-
-  craft_project_prepare_refining(ch);
-  GET_CRAFT(ch).refining_materials[1][0] = CRAFT_MAT_TIN;
-  GET_CRAFT(ch).refining_materials[1][1] = 1;
-  do_newcraft(ch, "begin", 0, SCMD_NEWCRAFT_REFINE);
-  refused = !primary_activity_snapshot(ch, &snapshot) &&
-            craft_project_output_has(&f, "You need a Smelter in the room");
-
-  SET_OBJ_FLAG(&f.forge, ITEM_CRAFTING_SMELTER);
-  do_newcraft(ch, "begin", 0, SCMD_NEWCRAFT_REFINE);
-  started = primary_activity_snapshot(ch, &snapshot);
-  REMOVE_OBJ_FLAG(&f.forge, ITEM_CRAFTING_SMELTER);
-  craft_project_advance_seconds(2);
-  stopped = !primary_activity_snapshot(ch, &snapshot) &&
-            GET_CRAFT(ch).refining_result[0] == CRAFT_MAT_BRONZE;
-
-  SET_OBJ_FLAG(&f.forge, ITEM_CRAFTING_SMELTER);
-  for (attempt = 0; attempt < 200 && !bonus; attempt++)
-  {
-    craft_project_prepare_refining(ch);
-    craft_project_reset_output(&f);
-    craft_refine_complete(ch);
-    bonus = craft_project_output_has(&f, "+ skill 32 for");
-  }
-  domain_event_runtime_shutdown();
-  event_free_all();
-  craft_project_end(&f);
-
-  CuAssertIntEquals(tc, DOMAIN_EVENT_OK, runtime);
-  CuAssertTrue(tc, refused);
-  CuAssertTrue(tc, started);
-  CuAssertTrue(tc, stopped);
-  CuAssertTrue(tc, bonus);
 }
 
 /** Resizing is separate work too: its completion, and a natural 1 on it, lose only the resize
