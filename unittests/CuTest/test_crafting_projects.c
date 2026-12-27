@@ -2918,7 +2918,7 @@ static int craft_project_rolled_skill(struct craft_project_fixture *f)
                                    0);
     found = strstr(f->descriptor.output, marker);
   }
-  return found != NULL ? atoi(found + strlen(marker)) : -1;
+  return found != NULL ? parse_int(found + strlen(marker)) : -1;
 }
 
 /** A station gives its bonus to the checks of the skills that use it, and only while it is in the
