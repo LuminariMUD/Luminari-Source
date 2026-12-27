@@ -438,6 +438,9 @@ jobs:
       - name: Check feature probes ignore strict flags
         run: scripts/ci/check_configure_probes.sh --cc gcc
 
+      - name: Check mixed Autotools and CMake test builds
+        run: scripts/ci/check_mixed_test_builds.sh
+
       - name: Configure with autotools (strict)
         run: ./configure --enable-werror
 
