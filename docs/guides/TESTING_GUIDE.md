@@ -1039,6 +1039,9 @@ Fixture pitfalls:
   (`scripts/ci/check_compiler.sh`) and a check that strict flags cannot
   change Autotools or CMake feature-probe results
   (`scripts/ci/check_configure_probes.sh`);
+- a check that Autotools and CMake builds sharing one checkout each compile
+  against their own generated test prototypes, in either build order
+  (`scripts/ci/check_mixed_test_builds.sh`);
 - the supported Luminari behavioral suite;
 - root `make test-all`;
 - the hardened production profile on Autotools (GCC, GCC 14, Clang) and CMake

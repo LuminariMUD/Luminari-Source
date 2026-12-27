@@ -2660,30 +2660,18 @@ void Test_craft_store_credits_legacy_prototypes_and_refuses_eggs(CuTest *tc)
   CuAssertIntEquals(tc, 0, stone_after);
 }
 
-/** A generic high-hide bundle keeps its grade, and an unstored bundle written to and read
- * back from an object file still stores as the same material and quantity. */
-void Test_craft_unstored_bundle_keeps_its_identity_through_an_object_file(CuTest *tc)
+static struct obj_data *reload_craft_bundle(CuTest *tc, struct char_data *ch,
+                                            struct obj_data *bundle)
 {
-  struct craft_project_fixture f;
-  struct char_data *ch = &f.ch;
-  struct obj_data *bundle, *loaded = NULL;
+  struct obj_data *loaded = NULL;
   obj_save_data *records, *record;
   FILE *file;
-  int loaded_value = -1, loaded_quantity = -1, high_after_store = -1, low_after_store = -1;
-  int wrote = 0;
-
-  craft_project_begin(&f);
-  SET_BIT_AR(PRF_FLAGS(ch), PRF_HOLYLIGHT);
-  GET_CRAFT_MAT(ch, CRAFT_MAT_HIGH_GRADE_HIDE) = 8;
-  do_list_craft_materials(ch, "unstore 5 high grade hide", 0, 0);
-  bundle = ch->carrying;
-  CuAssertPtrNotNull(tc, bundle);
 
   file = tmpfile();
   CuAssertPtrNotNull(tc, file);
   if (file == NULL)
-    return;
-  wrote = test_objsave_save_obj_record(bundle, ch, file, 0);
+    return NULL;
+  CuAssertIntEquals(tc, 1, test_objsave_save_obj_record(bundle, ch, file, 0));
   extract_obj(bundle);
   CuAssertIntEquals(tc, 0, fseek(file, 0, SEEK_SET));
   records = objsave_parse_objects(file);
@@ -2701,6 +2689,26 @@ void Test_craft_unstored_bundle_keeps_its_identity_through_an_object_file(CuTest
     free(records);
     records = record;
   }
+  return loaded;
+}
+
+/** A generic high-hide bundle keeps its grade, and an unstored bundle written to and read
+ * back from an object file still stores as the same material and quantity. */
+void Test_craft_unstored_bundle_keeps_its_identity_through_an_object_file(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct obj_data *bundle, *loaded;
+  int loaded_value = -1, loaded_quantity = -1, high_after_store = -1, low_after_store = -1;
+
+  craft_project_begin(&f);
+  SET_BIT_AR(PRF_FLAGS(ch), PRF_HOLYLIGHT);
+  GET_CRAFT_MAT(ch, CRAFT_MAT_HIGH_GRADE_HIDE) = 8;
+  do_list_craft_materials(ch, "unstore 5 high grade hide", 0, 0);
+  bundle = ch->carrying;
+  CuAssertPtrNotNull(tc, bundle);
+
+  loaded = reload_craft_bundle(tc, ch, bundle);
   if (loaded != NULL)
   {
     loaded_value = GET_OBJ_VAL(loaded, 1);
@@ -2712,12 +2720,94 @@ void Test_craft_unstored_bundle_keeps_its_identity_through_an_object_file(CuTest
   }
   craft_project_end(&f);
 
-  CuAssertIntEquals(tc, 1, wrote);
   CuAssertPtrNotNull(tc, loaded);
   CuAssertIntEquals(tc, CRAFT_MAT_HIGH_GRADE_HIDE, loaded_value);
   CuAssertIntEquals(tc, 5, loaded_quantity);
   CuAssertIntEquals(tc, 8, high_after_store);
   CuAssertIntEquals(tc, 0, low_after_store);
+}
+
+void Test_craft_mote_bundle_transfers_between_players_after_reload(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data other, *recipient = &other, *ch = &f.ch;
+  struct player_special_data specials = {0};
+  struct obj_data *bundle;
+
+  craft_project_begin(&f);
+  clear_char(recipient);
+  recipient->player_specials = &specials;
+  recipient->player.name = CuMutableString("Recipient");
+  GET_LEVEL(recipient) = 30;
+  IN_ROOM(recipient) = IN_ROOM(ch);
+  ch->next_in_room = recipient;
+  SET_BIT_AR(PRF_FLAGS(recipient), PRF_HOLYLIGHT);
+  GET_CRAFT_MOTES(ch, CRAFTING_MOTE_LIGHTNING) = 9;
+  GET_CRAFT_MOTES(recipient, CRAFTING_MOTE_LIGHTNING) = 2;
+  do_list_craft_materials(ch, "unstore 5 lightning motes", 0, 0);
+  CuAssertPtrNotNull(tc, ch->carrying);
+  CuAssertIntEquals(tc, 4, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_LIGHTNING));
+  bundle = reload_craft_bundle(tc, ch, ch->carrying);
+  CuAssertPtrNotNull(tc, bundle);
+  obj_to_char(bundle, ch);
+  CuAssertTrue(tc, perform_give(ch, recipient, bundle));
+  do_list_craft_materials(recipient, "store bundle", 0, 0);
+  CuAssertTrue(tc, !recipient->carrying && !ch->carrying);
+  CuAssertIntEquals(tc, 7, GET_CRAFT_MOTES(recipient, CRAFTING_MOTE_LIGHTNING));
+  CuAssertIntEquals(tc, 0, GET_CRAFT_MOTES(recipient, CRAFTING_MOTE_LIGHT));
+  craft_project_end(&f);
+}
+
+void Test_craft_mote_bundles_round_trip_all_elements(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  int i;
+
+  craft_project_begin(&f);
+  SET_BIT_AR(PRF_FLAGS(ch), PRF_HOLYLIGHT);
+  for (i = 1; i < NUM_CRAFT_MOTES; i++)
+  {
+    char command[MAX_INPUT_LENGTH];
+
+    GET_CRAFT_MOTES(ch, i) = 3;
+    snprintf(command, sizeof(command), "unstore 3 %s", crafting_motes[i]);
+    do_list_craft_materials(ch, command, 0, 0);
+    CuAssertIntEquals(tc, 0, GET_CRAFT_MOTES(ch, i));
+    do_list_craft_materials(ch, "store mote", 0, 0);
+    CuAssertIntEquals(tc, 3, GET_CRAFT_MOTES(ch, i));
+    CuAssertIntEquals(tc, 0, GET_CRAFT_MAT(ch, i));
+    CuAssertTrue(tc, !ch->carrying);
+  }
+  craft_project_end(&f);
+}
+
+void Test_craft_mote_bundle_refusals_preserve_units(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct obj_data *bundle;
+
+  craft_project_begin(&f);
+  SET_BIT_AR(PRF_FLAGS(ch), PRF_HOLYLIGHT);
+  GET_CRAFT_MOTES(ch, CRAFTING_MOTE_LIGHT) = 3;
+  do_list_craft_materials(ch, "unstore 4 light", 0, 0);
+  do_list_craft_materials(ch, "unstore 1 li", 0, 0);
+  do_list_craft_materials(ch, "unstore 0 light", 0, 0);
+  do_list_craft_materials(ch, "unstore 2x light", 0, 0);
+  CuAssertTrue(tc, !ch->carrying);
+  CuAssertIntEquals(tc, 3, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_LIGHT));
+  do_list_craft_materials(ch, "unstore 2 light", 0, 0);
+  bundle = ch->carrying;
+  CuAssertPtrNotNull(tc, bundle);
+  GET_CRAFT_MOTES(ch, CRAFTING_MOTE_LIGHT) = INT_MAX;
+  do_list_craft_materials(ch, "store bundle", 0, 0);
+  CuAssertTrue(tc, ch->carrying == bundle);
+  CuAssertIntEquals(tc, INT_MAX, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_LIGHT));
+  GET_OBJ_VAL(bundle, 2) = NUM_CRAFT_MOTES;
+  do_list_craft_materials(ch, "store bundle", 0, 0);
+  CuAssertTrue(tc, ch->carrying == bundle);
+  craft_project_end(&f);
 }
 
 void Test_craft_store_refuses_overflow_and_keeps_the_bundle(CuTest *tc)

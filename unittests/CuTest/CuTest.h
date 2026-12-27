@@ -144,9 +144,11 @@ void CuSuiteDetails(CuSuite *testSuite, CuString *details);
 
 /* The root suite's build generates a prototype for every Test function
  * (make-tests.sh --prototypes) so test files satisfy -Wmissing-prototypes.
+ * The path is relative to the build root: a header beside this file would be
+ * found first by every build, including one configured in another directory.
  * The generated runner declares the tests itself. */
 #if defined(LUMINARI_CUTEST) && !defined(CUTEST_RUNNER)
-#include "test_prototypes.h"
+#include "cutest_generated/test_prototypes.h"
 #endif
 
 #endif /* CU_TEST_H */
