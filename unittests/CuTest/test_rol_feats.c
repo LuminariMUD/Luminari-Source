@@ -24,11 +24,14 @@
 #include "../../src/events/domain_event_world.h"
 #include "../../src/core/handler.h"
 #include "../../src/core/interpreter.h"
+#include "../../src/core/mudlim.h"
 #include "../../src/magic/spells.h"
 #include "../../src/character/class.h"
 #include "../../src/events/mud_event.h"
 #include "../../src/net/protocol.h"
 #include "../../src/character/rol_feats.h"
+#include "../../src/wilderness/harvest.h"
+#include "../../src/wilderness/resource_system.h"
 
 #include <string.h>
 
@@ -218,6 +221,82 @@ void TestCampRoomAffectExpiresAndClearsTheSite(CuTest *tc)
   CuAssertIntEquals(tc, 1, (int)affect_update_room_one(&fixture.rooms[0]));
   CuAssertTrue(tc, !ROOM_AFFECTED(0, RAFF_CAMP));
   CuAssertTrue(tc, fixture.rooms[0].affected_head == NULL);
+
+  end_rol_feat_fixture(&fixture);
+}
+
+/* Only a camper with the feat pitches an improved camp, only someone with the feat can work there,
+ * and the camp's end clears both room flags (issue 216). */
+void TestImprovedCampIsAFieldWorkshopForTheFeat(CuTest *tc)
+{
+  struct rol_feat_fixture fixture;
+
+  begin_rol_feat_fixture(&fixture);
+  test_camp_create_site(&fixture.lead);
+  CuAssertTrue(tc, ROOM_AFFECTED(0, RAFF_CAMP));
+  CuAssertTrue(tc, !ROOM_AFFECTED(0, RAFF_IMPROVED_CAMP));
+  SET_FEAT(&fixture.lead, FEAT_IMPROVED_CAMP, 1);
+  CuAssertTrue(tc, !at_field_workshop(&fixture.lead));
+  rem_room_aff(fixture.rooms[0].affected_head);
+
+  test_camp_create_site(&fixture.lead);
+  CuAssertTrue(tc, ROOM_AFFECTED(0, RAFF_CAMP));
+  CuAssertTrue(tc, at_field_workshop(&fixture.lead));
+  CuAssertTrue(tc, !at_field_workshop(&fixture.second));
+  SET_FEAT(&fixture.second, FEAT_IMPROVED_CAMP, 1);
+  CuAssertTrue(tc, at_field_workshop(&fixture.second));
+
+  fixture.rooms[0].affected_head->timer = 1;
+  CuAssertIntEquals(tc, 1, (int)affect_update_room_one(&fixture.rooms[0]));
+  CuAssertIntEquals(tc, 0, (int)ROOM_AFFECTIONS(0));
+  CuAssertTrue(tc, !at_field_workshop(&fixture.lead));
+
+  end_rol_feat_fixture(&fixture);
+}
+
+/* A rest at an improved camp, by anyone, leaves a harvesting bonus that lasts ten minutes away from
+ * it and is renewed, not stacked, by resting on (issue 216). */
+void TestRestAtImprovedCampAidsHarvestingElsewhere(CuTest *tc)
+{
+  struct rol_feat_fixture fixture;
+  struct char_data *guest;
+  int plain, rested, round;
+
+  begin_rol_feat_fixture(&fixture);
+  guest = &fixture.second;
+  plain = wilderness_harvest_rank(guest, RESOURCE_HERBS);
+  test_camp_create_site(&fixture.lead);
+  GET_POS(guest) = POS_RESTING;
+  process_character_environment_and_recovery(guest);
+  CuAssertTrue(tc, !affected_by_spell(guest, SKILL_CAMP_REST));
+  rem_room_aff(fixture.rooms[0].affected_head);
+
+  SET_FEAT(&fixture.lead, FEAT_IMPROVED_CAMP, 1);
+  test_camp_create_site(&fixture.lead);
+  GET_POS(guest) = POS_STANDING;
+  process_character_environment_and_recovery(guest);
+  CuAssertTrue(tc, !affected_by_spell(guest, SKILL_CAMP_REST));
+  CuAssertIntEquals(tc, plain, wilderness_harvest_rank(guest, RESOURCE_HERBS));
+
+  GET_POS(guest) = POS_RESTING;
+  process_character_environment_and_recovery(guest);
+  CuAssertTrue(tc, affected_by_spell(guest, SKILL_CAMP_REST));
+  for (round = 0; round < 40; round++)
+    (void)affect_update_character_one(guest);
+  process_character_environment_and_recovery(guest);
+  CuAssertPtrEquals(tc, NULL, guest->affected->next);
+
+  GET_POS(guest) = POS_STANDING;
+  IN_ROOM(guest) = 1;
+  rested = wilderness_harvest_rank(guest, RESOURCE_HERBS);
+  CuAssertIntEquals(tc, plain + 5, rested);
+  for (round = 0; round < 99; round++)
+    (void)affect_update_character_one(guest);
+  CuAssertTrue(tc, affected_by_spell(guest, SKILL_CAMP_REST));
+  for (round = 0; round < 2; round++)
+    (void)affect_update_character_one(guest);
+  CuAssertTrue(tc, !affected_by_spell(guest, SKILL_CAMP_REST));
+  CuAssertIntEquals(tc, plain, wilderness_harvest_rank(guest, RESOURCE_HERBS));
 
   end_rol_feat_fixture(&fixture);
 }
@@ -670,6 +749,12 @@ void TestConvertedRolFeatPrerequisitesAreExact(CuTest *tc)
   CuAssertTrue(
       tc, rol_feat_has_prerequisite(FEAT_ESTABLISH_CAMP, FEAT_PREREQ_ABILITY, ABILITY_SURVIVAL, 3));
 
+  CuAssertIntEquals(tc, 2, rol_feat_prerequisite_count(FEAT_IMPROVED_CAMP));
+  CuAssertTrue(
+      tc, rol_feat_has_prerequisite(FEAT_IMPROVED_CAMP, FEAT_PREREQ_FEAT, FEAT_ESTABLISH_CAMP, 1));
+  CuAssertTrue(
+      tc, rol_feat_has_prerequisite(FEAT_IMPROVED_CAMP, FEAT_PREREQ_ABILITY, ABILITY_SURVIVAL, 8));
+
   CuAssertIntEquals(tc, 2, rol_feat_prerequisite_count(FEAT_GARROTE));
   CuAssertTrue(tc,
                rol_feat_has_prerequisite(FEAT_GARROTE, FEAT_PREREQ_ABILITY, ABILITY_STEALTH, 14));
@@ -680,11 +765,11 @@ void TestConvertedRolFeatPrerequisitesAreExact(CuTest *tc)
                rol_feat_has_prerequisite(FEAT_ACCOMPANY, FEAT_PREREQ_ABILITY, ABILITY_PERFORM, 5));
 }
 
-/* All five feats remain learnable; only bards receive Accompany for free. */
+/* These feats remain learnable; only bards receive Accompany for free. */
 void TestConvertedRolFeatsAreNormallyLearnableWithExactClassGrants(CuTest *tc)
 {
-  static const int feats[] = {FEAT_SHADOW, FEAT_CALM, FEAT_ESTABLISH_CAMP, FEAT_GARROTE,
-                              FEAT_ACCOMPANY};
+  static const int feats[] = {FEAT_SHADOW,        FEAT_CALM,    FEAT_ESTABLISH_CAMP,
+                              FEAT_IMPROVED_CAMP, FEAT_GARROTE, FEAT_ACCOMPANY};
   struct class_feat_assign *assignment;
   int accompany_assignments = 0;
   size_t i;

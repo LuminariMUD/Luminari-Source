@@ -4965,7 +4965,7 @@ also end camouflage.
 
 See also: HIDE, SNEAK, SPELLS
 #0
-CAMP ESTABLISH-CAMP ESTABLISHCAMP
+CAMP ESTABLISH-CAMP ESTABLISHCAMP FIELD-WORKSHOP IMPROVED-CAMP IMPROVEDCAMP
 
 Establish Camp
 
@@ -4988,7 +4988,25 @@ Camps cannot be pitched indoors, on or under water, while flying, or during
 combat. Rough ground such as desert, marsh, mountains and the deep underdark
 raises the difficulty, as does rain or a lightning storm.
 
-See also: FEAT INFO ESTABLISH CAMP, SURVEY, HARVEST, WILDERNESS
+IMPROVED CAMP
+The improved camp feat (requires establish camp and 8 ranks of nature) makes
+every camp you pitch an improved camp. Anyone with the feat can use one as a
+field workshop. Each crafting tool you carry or wear sets up the station its
+craft uses, and a carpentry table needs no tool. Pitching the camp lists what
+your tools set up. Tools are not used up, and must stay out of containers.
+
+A field workshop counts as the station for crafting projects, brewing,
+reforging and supply orders, and adds +1 to your skill where a town station
+adds +2. The two do not add up. Crafting projects still need the tool worn;
+see CRAFTING-STATIONS.
+
+With a harvest tool, anyone with the feat also harvests better at an improved
+camp: +5 to a wilderness harvest roll. Anyone at all who rests there, by
+sitting, resting, reclining or sleeping, gets the same bonus for ten minutes
+afterward, wherever they go. Resting longer renews it. The two do not add up.
+
+See also: FEAT INFO IMPROVED CAMP, CRAFTING-STATIONS, SURVEY, HARVEST
+          WILDERNESS
 #0
 %ACTOR.CANBESEEN% %CANBESEEN% CANBESEEN
 
@@ -8098,7 +8116,7 @@ CRAFT-MATERIALS CRAFTMATERIALS WILDERNESS-MAT WILDERNESS-MATERIALS WILDERNESSMAT
 
 Usage: craftmaterials
        craftmaterials store <item>
-       craftmaterials unstore <quantity> <material>
+       craftmaterials unstore <quantity> <material or mote>
        craft materials <add|remove> <material>
 
 CRAFTMATERIALS shows stored materials and elemental motes. Wilderness and
@@ -8106,6 +8124,15 @@ zone-node harvests can credit these balances directly. Eligible loot or
 shop stock you receive as a physical material can be deposited with
 CRAFTMATERIALS STORE. UNSTORE turns units back into a bundle that keeps
 its material and grade. Fossil eggs and gems stay as physical objects.
+
+To trade motes, use the full element name (FIRE, FIRE MOTE or FIRE MOTES).
+For example, to give five fire motes to someone in the same room:
+  Sender:    CRAFTMATERIALS UNSTORE 5 FIRE MOTE
+             GIVE BUNDLE <player>
+  Recipient: CRAFTMATERIALS STORE BUNDLE
+The whole bundle goes into the recipient's balance. The same steps work
+for materials. If you carry several bundles, use a keyword such as FIRE
+instead of BUNDLE to pick the right one.
 
 For an equipment project, select an item type, specific type, and
 variant. CRAFT SHOW lists the required material groups. CRAFT MATERIALS
@@ -8362,6 +8389,9 @@ CRAFTMATERIALS shows your balances. MOTES lists the types. Type MOTES
 EARTH, for example, to see where to get earth motes and what they fund.
 Potion brewing, golem crafting and magical equipment bonuses spend motes.
 
+To trade motes, use CRAFTMATERIALS UNSTORE 5 EARTH and GIVE BUNDLE <player>.
+The recipient uses CRAFTMATERIALS STORE BUNDLE. See HELP CRAFT-MATERIALS.
+
 Type HARVEST in the wilderness to see local resources. For a direct yield,
 use HARVEST CLAY for earth, HARVEST WATER for water, GATHER HERBS for
 light or MINE SALT for ice. A stone resource also yields earth when the
@@ -8461,6 +8491,14 @@ hand and, for every skill but woodworking, the skill's crafting tool worn in
 its tool slot. The Crafting Benches of the Sanctus III crafting district hold
 one of each station, and Jufus the materials vendor sells the tools two rooms
 away; see CRAFTING.
+
+STATION BONUS
+Working beside the right station adds +2 to your skill for the roll. This
+applies to crafting projects, and to brewing beside an alchemy lab, which is
+not required to brew. Several stations in one room do not add up.
+
+The improved camp feat turns a camp into a field workshop that stands in for
+these stations at +1; see CAMP.
 
 See also: CRAFTING, CRAFT-TOOLS, CRAFT-MATERIALS, CRAFT-TRAINER, SUPPLYORDER
 #0
@@ -16284,14 +16322,14 @@ for example GATHER HERBS or MINE CRYSTAL. See MOTES for their yields.
 
 A harvest takes one full round. Nothing is credited until it completes;
 moving, damage, combat, or ACTIVITY CANCEL ends it without reward. The roll is
-your harvest ability rank (plus talents and the Miner feat) against the
-category's difficulty, which rises five points per grade of the material. On
-a success, the material's grade must be within your quality tier for the
-attempt: the highest of the skill roll, the spot's richness band, and your
-best harvest tool. A material above the tier is "beyond your reach" this
-time. A success normally credits two to four units to CRAFTMATERIALS,
-with extra units possible from the roll or an efficient talent. It
-awards 20 + 10 x grade XP to the matching skill: Mining for minerals,
+your harvest ability rank (plus talents, the Miner feat, and the improved camp
+bonus; see CAMP) against the category's difficulty, which rises five points
+per grade of the material. On a success, the material's grade must be within
+your quality tier for the attempt: the highest of the skill roll, the spot's
+richness band, and your best harvest tool. A material above the tier is
+"beyond your reach" this time. A success normally credits two to four units to
+CRAFTMATERIALS, with extra units possible from the roll or an efficient talent.
+It awards 20 + 10 x grade XP to the matching skill: Mining for minerals,
 Forestry for wood, Hunting for game, and Gathering for vegetation.
 A failed material roll or unreachable grade gives 10 skill XP.
 Mote categories pay motes. See MOTES for the yields.
@@ -44551,7 +44589,8 @@ the cost, difficulty, and time. Two spells multiply the cost by 1.5
 and three by 2. The highest circle and extra spells raise the DC.
 
 You can brew at Alchemy rank 0. The roll adds your base Alchemy
-rank and any applicable Artificer skill bonus. A successful brew
+rank, any applicable Artificer skill bonus, and +2 beside an alchemy
+lab (see CRAFTING-STATIONS). A successful brew
 spends the resources, makes the potion, and earns Alchemy XP.
 A normal single-spell first-circle success gives 20 XP. Failed
 rolls still award XP and can cost gold or motes. A natural 20 on

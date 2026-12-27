@@ -46,6 +46,21 @@ material is hides use leatherworking (issue #221): a tannery and a
 leatherworking tool, worn in the skinning knife slot that leatherworking shares
 with hunting. Cloth variants use tailoring, even those that take one hide.
 
+A station object also helps the work done at it (issue #216).
+`crafting_station_bonus()` looks in the room for the station a skill uses and
+returns `CRAFT_STATION_BONUS` (+2) or zero, so the same call answers whether the
+station is present. Projects use the station of their skill, and brewing uses the
+alchemy lab, which stays optional.
+
+A camp pitched with the improved camp feat sets `RAFF_IMPROVED_CAMP` beside
+`RAFF_CAMP`, and `at_field_workshop()` (`src/character/rol_feats.c`) is true
+there for any character with the feat. `crafting_station_bonus()` then returns
+`CRAFT_FIELD_WORKSHOP_BONUS` (+1) for a station the character has a crafting
+tool for, carried or worn, when no station object is present. A tool serves the
+station of its skill (value 0), and the carpentry table needs none, as in town.
+The check reads the tools at the time of the work, so nothing about them is
+stored with the camp.
+
 The legacy kit skills (slots 2071 to 2085) have no definitions, registrations,
 or notch cases. `craft_migrate_legacy_skills()` in `crafting_new.c` converts
 them once per character (CrMg stage 1): a value at or
@@ -70,6 +85,11 @@ explicit prototype table for the legacy node and shop objects (logs to their
 wood grade, graded hides, velvet to cotton, burlap to hemp, fossil eggs
 refused), then the material recorded on an `unstore` bundle, then the object
 material. `material_grade()` is the grade table (cotton 4).
+
+`craftmaterials unstore` bundles are `ITEM_PROTOTYPE` objects: value 0 is the
+quantity, value 1 the material id, and value 2 the mote id. Exactly one of the
+two ids is set. These values are saved with the object, so bundles already in
+the world depend on them.
 
 The old wilderness store (`stored_materials[]`, `WMat`/`Mat`) is pending
 migration data only: `craft_migrate_wilderness_holdings()` (CrMg stage 3)

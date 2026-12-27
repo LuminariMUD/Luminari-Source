@@ -2660,30 +2660,18 @@ void Test_craft_store_credits_legacy_prototypes_and_refuses_eggs(CuTest *tc)
   CuAssertIntEquals(tc, 0, stone_after);
 }
 
-/** A generic high-hide bundle keeps its grade, and an unstored bundle written to and read
- * back from an object file still stores as the same material and quantity. */
-void Test_craft_unstored_bundle_keeps_its_identity_through_an_object_file(CuTest *tc)
+static struct obj_data *reload_craft_bundle(CuTest *tc, struct char_data *ch,
+                                            struct obj_data *bundle)
 {
-  struct craft_project_fixture f;
-  struct char_data *ch = &f.ch;
-  struct obj_data *bundle, *loaded = NULL;
+  struct obj_data *loaded = NULL;
   obj_save_data *records, *record;
   FILE *file;
-  int loaded_value = -1, loaded_quantity = -1, high_after_store = -1, low_after_store = -1;
-  int wrote = 0;
-
-  craft_project_begin(&f);
-  SET_BIT_AR(PRF_FLAGS(ch), PRF_HOLYLIGHT);
-  GET_CRAFT_MAT(ch, CRAFT_MAT_HIGH_GRADE_HIDE) = 8;
-  do_list_craft_materials(ch, "unstore 5 high grade hide", 0, 0);
-  bundle = ch->carrying;
-  CuAssertPtrNotNull(tc, bundle);
 
   file = tmpfile();
   CuAssertPtrNotNull(tc, file);
   if (file == NULL)
-    return;
-  wrote = test_objsave_save_obj_record(bundle, ch, file, 0);
+    return NULL;
+  CuAssertIntEquals(tc, 1, test_objsave_save_obj_record(bundle, ch, file, 0));
   extract_obj(bundle);
   CuAssertIntEquals(tc, 0, fseek(file, 0, SEEK_SET));
   records = objsave_parse_objects(file);
@@ -2701,6 +2689,26 @@ void Test_craft_unstored_bundle_keeps_its_identity_through_an_object_file(CuTest
     free(records);
     records = record;
   }
+  return loaded;
+}
+
+/** A generic high-hide bundle keeps its grade, and an unstored bundle written to and read
+ * back from an object file still stores as the same material and quantity. */
+void Test_craft_unstored_bundle_keeps_its_identity_through_an_object_file(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct obj_data *bundle, *loaded;
+  int loaded_value = -1, loaded_quantity = -1, high_after_store = -1, low_after_store = -1;
+
+  craft_project_begin(&f);
+  SET_BIT_AR(PRF_FLAGS(ch), PRF_HOLYLIGHT);
+  GET_CRAFT_MAT(ch, CRAFT_MAT_HIGH_GRADE_HIDE) = 8;
+  do_list_craft_materials(ch, "unstore 5 high grade hide", 0, 0);
+  bundle = ch->carrying;
+  CuAssertPtrNotNull(tc, bundle);
+
+  loaded = reload_craft_bundle(tc, ch, bundle);
   if (loaded != NULL)
   {
     loaded_value = GET_OBJ_VAL(loaded, 1);
@@ -2712,12 +2720,94 @@ void Test_craft_unstored_bundle_keeps_its_identity_through_an_object_file(CuTest
   }
   craft_project_end(&f);
 
-  CuAssertIntEquals(tc, 1, wrote);
   CuAssertPtrNotNull(tc, loaded);
   CuAssertIntEquals(tc, CRAFT_MAT_HIGH_GRADE_HIDE, loaded_value);
   CuAssertIntEquals(tc, 5, loaded_quantity);
   CuAssertIntEquals(tc, 8, high_after_store);
   CuAssertIntEquals(tc, 0, low_after_store);
+}
+
+void Test_craft_mote_bundle_transfers_between_players_after_reload(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data other, *recipient = &other, *ch = &f.ch;
+  struct player_special_data specials = {0};
+  struct obj_data *bundle;
+
+  craft_project_begin(&f);
+  clear_char(recipient);
+  recipient->player_specials = &specials;
+  recipient->player.name = CuMutableString("Recipient");
+  GET_LEVEL(recipient) = 30;
+  IN_ROOM(recipient) = IN_ROOM(ch);
+  ch->next_in_room = recipient;
+  SET_BIT_AR(PRF_FLAGS(recipient), PRF_HOLYLIGHT);
+  GET_CRAFT_MOTES(ch, CRAFTING_MOTE_LIGHTNING) = 9;
+  GET_CRAFT_MOTES(recipient, CRAFTING_MOTE_LIGHTNING) = 2;
+  do_list_craft_materials(ch, "unstore 5 lightning motes", 0, 0);
+  CuAssertPtrNotNull(tc, ch->carrying);
+  CuAssertIntEquals(tc, 4, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_LIGHTNING));
+  bundle = reload_craft_bundle(tc, ch, ch->carrying);
+  CuAssertPtrNotNull(tc, bundle);
+  obj_to_char(bundle, ch);
+  CuAssertTrue(tc, perform_give(ch, recipient, bundle));
+  do_list_craft_materials(recipient, "store bundle", 0, 0);
+  CuAssertTrue(tc, !recipient->carrying && !ch->carrying);
+  CuAssertIntEquals(tc, 7, GET_CRAFT_MOTES(recipient, CRAFTING_MOTE_LIGHTNING));
+  CuAssertIntEquals(tc, 0, GET_CRAFT_MOTES(recipient, CRAFTING_MOTE_LIGHT));
+  craft_project_end(&f);
+}
+
+void Test_craft_mote_bundles_round_trip_all_elements(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  int i;
+
+  craft_project_begin(&f);
+  SET_BIT_AR(PRF_FLAGS(ch), PRF_HOLYLIGHT);
+  for (i = 1; i < NUM_CRAFT_MOTES; i++)
+  {
+    char command[MAX_INPUT_LENGTH];
+
+    GET_CRAFT_MOTES(ch, i) = 3;
+    snprintf(command, sizeof(command), "unstore 3 %s", crafting_motes[i]);
+    do_list_craft_materials(ch, command, 0, 0);
+    CuAssertIntEquals(tc, 0, GET_CRAFT_MOTES(ch, i));
+    do_list_craft_materials(ch, "store mote", 0, 0);
+    CuAssertIntEquals(tc, 3, GET_CRAFT_MOTES(ch, i));
+    CuAssertIntEquals(tc, 0, GET_CRAFT_MAT(ch, i));
+    CuAssertTrue(tc, !ch->carrying);
+  }
+  craft_project_end(&f);
+}
+
+void Test_craft_mote_bundle_refusals_preserve_units(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct obj_data *bundle;
+
+  craft_project_begin(&f);
+  SET_BIT_AR(PRF_FLAGS(ch), PRF_HOLYLIGHT);
+  GET_CRAFT_MOTES(ch, CRAFTING_MOTE_LIGHT) = 3;
+  do_list_craft_materials(ch, "unstore 4 light", 0, 0);
+  do_list_craft_materials(ch, "unstore 1 li", 0, 0);
+  do_list_craft_materials(ch, "unstore 0 light", 0, 0);
+  do_list_craft_materials(ch, "unstore 2x light", 0, 0);
+  CuAssertTrue(tc, !ch->carrying);
+  CuAssertIntEquals(tc, 3, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_LIGHT));
+  do_list_craft_materials(ch, "unstore 2 light", 0, 0);
+  bundle = ch->carrying;
+  CuAssertPtrNotNull(tc, bundle);
+  GET_CRAFT_MOTES(ch, CRAFTING_MOTE_LIGHT) = INT_MAX;
+  do_list_craft_materials(ch, "store bundle", 0, 0);
+  CuAssertTrue(tc, ch->carrying == bundle);
+  CuAssertIntEquals(tc, INT_MAX, GET_CRAFT_MOTES(ch, CRAFTING_MOTE_LIGHT));
+  GET_OBJ_VAL(bundle, 2) = NUM_CRAFT_MOTES;
+  do_list_craft_materials(ch, "store bundle", 0, 0);
+  CuAssertTrue(tc, ch->carrying == bundle);
+  craft_project_end(&f);
 }
 
 void Test_craft_store_refuses_overflow_and_keeps_the_bundle(CuTest *tc)
@@ -2902,6 +2992,165 @@ void Test_refine_work_leaves_a_staged_item_project(CuTest *tc)
   CuAssertTrue(tc, shown);
   CuAssertTrue(tc, cancelled);
   CuAssertIntEquals(tc, 0, disturbed);
+}
+
+/** The skill total a craft check prints, from attempts whose die shows neither a 1 nor a 20. */
+static int craft_project_rolled_skill(struct craft_project_fixture *f)
+{
+  static const char *const marker = "your skill in weaponsmithing of ";
+  const char *found = NULL;
+  int attempt;
+
+  for (attempt = 0; attempt < 200 && found == NULL; attempt++)
+  {
+    craft_project_reset_output(f);
+    (void)create_craft_skill_check(&f->ch, &f->hammer, ABILITY_CRAFT_WEAPONSMITHING, "craft", 0, 1,
+                                   0);
+    found = strstr(f->descriptor.output, marker);
+  }
+  return found != NULL ? parse_int(found + strlen(marker)) : -1;
+}
+
+/** A station gives its bonus to the checks of the skills that use it, and only while it is in the
+ * room (issue 216). */
+void Test_craft_station_adds_its_bonus_to_matching_checks(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  int forge, loom, none, with_station, without_station;
+  bool told, silent;
+
+  craft_project_begin(&f);
+  f.hammer.short_description = CuMutableString("a hammer");
+  forge = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
+  loom = crafting_station_bonus(ch, ABILITY_CRAFT_TAILORING);
+  none = crafting_station_bonus(ch, ABILITY_HARVEST_MINING);
+  with_station = craft_project_rolled_skill(&f);
+  told = craft_project_output_has(&f, "crafting station here adds +2");
+
+  f.room.contents = NULL;
+  without_station = craft_project_rolled_skill(&f);
+  silent = !craft_project_output_has(&f, "crafting station here");
+  craft_project_end(&f);
+
+  CuAssertIntEquals(tc, CRAFT_STATION_BONUS, forge);
+  CuAssertIntEquals(tc, 0, loom);
+  CuAssertIntEquals(tc, 0, none);
+  CuAssertIntEquals(tc, 20 + CRAFT_STATION_BONUS, with_station);
+  CuAssertIntEquals(tc, 20, without_station);
+  CuAssertTrue(tc, told);
+  CuAssertTrue(tc, silent);
+}
+
+/** An improved camp stands in for each station whose tool its camper carries or wears, at a lesser
+ * bonus than a real one, and a project can be made there from start to finish (issue 216). */
+void Test_field_workshop_serves_the_stations_its_tools_set_up(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  enum domain_event_status runtime;
+  int plain_camp, no_feat, worn, carpentry, loom, carried, no_tool, both;
+  bool listed, unlisted, refused, ready, finished;
+
+  craft_project_begin(&f);
+  craft_project_start_events();
+  runtime = domain_event_runtime_init();
+  f.hammer.short_description = CuMutableString("a weaponsmith's hammer");
+  f.room.contents = NULL;
+  SET_FEAT(ch, FEAT_IMPROVED_CAMP, 1);
+  SET_BIT(ROOM_AFFECTIONS(0), RAFF_CAMP);
+  plain_camp = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
+  SET_BIT(ROOM_AFFECTIONS(0), RAFF_IMPROVED_CAMP);
+  SET_FEAT(ch, FEAT_IMPROVED_CAMP, 0);
+  no_feat = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
+  SET_FEAT(ch, FEAT_IMPROVED_CAMP, 1);
+
+  worn = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
+  carpentry = crafting_station_bonus(ch, ABILITY_CRAFT_WOODWORKING);
+  loom = crafting_station_bonus(ch, ABILITY_CRAFT_TAILORING);
+  show_field_workshop(ch);
+  listed = craft_project_output_has(&f, "a forge, using a weaponsmith's hammer") &&
+           craft_project_output_has(&f, "a carpentry table");
+  unlisted = !craft_project_output_has(&f, "a loom");
+
+  GET_EQ(ch, WEAR_CRAFT_WEAPON_HAMMER) = NULL;
+  no_tool = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
+  refused = !has_crafting_station_in_room(ch, ABILITY_CRAFT_WEAPONSMITHING);
+  ch->carrying = &f.hammer;
+  carried = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
+  ch->carrying = NULL;
+  GET_EQ(ch, WEAR_CRAFT_WEAPON_HAMMER) = &f.hammer;
+
+  f.room.contents = &f.forge;
+  both = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
+  f.room.contents = NULL;
+
+  craft_project_ready_long_sword(ch);
+  SET_ABILITY(ch, ABILITY_CRAFT_WEAPONSMITHING, 60);
+  ready = is_craft_ready(ch, TRUE);
+  craft_project_reset_output(&f);
+  newcraft_create(ch, "start");
+  craft_project_finish_work(ch);
+  finished = craft_project_output_has(&f, "field workshop here adds +1");
+  domain_event_runtime_shutdown();
+  event_free_all();
+  craft_project_end(&f);
+
+  CuAssertIntEquals(tc, DOMAIN_EVENT_OK, runtime);
+  CuAssertIntEquals(tc, 0, plain_camp);
+  CuAssertIntEquals(tc, 0, no_feat);
+  CuAssertIntEquals(tc, CRAFT_FIELD_WORKSHOP_BONUS, worn);
+  CuAssertIntEquals(tc, CRAFT_FIELD_WORKSHOP_BONUS, carpentry);
+  CuAssertIntEquals(tc, 0, loom);
+  CuAssertTrue(tc, listed);
+  CuAssertTrue(tc, unlisted);
+  CuAssertIntEquals(tc, 0, no_tool);
+  CuAssertTrue(tc, refused);
+  CuAssertIntEquals(tc, CRAFT_FIELD_WORKSHOP_BONUS, carried);
+  CuAssertIntEquals(tc, CRAFT_STATION_BONUS, both);
+  CuAssertTrue(tc, ready);
+  CuAssertTrue(tc, finished);
+}
+
+/** Harvesting beside an improved camp gains only with the feat and a harvest tool, and a rested
+ * camper gains no more than that (issue 216). */
+void Test_field_workshop_aids_harvesting_with_a_harvest_tool(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct affected_type af;
+  struct obj_data tool;
+  int plain, untooled, tooled, unskilled, rested;
+  bool listed;
+
+  craft_project_begin(&f);
+  plain = wilderness_harvest_rank(ch, RESOURCE_WOOD);
+  SET_FEAT(ch, FEAT_IMPROVED_CAMP, 1);
+  SET_BIT(ROOM_AFFECTIONS(0), RAFF_CAMP | RAFF_IMPROVED_CAMP);
+  untooled = wilderness_harvest_rank(ch, RESOURCE_WOOD);
+  clear_object(&tool);
+  tool.item_number = 0;
+  f.object_index[0].vnum = HARVEST_TOOL_FIRST;
+  ch->carrying = &tool;
+  tooled = wilderness_harvest_rank(ch, RESOURCE_WOOD);
+  show_field_workshop(ch);
+  listed = craft_project_output_has(&f, "your harvest tools");
+  new_affect(&af);
+  af.spell = SKILL_CAMP_REST;
+  af.duration = 10;
+  affect_to_char(ch, &af);
+  rested = wilderness_harvest_rank(ch, RESOURCE_WOOD);
+  affect_from_char(ch, SKILL_CAMP_REST);
+  SET_FEAT(ch, FEAT_IMPROVED_CAMP, 0);
+  unskilled = wilderness_harvest_rank(ch, RESOURCE_WOOD);
+  ch->carrying = NULL;
+  craft_project_end(&f);
+
+  CuAssertIntEquals(tc, plain, untooled);
+  CuAssertIntEquals(tc, plain + 5, tooled);
+  CuAssertIntEquals(tc, plain + 5, rested);
+  CuAssertIntEquals(tc, plain, unskilled);
+  CuAssertTrue(tc, listed);
 }
 
 /** Resizing is separate work too: its completion, and a natural 1 on it, lose only the resize

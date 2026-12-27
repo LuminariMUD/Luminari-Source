@@ -33,6 +33,7 @@
 #include "olc/oasis.h"
 #include "character/abilities.h"
 #include "character/feats.h"
+#include "character/rol_feats.h"
 #include "character/class.h"
 #include "olc/improved-edit.h"
 #include "character/talents.h" /* crafting talent system */
@@ -3332,11 +3333,12 @@ bool is_wearing_tool_for_crafting_ability(struct char_data *ch, int ability)
   return worn_crafting_tool(ch, ability) != NULL;
 }
 
-/* Everything a craft check adds to the d20: skill rank, proficient talent, and the crafting feat
- * that matches the project type. */
+/* Everything a craft check adds to the d20: skill rank, proficient talent, the skill's station, and
+ * the crafting feat that matches the project type. */
 static int get_craft_check_modifier(struct char_data *ch, int skill)
 {
-  int modifier = get_craft_roll_value(ch, skill) + get_proficient_talent_bonus(ch, skill);
+  int modifier = get_craft_roll_value(ch, skill) + get_proficient_talent_bonus(ch, skill) +
+                 crafting_station_bonus(ch, skill);
 
   if (HAS_FEAT(ch, FEAT_CRAFT_WONDEROUS_ITEM) &&
       GET_CRAFT(ch).crafting_item_type == CRAFT_TYPE_MISC)
@@ -3762,6 +3764,8 @@ bool create_craft_skill_check(struct char_data *ch, struct obj_data *obj, int sk
     send_to_char(ch, "You don't have the skill to craft %s.\r\n", obj->short_description);
     return FALSE;
   }
+
+  show_crafting_station_bonus(ch, skill);
 
   /* critical failure. The whole project is lost, as a success would consume it. */
   if (roll == 1)
@@ -7140,8 +7144,7 @@ ACMD(do_list_craft_materials)
   char arg2[MAX_INPUT_LENGTH];
   char buf[MAX_INPUT_LENGTH];
   struct obj_data *obj = NULL;
-  int craft_material = CRAFT_MAT_NONE;
-  int quantity = 1;
+  int mote = CRAFTING_MOTE_NONE;
   int i = 0, mat = 0, count = 0;
 
   half_chop_c(argument, arg, sizeof(arg), arg2, sizeof(arg2));
@@ -7149,6 +7152,10 @@ ACMD(do_list_craft_materials)
   /* Handle 'list_craft_materials store <item>' */
   if (*arg && !str_cmp(arg, "store"))
   {
+    const char *name;
+    int quantity;
+    bool stored;
+
     if (!*arg2)
     {
       send_to_char(ch, "Store which item?\r\n");
@@ -7169,21 +7176,39 @@ ACMD(do_list_craft_materials)
       return;
     }
 
-    /* Get quantity from object (VAL 0) */
-    quantity = MAX(1, GET_OBJ_VAL(obj, 0));
-    craft_material = craft_material_from_object(obj);
-
-    if (craft_material == CRAFT_MAT_NONE)
+    /* Only generated bundles use value 2 for a mote id. World materials have
+     * their own prototype values and may implicitly represent one unit. */
+    if (GET_OBJ_VNUM(obj) == ITEM_PROTOTYPE)
+      mote = GET_OBJ_VAL(obj, 2);
+    quantity = GET_OBJ_VAL(obj, 0);
+    if (mote != CRAFTING_MOTE_NONE)
     {
-      send_to_char(ch, "%s cannot be stored as crafting material.\r\n", CAP(GET_OBJ_SHORT(obj)));
-      return;
+      if (GET_OBJ_VAL(obj, 1) != CRAFT_MAT_NONE || GET_OBJ_MATERIAL(obj) != MATERIAL_UNDEFINED ||
+          mote < 1 || mote >= NUM_CRAFT_MOTES || quantity <= 0)
+      {
+        send_to_char(ch, "That is not a valid mote bundle.\r\n");
+        return;
+      }
+      name = crafting_motes[mote];
+      stored = craft_mote_add(ch, mote, quantity);
+    }
+    else
+    {
+      int material = craft_material_from_object(obj);
+
+      if (material == CRAFT_MAT_NONE)
+      {
+        send_to_char(ch, "%s cannot be stored as crafting material.\r\n", CAP(GET_OBJ_SHORT(obj)));
+        return;
+      }
+      quantity = MAX(1, quantity);
+      name = crafting_materials[material];
+      stored = craft_balance_add(ch, material, quantity);
     }
 
-    /* A refused credit leaves the object in the inventory. */
-    if (craft_balance_add(ch, craft_material, quantity))
+    if (stored)
     {
-      send_to_char(ch, "You store %d unit%s of %s.\r\n", quantity, quantity == 1 ? "" : "s",
-                   crafting_materials[craft_material]);
+      send_to_char(ch, "You store %d unit%s of %s.\r\n", quantity, quantity == 1 ? "" : "s", name);
       extract_obj(obj);
     }
     else
@@ -7195,36 +7220,40 @@ ACMD(do_list_craft_materials)
   }
 
   /* Handle 'list_craft_materials unstore <# to unstore> <name of material>' */
-  if (*arg && !str_cmp(arg, "unstore")) // disabled for now
+  if (*arg && !str_cmp(arg, "unstore"))
   {
     char quantity_str[MAX_INPUT_LENGTH];
     char material_name_buf[MAX_INPUT_LENGTH];
-    int unstore_quantity = 0;
+    long requested;
+    int unstore_quantity;
     int material_type = CRAFT_MAT_NONE;
     int j = 0;
     struct obj_data *new_mat_obj = NULL;
-    int obj_material = MATERIAL_UNDEFINED;
+    const char *name;
+    int *balance;
 
     /* Parse arguments using half_chop: unstore <qty> <material> */
     half_chop(arg2, quantity_str, material_name_buf);
 
     if (!*quantity_str || !*material_name_buf)
     {
-      send_to_char(ch, "Usage: craftmaterials unstore <quantity> <material name>\r\n");
-      send_to_char(ch, "Example: craftmaterials unstore 5 copper\r\n");
+      send_to_char(ch, "Usage: craftmaterials unstore <quantity> <material or mote>\r\n");
+      send_to_char(
+          ch, "Example: craftmaterials unstore 5 copper or craftmaterials unstore 5 fire mote\r\n");
       return;
     }
 
-    unstore_quantity = parse_int(quantity_str);
-
-    if (unstore_quantity <= 0)
+    requested = is_number(quantity_str) ? parse_long(quantity_str) : 0;
+    if (requested <= 0 || requested > INT_MAX)
     {
-      send_to_char(ch, "You must unstore at least 1 unit.\r\n");
+      send_to_char(ch, "Specify a quantity between 1 and %d.\r\n", INT_MAX);
       return;
     }
+    unstore_quantity = (int)requested;
 
-    /* Find the material type by name */
-    for (j = 0; j < NUM_CRAFT_MATS; j++)
+    /* Keep material abbreviations. Accept the element alone or its full mote
+     * name, without treating a partial element as light or lightning. */
+    for (j = 1; j < NUM_CRAFT_MATS; j++)
     {
       if (is_abbrev(material_name_buf, crafting_materials[j]))
       {
@@ -7233,17 +7262,39 @@ ACMD(do_list_craft_materials)
       }
     }
 
-    if (material_type == CRAFT_MAT_NONE)
+    if (material_type != CRAFT_MAT_NONE)
     {
-      send_to_char(ch, "Unknown material '%s'.\r\n", material_name_buf);
-      return;
+      name = crafting_materials[material_type];
+      balance = &GET_CRAFT_MAT(ch, material_type);
+    }
+    else
+    {
+      size_t len = strcspn(material_name_buf, " ");
+      const char *suffix = material_name_buf + len;
+
+      for (j = 1; j < NUM_CRAFT_MOTES; j++)
+      {
+        if (len == strcspn(crafting_motes[j], " ") &&
+            !strn_cmp(material_name_buf, crafting_motes[j], len) &&
+            (!*suffix || !str_cmp(suffix, " mote") || !str_cmp(suffix, " motes")))
+        {
+          mote = j;
+          break;
+        }
+      }
+      if (mote == CRAFTING_MOTE_NONE)
+      {
+        send_to_char(ch, "Unknown material or mote '%s'.\r\n", material_name_buf);
+        return;
+      }
+      name = crafting_motes[mote];
+      balance = &GET_CRAFT_MOTES(ch, mote);
     }
 
-    if (GET_CRAFT_MAT(ch, material_type) < unstore_quantity)
+    if (*balance < unstore_quantity)
     {
-      send_to_char(
-          ch, "You only have %d unit%s of %s stored.\r\n", GET_CRAFT_MAT(ch, material_type),
-          GET_CRAFT_MAT(ch, material_type) == 1 ? "" : "s", crafting_materials[material_type]);
+      send_to_char(ch, "You only have %d unit%s of %s stored.\r\n", *balance,
+                   *balance == 1 ? "" : "s", name);
       return;
     }
 
@@ -7254,40 +7305,35 @@ ACMD(do_list_craft_materials)
       return;
     }
 
-    /* Convert craft material type to object material */
-    obj_material = craft_material_to_obj_material(material_type);
-
-    /* Set up the material object */
     GET_OBJ_TYPE(new_mat_obj) = ITEM_MATERIAL;
-    GET_OBJ_MATERIAL(new_mat_obj) = obj_material;
+    GET_OBJ_MATERIAL(new_mat_obj) =
+        mote ? MATERIAL_UNDEFINED : craft_material_to_obj_material(material_type);
     GET_OBJ_VAL(new_mat_obj, 0) = unstore_quantity;
     GET_OBJ_VAL(new_mat_obj, 1) = material_type; /* read back by 'store' */
-    GET_OBJ_VAL(new_mat_obj, 2) = 0;
+    GET_OBJ_VAL(new_mat_obj, 2) = mote;
     GET_OBJ_VAL(new_mat_obj, 3) = 0;
 
     /* Set keywords for interaction */
-    snprintf(buf, sizeof(buf), "material %s bundle", crafting_materials[material_type]);
+    snprintf(buf, sizeof(buf), "material %s bundle", name);
     new_mat_obj->name = strdup(buf);
 
     /* Set short description */
-    snprintf(buf, sizeof(buf), "bundle of %d %s", unstore_quantity,
-             crafting_materials[material_type]);
+    snprintf(buf, sizeof(buf), "bundle of %d %s%s", unstore_quantity, name,
+             mote && unstore_quantity != 1 ? "s" : "");
     new_mat_obj->short_description = strdup(buf);
 
     /* Set long description */
-    snprintf(buf, sizeof(buf), "A bundle of %d %s material (%d unit%s) lies here.",
-             unstore_quantity, crafting_materials[material_type], unstore_quantity,
-             unstore_quantity == 1 ? "" : "s");
+    snprintf(buf, sizeof(buf), "A %s lies here.", new_mat_obj->short_description);
     new_mat_obj->description = strdup(buf);
 
     /* Give to player */
     obj_to_char(new_mat_obj, ch);
 
     /* Deduct from storage */
-    GET_CRAFT_MAT(ch, material_type) -= unstore_quantity;
+    *balance -= unstore_quantity;
 
     send_to_char(ch, "You unstore %d unit%s of %s.\r\n", unstore_quantity,
-                 unstore_quantity == 1 ? "" : "s", crafting_materials[material_type]);
+                 unstore_quantity == 1 ? "" : "s", name);
 
     return;
   }
@@ -7295,10 +7341,8 @@ ACMD(do_list_craft_materials)
   /* Handle invalid arguments */
   if (*arg)
   {
-    send_to_char(ch, "Usage: craftmaterials [store <item>] [unstore <quantity> <material>]\r\n");
-    send_to_char(ch, "  craftmaterials        - Show your stored materials\r\n");
-    send_to_char(ch, "  craftmaterials store <item> - Store a material item\r\n");
-    send_to_char(ch, "  craftmaterials unstore <qty> <material> - Unstore materials\r\n");
+    send_to_char(ch, "Usage: craftmaterials [store <item> | unstore <qty> <material or mote>]\r\n");
+    send_to_char(ch, "Example: craftmaterials unstore 5 fire mote\r\n");
     return;
   }
 
@@ -7958,29 +8002,82 @@ const char *get_crafting_station_name(int skill)
   }
 }
 
+/* A carried or worn crafting tool that sets up a skill's station at an improved camp: one made for
+ * any skill that uses the same station. */
+static struct obj_data *field_station_tool(struct char_data *ch, int skill)
+{
+  struct obj_data *obj;
+  int slot, station_flag = get_required_crafting_station(skill);
+
+  for (obj = ch->carrying; obj; obj = obj->next_content)
+    if (GET_OBJ_TYPE(obj) == ITEM_CRAFTING_TOOL &&
+        get_required_crafting_station(GET_OBJ_VAL(obj, 0)) == station_flag)
+      return obj;
+  for (slot = 0; slot < NUM_WEARS; slot++)
+    if ((obj = GET_EQ(ch, slot)) != NULL && GET_OBJ_TYPE(obj) == ITEM_CRAFTING_TOOL &&
+        get_required_crafting_station(GET_OBJ_VAL(obj, 0)) == station_flag)
+      return obj;
+  return NULL;
+}
+
+/* Tell a camper what their tools set up at the improved camp. */
+void show_field_workshop(struct char_data *ch)
+{
+  static const int crafts[] = {ABILITY_CRAFT_WEAPONSMITHING, ABILITY_CRAFT_LEATHERWORKING,
+                               ABILITY_CRAFT_TAILORING, ABILITY_CRAFT_JEWELCRAFTING,
+                               ABILITY_CRAFT_ALCHEMY};
+  struct obj_data *tool;
+  size_t i;
+
+  send_to_char(ch, "You lay out a field workshop with what you carry:\r\n  %s\r\n",
+               get_crafting_station_name(ABILITY_CRAFT_WOODWORKING));
+  for (i = 0; i < sizeof(crafts) / sizeof(crafts[0]); i++)
+    if ((tool = field_station_tool(ch, crafts[i])) != NULL)
+      send_to_char(ch, "  %s, using %s\r\n", get_crafting_station_name(crafts[i]),
+                   GET_OBJ_SHORT(tool));
+  if (wilderness_harvest_tool_quality(ch) > 0)
+    send_to_char(ch, "  your harvest tools, for wilderness harvesting here\r\n");
+}
+
+/* What the station a skill uses adds to work with that skill here: zero when the station is not in
+ * the room, or the skill has none. An improved camp stands in for a station whose tool the character
+ * has, and for the carpentry table, which has no tool. */
+int crafting_station_bonus(struct char_data *ch, int skill)
+{
+  struct obj_data *obj;
+  int station_flag = get_required_crafting_station(skill);
+
+  if (!ch || IN_ROOM(ch) == NOWHERE || station_flag == -1)
+    return 0;
+
+  for (obj = world[IN_ROOM(ch)].contents; obj; obj = obj->next_content)
+    if (OBJ_FLAGGED(obj, station_flag))
+      return CRAFT_STATION_BONUS;
+
+  if (at_field_workshop(ch) &&
+      (station_flag == ITEM_CRAFTING_CARPENTRY_TABLE || field_station_tool(ch, skill) != NULL))
+    return CRAFT_FIELD_WORKSHOP_BONUS;
+
+  return 0;
+}
+
+/* Tell the player what the station adds to the check about to be shown. */
+void show_crafting_station_bonus(struct char_data *ch, int skill)
+{
+  int bonus = crafting_station_bonus(ch, skill);
+
+  if (bonus > 0)
+    send_to_char(ch, "Working at the %s here adds +%d to your skill.\r\n",
+                 bonus == CRAFT_STATION_BONUS ? "crafting station" : "field workshop", bonus);
+}
+
 /* Check if there's a required crafting station in the room */
 bool has_crafting_station_in_room(struct char_data *ch, int skill)
 {
-  struct obj_data *obj;
-  int required_flag;
-
   if (!ch || IN_ROOM(ch) == NOWHERE)
     return FALSE;
 
-  required_flag = get_required_crafting_station(skill);
-
-  // If no station required, return TRUE
-  if (required_flag == -1)
-    return TRUE;
-
-  // Check objects in the room
-  for (obj = world[IN_ROOM(ch)].contents; obj; obj = obj->next_content)
-  {
-    if (OBJ_FLAGGED(obj, required_flag))
-      return TRUE;
-  }
-
-  return FALSE;
+  return get_required_crafting_station(skill) == -1 || crafting_station_bonus(ch, skill) > 0;
 }
 
 void complete_supply_order(struct char_data *ch)
