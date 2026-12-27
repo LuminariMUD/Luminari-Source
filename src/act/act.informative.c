@@ -3186,15 +3186,15 @@ void perform_affects(struct char_data *ch, struct char_data *k)
   {
     for (aff = k->affected; aff; aff = aff->next)
     {
-      if (aff->duration + 1 >= 900)
-      { // how many rounds in an hour?
-        snprintf(buf, sizeof(buf), "[%2d hour%s   ] ", (int)((aff->duration + 1) / 900),
-                 ((int)((aff->duration + 1) / 900) > 1 ? "s" : " "));
+      if (aff->duration + 1 >= 600)
+      { // rounds of six seconds in an hour
+        snprintf(buf, sizeof(buf), "[%2d hour%s   ] ", (int)((aff->duration + 1) / 600),
+                 ((int)((aff->duration + 1) / 600) > 1 ? "s" : " "));
       }
-      else if (aff->duration + 1 >= 15)
-      { // how many rounds in a minute?
-        snprintf(buf, sizeof(buf), "[%2d minute%s ] ", (int)((aff->duration + 1) / 15),
-                 ((int)((aff->duration + 1) / 15) > 1 ? "s" : " "));
+      else if (aff->duration + 1 >= 10)
+      { // rounds of six seconds in a minute
+        snprintf(buf, sizeof(buf), "[%2d minute%s ] ", (int)((aff->duration + 1) / 10),
+                 ((int)((aff->duration + 1) / 10) > 1 ? "s" : " "));
       }
       else
       { // rounds
@@ -6188,20 +6188,21 @@ static void display_active_effects(struct char_data *ch)
     else
     {
       // Calculate filled portion of bar
-      // Assume max duration is 24 hours (24 * 60 = 1440 ticks)
+      // Assume max duration is 24 hours (24 * 60 = 1440 minutes)
       int max_duration = 1440;
-      filled_length = (aff->duration * bar_length) / max_duration;
+      int minutes = MAX(1, (aff->duration + 1) / 10); // rounds of six seconds
+      filled_length = (minutes * bar_length) / max_duration;
       if (filled_length > bar_length)
         filled_length = bar_length;
-      if (filled_length < 1 && aff->duration > 0)
+      if (filled_length < 1)
         filled_length = 1;
 
       // Determine color based on remaining time
-      if (aff->duration > 60)
+      if (minutes > 60)
       {
         color = "\tG"; // Green for > 1 hour
       }
-      else if (aff->duration > 10)
+      else if (minutes > 10)
       {
         color = "\tY"; // Yellow for > 10 minutes
       }
@@ -6221,7 +6222,7 @@ static void display_active_effects(struct char_data *ch)
       {
         send_to_char(ch, " ");
       }
-      send_to_char(ch, "\tc]\tn %3d min \tc|\tn\r\n", aff->duration);
+      send_to_char(ch, "\tc]\tn %3d min \tc|\tn\r\n", minutes);
     }
   }
 

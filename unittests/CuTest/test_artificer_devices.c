@@ -971,3 +971,39 @@ void Test_artificer_device_save_keeps_broken_and_penalty(CuTest *tc)
   CuAssertIntEquals(tc, 0, old_penalty);
   CuAssertTrue(tc, !old_broken);
 }
+
+/* A round lasts six seconds. The affects display counted fifteen rounds to the minute, so a ten
+ * minute effect showed as six minutes, and the skore panel printed the rounds as minutes. */
+void Test_affects_display_shows_durations_in_real_time(CuTest *tc)
+{
+  static const int durations[] = {8, 99, 599};
+  static const char *const shown[] = {"[ 9 rounds  ]", "[10 minutes ]", "[ 1 hour    ]"};
+  static const char *const panel[] = {"  1 min ", " 10 min ", " 60 min "};
+  struct artificer_fixture f;
+  struct char_data *ch = &f.ch;
+  struct affected_type af;
+  bool found[3], in_panel[3];
+  size_t i;
+
+  begin_artificer(&f, 1);
+  for (i = 0; i < 3; i++)
+  {
+    new_affect(&af);
+    af.spell = SPELL_MAGE_ARMOR;
+    af.duration = durations[i];
+    affect_to_char(ch, &af);
+    perform_affects(ch, ch);
+    found[i] = strstr(f.descriptor.output, shown[i]) != NULL;
+    clear_output(&f);
+    do_skore(ch, "", 0, 0);
+    in_panel[i] = strstr(f.descriptor.output, panel[i]) != NULL;
+    affect_from_char(ch, SPELL_MAGE_ARMOR);
+  }
+  end_artificer(&f);
+
+  for (i = 0; i < 3; i++)
+  {
+    CuAssertTrue(tc, found[i]);
+    CuAssertTrue(tc, in_panel[i]);
+  }
+}
