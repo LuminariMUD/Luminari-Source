@@ -8098,7 +8098,7 @@ CRAFT-MATERIALS CRAFTMATERIALS WILDERNESS-MAT WILDERNESS-MATERIALS WILDERNESSMAT
 
 Usage: craftmaterials
        craftmaterials store <item>
-       craftmaterials unstore <quantity> <material>
+       craftmaterials unstore <quantity> <material or mote>
        craft materials <add|remove> <material>
 
 CRAFTMATERIALS shows stored materials and elemental motes. Wilderness and
@@ -8106,6 +8106,15 @@ zone-node harvests can credit these balances directly. Eligible loot or
 shop stock you receive as a physical material can be deposited with
 CRAFTMATERIALS STORE. UNSTORE turns units back into a bundle that keeps
 its material and grade. Fossil eggs and gems stay as physical objects.
+
+To trade motes, use the full element name (FIRE, FIRE MOTE or FIRE MOTES).
+For example, to give five fire motes to someone in the same room:
+  Sender:    CRAFTMATERIALS UNSTORE 5 FIRE MOTE
+             GIVE BUNDLE <player>
+  Recipient: CRAFTMATERIALS STORE BUNDLE
+The whole bundle goes into the recipient's balance. The same steps work
+for materials. If you carry several bundles, use a keyword such as FIRE
+instead of BUNDLE to pick the right one.
 
 For an equipment project, select an item type, specific type, and
 variant. CRAFT SHOW lists the required material groups. CRAFT MATERIALS
@@ -8361,6 +8370,9 @@ Usage: motes
 CRAFTMATERIALS shows your balances. MOTES lists the types. Type MOTES
 EARTH, for example, to see where to get earth motes and what they fund.
 Potion brewing, golem crafting and magical equipment bonuses spend motes.
+
+To trade motes, use CRAFTMATERIALS UNSTORE 5 EARTH and GIVE BUNDLE <player>.
+The recipient uses CRAFTMATERIALS STORE BUNDLE. See HELP CRAFT-MATERIALS.
 
 Type HARVEST in the wilderness to see local resources. For a direct yield,
 use HARVEST CLAY for earth, HARVEST WATER for water, GATHER HERBS for
