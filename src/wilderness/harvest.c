@@ -12,6 +12,7 @@
 #include "core/constants.h"
 #include "craft/crafting_new.h"
 #include "craft/craft.h"
+#include "character/rol_feats.h"
 #include "core/db.h"
 #include "events/domain_event_world.h"
 #include "config/harvest_vnums.h"
@@ -580,7 +581,7 @@ static bool harvest_recheck(struct char_data *ch, void *target, void *context)
           wilderness_material_refusal(ch, harvest->material) == NULL);
 }
 
-/** @brief The rank an attempt rolls with: ability, proficient talent, and the Miner feat. */
+/** @brief The rank an attempt rolls with: ability, proficient talent, camp, and the Miner feat. */
 static int harvest_rank(struct char_data *ch, int category, int skill)
 {
   int rank = get_craft_roll_value(ch, skill) + get_proficient_talent_bonus(ch, skill);
@@ -589,6 +590,8 @@ static int harvest_rank(struct char_data *ch, int category, int skill)
        category == RESOURCE_CRYSTAL) &&
       HAS_FEAT(ch, FEAT_MINER))
     rank += 4;
+  /* The camp bonus is for a d20; five points are worth the same on this d100. */
+  rank += 5 * camp_harvest_bonus(ch, wilderness_harvest_tool_quality(ch) > 0);
   return rank;
 }
 

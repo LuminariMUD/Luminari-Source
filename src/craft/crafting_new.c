@@ -5801,6 +5801,9 @@ static void harvest_complete(struct char_data *ch)
   /* Add proficient talent bonus */
   skill_roll += get_proficient_talent_bonus(ch, skill);
 
+  /* The work could not start without its tool. */
+  skill_roll += camp_harvest_bonus(ch, TRUE);
+
   harvest_level = MAX(1, material_grade(world[IN_ROOM(ch)].harvest_material) * 5);
   dc = HARVEST_BASE_DC + (harvest_level);
 
@@ -7977,7 +7980,7 @@ static struct obj_data *field_station_tool(struct char_data *ch, int station_fla
   return NULL;
 }
 
-/* Tell a camper which stations their tools set up at the improved camp. */
+/* Tell a camper what their tools set up at the improved camp. */
 void show_field_workshop(struct char_data *ch)
 {
   static const int crafts[] = {ABILITY_CRAFT_WEAPONSMITHING, ABILITY_CRAFT_LEATHERWORKING,
@@ -7992,6 +7995,8 @@ void show_field_workshop(struct char_data *ch)
     if ((tool = field_station_tool(ch, get_required_crafting_station(crafts[i]))) != NULL)
       send_to_char(ch, "  %s, using %s\r\n", get_crafting_station_name(crafts[i]),
                    GET_OBJ_SHORT(tool));
+  if (wilderness_harvest_tool_quality(ch) > 0)
+    send_to_char(ch, "  your harvest tools, for harvesting here\r\n");
 }
 
 /* What the station here with an ITEM_CRAFTING_* flag adds to work that uses it: zero when there is

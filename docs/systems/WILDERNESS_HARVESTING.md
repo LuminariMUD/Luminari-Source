@@ -85,6 +85,21 @@ Poor through Legendary quality, with the tool floor applied.
 The pre-merge quality ladder (`wilderness_harvest_material()`) is retained only
 as the frozen compatibility reader for old holdings.
 
+## Improved camp bonus
+
+`camp_harvest_bonus()` (`src/character/rol_feats.c`, issue #216) is +1 for a
+d20 roll. `harvest_rank()` counts it five times, since a wilderness attempt
+rolls a d100. A character has it from either source, and the two do not add up:
+
+- the `SKILL_CAMP_REST` affect, which anyone resting at an improved camp gets
+  from `camp_rest_tick()`. It lasts 100 rounds (ten minutes) after the rest, in
+  any room;
+- working in a room with an improved camp, with the improved camp feat and any
+  harvest tool.
+
+Room harvesting (`harvest_complete()`) adds the +1 to its d20. Zone nodes make
+no roll, so the bonus does not apply to them.
+
 ## Zone nodes and wilderness spots
 
 Both paths credit the same balances and train the same harvest abilities, and both pay

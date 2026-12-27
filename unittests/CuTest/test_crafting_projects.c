@@ -3024,6 +3024,47 @@ void Test_field_workshop_serves_the_stations_its_tools_set_up(CuTest *tc)
   CuAssertTrue(tc, finished);
 }
 
+/** Harvesting beside an improved camp gains only with the feat and a harvest tool, and a rested
+ * camper gains no more than that (issue 216). */
+void Test_field_workshop_aids_harvesting_with_a_harvest_tool(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct affected_type af;
+  struct obj_data tool;
+  int plain, untooled, tooled, unskilled, rested;
+  bool listed;
+
+  craft_project_begin(&f);
+  plain = wilderness_harvest_rank(ch, RESOURCE_WOOD);
+  SET_FEAT(ch, FEAT_IMPROVED_CAMP, 1);
+  SET_BIT(ROOM_AFFECTIONS(0), RAFF_CAMP | RAFF_IMPROVED_CAMP);
+  untooled = wilderness_harvest_rank(ch, RESOURCE_WOOD);
+  clear_object(&tool);
+  tool.item_number = 0;
+  f.object_index[0].vnum = HARVEST_TOOL_FIRST;
+  ch->carrying = &tool;
+  tooled = wilderness_harvest_rank(ch, RESOURCE_WOOD);
+  show_field_workshop(ch);
+  listed = craft_project_output_has(&f, "your harvest tools");
+  new_affect(&af);
+  af.spell = SKILL_CAMP_REST;
+  af.duration = 10;
+  affect_to_char(ch, &af);
+  rested = wilderness_harvest_rank(ch, RESOURCE_WOOD);
+  affect_from_char(ch, SKILL_CAMP_REST);
+  SET_FEAT(ch, FEAT_IMPROVED_CAMP, 0);
+  unskilled = wilderness_harvest_rank(ch, RESOURCE_WOOD);
+  ch->carrying = NULL;
+  craft_project_end(&f);
+
+  CuAssertIntEquals(tc, plain, untooled);
+  CuAssertIntEquals(tc, plain + 5, tooled);
+  CuAssertIntEquals(tc, plain + 5, rested);
+  CuAssertIntEquals(tc, plain, unskilled);
+  CuAssertTrue(tc, listed);
+}
+
 /** Refining names its own station, because smelting rolls mining and mining has none. Work once
  * allocated could be started, and kept going, without the smelter. */
 void Test_refining_needs_and_gains_from_its_own_station(CuTest *tc)

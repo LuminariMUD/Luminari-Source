@@ -5001,6 +5001,11 @@ supply orders, and adds +1 to your skill where a town station adds +2. The two
 do not add up. Crafting projects still need the tool worn; see
 CRAFTING-STATIONS.
 
+With a harvest tool, anyone with the feat also harvests better at an improved
+camp: +5 to a wilderness harvest roll. Anyone at all who rests there, by
+sitting, resting, reclining or sleeping, gets the same bonus for ten minutes
+afterward, wherever they go. Resting longer renews it. The two do not add up.
+
 See also: FEAT INFO IMPROVED CAMP, CRAFTING-STATIONS, SURVEY, HARVEST
           WILDERNESS
 #0
@@ -16308,14 +16313,14 @@ for example GATHER HERBS or MINE CRYSTAL. See MOTES for their yields.
 
 A harvest takes one full round. Nothing is credited until it completes;
 moving, damage, combat, or ACTIVITY CANCEL ends it without reward. The roll is
-your harvest ability rank (plus talents and the Miner feat) against the
-category's difficulty, which rises five points per grade of the material. On
-a success, the material's grade must be within your quality tier for the
-attempt: the highest of the skill roll, the spot's richness band, and your
-best harvest tool. A material above the tier is "beyond your reach" this
-time. A success normally credits two to four units to CRAFTMATERIALS,
-with extra units possible from the roll or an efficient talent. It
-awards 20 + 10 x grade XP to the matching skill: Mining for minerals,
+your harvest ability rank (plus talents, the Miner feat, and the improved camp
+bonus; see CAMP) against the category's difficulty, which rises five points
+per grade of the material. On a success, the material's grade must be within
+your quality tier for the attempt: the highest of the skill roll, the spot's
+richness band, and your best harvest tool. A material above the tier is
+"beyond your reach" this time. A success normally credits two to four units to
+CRAFTMATERIALS, with extra units possible from the roll or an efficient talent.
+It awards 20 + 10 x grade XP to the matching skill: Mining for minerals,
 Forestry for wood, Hunting for game, and Gathering for vegetation.
 A failed material roll or unreachable grade gives 10 skill XP.
 Mote categories pay motes. See MOTES for the yields.
