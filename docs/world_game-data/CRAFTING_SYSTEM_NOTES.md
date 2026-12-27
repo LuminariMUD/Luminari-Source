@@ -71,6 +71,11 @@ wood grade, graded hides, velvet to cotton, burlap to hemp, fossil eggs
 refused), then the material recorded on an `unstore` bundle, then the object
 material. `material_grade()` is the grade table (cotton 4).
 
+`craftmaterials unstore` bundles are `ITEM_PROTOTYPE` objects: value 0 is the
+quantity, value 1 the material id, and value 2 the mote id. Exactly one of the
+two ids is set. These values are saved with the object, so bundles already in
+the world depend on them.
+
 The old wilderness store (`stored_materials[]`, `WMat`/`Mat`) is pending
 migration data only: `craft_migrate_wilderness_holdings()` (CrMg stage 3)
 moves it through the frozen `wilderness_harvest_material()` mapping once,
