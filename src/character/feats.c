@@ -5979,11 +5979,10 @@ void assign_feats(void)
         "your camps aid crafting and harvesting",
         "The camps you pitch are improved camps, which characters with this feat can use as a "
         "field workshop.  Each crafting tool you carry or wear sets up the station its craft "
-        "uses, a forge also smelts, and a carpentry table needs no tool.  Work there gets a +1 "
-        "bonus, less than the +2 of a proper crafting station, and the two do not add up.  With a "
-        "harvest tool you also harvest better at the camp.  The tools are not used up.  Anyone "
-        "who rests at an improved camp harvests better for ten minutes afterward, wherever they "
-        "go.");
+        "uses, and a carpentry table needs no tool.  Work there gets a +1 bonus, less than the +2 "
+        "of a proper crafting station, and the two do not add up.  With a harvest tool you also "
+        "harvest better at the camp.  The tools are not used up.  Anyone who rests at an improved "
+        "camp harvests better for ten minutes afterward, wherever they go.");
   feato(FEAT_GARROTE, "garrote", TRUE, TRUE, FALSE, FEAT_TYPE_COMBAT,
         "strangling attack made from concealment",
         "While both sneaking and hiding, and with at least one hand free, you can loop a cord "

@@ -87,9 +87,9 @@ as the frozen compatibility reader for old holdings.
 
 ## Improved camp bonus
 
-`camp_harvest_bonus()` (`src/character/rol_feats.c`, issue #216) is +1 for a
-d20 roll. `harvest_rank()` counts it five times, since a wilderness attempt
-rolls a d100. A character has it from either source, and the two do not add up:
+`camp_harvest_bonus()` (`src/character/rol_feats.c`, issue #216) adds five
+points to `harvest_rank()`, the d100 equal of a field workshop's +1. A character
+has it from either source, and the two do not add up:
 
 - the `SKILL_CAMP_REST` affect, which anyone resting at an improved camp gets
   from `camp_rest_tick()`. It lasts 100 rounds (ten minutes) after the rest, in
@@ -97,8 +97,7 @@ rolls a d100. A character has it from either source, and the two do not add up:
 - working in a room with an improved camp, with the improved camp feat and any
   harvest tool.
 
-Room harvesting (`harvest_complete()`) adds the +1 to its d20. Zone nodes make
-no roll, so the bonus does not apply to them.
+Zone nodes make no roll, so the bonus does not apply to them.
 
 ## Zone nodes and wilderness spots
 

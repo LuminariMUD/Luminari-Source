@@ -276,7 +276,7 @@ void TestRestAtImprovedCampAidsHarvestingElsewhere(CuTest *tc)
   GET_POS(guest) = POS_STANDING;
   process_character_environment_and_recovery(guest);
   CuAssertTrue(tc, !affected_by_spell(guest, SKILL_CAMP_REST));
-  CuAssertIntEquals(tc, 0, camp_harvest_bonus(guest, true));
+  CuAssertIntEquals(tc, plain, wilderness_harvest_rank(guest, RESOURCE_HERBS));
 
   GET_POS(guest) = POS_RESTING;
   process_character_environment_and_recovery(guest);

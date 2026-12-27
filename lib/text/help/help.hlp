@@ -4992,14 +4992,13 @@ IMPROVED CAMP
 The improved camp feat (requires establish camp and 8 ranks of nature) makes
 every camp you pitch an improved camp. Anyone with the feat can use one as a
 field workshop. Each crafting tool you carry or wear sets up the station its
-craft uses, a forge also smelts, and a carpentry table needs no tool. Pitching
-the camp lists what your tools set up. Tools are not used up, and must stay
-out of containers.
+craft uses, and a carpentry table needs no tool. Pitching the camp lists what
+your tools set up. Tools are not used up, and must stay out of containers.
 
-A field workshop counts as the station for crafting, refining, reforging and
-supply orders, and adds +1 to your skill where a town station adds +2. The two
-do not add up. Crafting projects still need the tool worn; see
-CRAFTING-STATIONS.
+A field workshop counts as the station for crafting projects, brewing,
+reforging and supply orders, and adds +1 to your skill where a town station
+adds +2. The two do not add up. Crafting projects still need the tool worn;
+see CRAFTING-STATIONS.
 
 With a harvest tool, anyone with the feat also harvests better at an improved
 camp: +5 to a wilderness harvest roll. Anyone at all who rests there, by
@@ -8483,10 +8482,8 @@ away; see CRAFTING.
 
 STATION BONUS
 Working beside the right station adds +2 to your skill for the roll. This
-applies to crafting projects, to refining at a smelter or loom, and to brewing
-beside an alchemy lab, which is not required to brew. Several stations in one
-room do not add up. Refining needs its station both to allocate the materials
-and to do the work.
+applies to crafting projects, and to brewing beside an alchemy lab, which is
+not required to brew. Several stations in one room do not add up.
 
 The improved camp feat turns a camp into a field workshop that stands in for
 these stations at +1; see CAMP.

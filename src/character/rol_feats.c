@@ -40,6 +40,7 @@
 #include "events/affected_owners.h"
 #include "events/domain_event_world.h"
 #include "craft/crafting_new.h"
+#include "wilderness/harvest.h"
 
 /* the contested check both ends of a tail make */
 #define SHADOW_STEALTH_ROLL(ch) (compute_ability((ch), ABILITY_STEALTH) + d20(ch))
@@ -49,8 +50,8 @@
 #define CAMP_DURATION 300
 /* how long the good of a rest at an improved camp lasts, in combat rounds: ten minutes */
 #define CAMP_REST_DURATION 100
-/* what an improved camp adds to a d20 harvesting roll */
-#define CAMP_HARVEST_BONUS 1
+/* what an improved camp adds to a harvesting roll, which is a d100: as much as +1 on a d20 */
+#define CAMP_HARVEST_BONUS 5
 /* how long a garroted throat stays closed, in combat rounds */
 #define GARROTE_CHOKE_DURATION 2
 /* how long a calmed combatant stays settled, in combat rounds */
@@ -423,10 +424,11 @@ void camp_rest_tick(struct char_data *ch)
 }
 
 /* the harvesting bonus of a recent rest at an improved camp, or of working beside one with the
- * improved camp feat and a harvesting tool; the two do not add up */
-int camp_harvest_bonus(struct char_data *ch, bool has_tool)
+ * improved camp feat and a harvest tool; the two do not add up */
+int camp_harvest_bonus(struct char_data *ch)
 {
-  if (affected_by_spell(ch, SKILL_CAMP_REST) || (has_tool && at_field_workshop(ch)))
+  if (affected_by_spell(ch, SKILL_CAMP_REST) ||
+      (at_field_workshop(ch) && wilderness_harvest_tool_quality(ch) > 0))
     return CAMP_HARVEST_BONUS;
   return 0;
 }

@@ -590,9 +590,7 @@ static int harvest_rank(struct char_data *ch, int category, int skill)
        category == RESOURCE_CRYSTAL) &&
       HAS_FEAT(ch, FEAT_MINER))
     rank += 4;
-  /* The camp bonus is for a d20; five points are worth the same on this d100. */
-  rank += 5 * camp_harvest_bonus(ch, wilderness_harvest_tool_quality(ch) > 0);
-  return rank;
+  return rank + camp_harvest_bonus(ch);
 }
 
 /** @brief Node-style bonus motes accompany material rewards on a natural 100 or one in five. */
