@@ -448,10 +448,12 @@ bool should_refresh_supply_slots(struct char_data *ch);
 bool has_quartermaster_in_room(struct char_data *ch);
 int get_required_crafting_station(int skill);
 const char *get_crafting_station_name(int skill);
-#define CRAFT_STATION_BONUS 2 /* what a station object adds to a craft check made at it */
+#define CRAFT_STATION_BONUS 2        /* what a station object adds to a craft check made at it */
+#define CRAFT_FIELD_WORKSHOP_BONUS 1 /* and an improved camp, in its place */
 int crafting_station_bonus(struct char_data *ch, int skill);
 void show_crafting_station_bonus(struct char_data *ch, int skill);
 bool has_crafting_station_in_room(struct char_data *ch, int skill);
+void show_field_workshop(struct char_data *ch);
 
 // Golem-related functions
 void recover_golem_materials(struct char_data *ch, struct char_data *golem, int recovery_percent);

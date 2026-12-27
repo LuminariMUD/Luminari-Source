@@ -19,6 +19,7 @@ void shadowers_follow(struct char_data *ch, room_rnum was_in, int dir);
 
 /* establish camp: wilderness campsite */
 int camp_recovery_bonus(struct char_data *ch, int gain);
+bool at_field_workshop(struct char_data *ch);
 #ifdef LUMINARI_CUTEST
 void test_camp_create_site(struct char_data *ch);
 #endif

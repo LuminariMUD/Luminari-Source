@@ -33,6 +33,7 @@
 #include "olc/oasis.h"
 #include "character/abilities.h"
 #include "character/feats.h"
+#include "character/rol_feats.h"
 #include "character/class.h"
 #include "olc/improved-edit.h"
 #include "character/talents.h" /* crafting talent system */
@@ -8001,8 +8002,44 @@ const char *get_crafting_station_name(int skill)
   }
 }
 
+/* A carried or worn crafting tool that sets up a skill's station at an improved camp: one made for
+ * any skill that uses the same station. */
+static struct obj_data *field_station_tool(struct char_data *ch, int skill)
+{
+  struct obj_data *obj;
+  int slot, station_flag = get_required_crafting_station(skill);
+
+  for (obj = ch->carrying; obj; obj = obj->next_content)
+    if (GET_OBJ_TYPE(obj) == ITEM_CRAFTING_TOOL &&
+        get_required_crafting_station(GET_OBJ_VAL(obj, 0)) == station_flag)
+      return obj;
+  for (slot = 0; slot < NUM_WEARS; slot++)
+    if ((obj = GET_EQ(ch, slot)) != NULL && GET_OBJ_TYPE(obj) == ITEM_CRAFTING_TOOL &&
+        get_required_crafting_station(GET_OBJ_VAL(obj, 0)) == station_flag)
+      return obj;
+  return NULL;
+}
+
+/* Tell a camper which stations their tools set up at the improved camp. */
+void show_field_workshop(struct char_data *ch)
+{
+  static const int crafts[] = {ABILITY_CRAFT_WEAPONSMITHING, ABILITY_CRAFT_LEATHERWORKING,
+                               ABILITY_CRAFT_TAILORING, ABILITY_CRAFT_JEWELCRAFTING,
+                               ABILITY_CRAFT_ALCHEMY};
+  struct obj_data *tool;
+  size_t i;
+
+  send_to_char(ch, "You lay out a field workshop with what you carry:\r\n  %s\r\n",
+               get_crafting_station_name(ABILITY_CRAFT_WOODWORKING));
+  for (i = 0; i < sizeof(crafts) / sizeof(crafts[0]); i++)
+    if ((tool = field_station_tool(ch, crafts[i])) != NULL)
+      send_to_char(ch, "  %s, using %s\r\n", get_crafting_station_name(crafts[i]),
+                   GET_OBJ_SHORT(tool));
+}
+
 /* What the station a skill uses adds to work with that skill here: zero when the station is not in
- * the room, or the skill has none. */
+ * the room, or the skill has none. An improved camp stands in for a station whose tool the character
+ * has, and for the carpentry table, which has no tool. */
 int crafting_station_bonus(struct char_data *ch, int skill)
 {
   struct obj_data *obj;
@@ -8015,6 +8052,10 @@ int crafting_station_bonus(struct char_data *ch, int skill)
     if (OBJ_FLAGGED(obj, station_flag))
       return CRAFT_STATION_BONUS;
 
+  if (at_field_workshop(ch) &&
+      (station_flag == ITEM_CRAFTING_CARPENTRY_TABLE || field_station_tool(ch, skill) != NULL))
+    return CRAFT_FIELD_WORKSHOP_BONUS;
+
   return 0;
 }
 
@@ -8024,7 +8065,8 @@ void show_crafting_station_bonus(struct char_data *ch, int skill)
   int bonus = crafting_station_bonus(ch, skill);
 
   if (bonus > 0)
-    send_to_char(ch, "Working at the crafting station here adds +%d to your skill.\r\n", bonus);
+    send_to_char(ch, "Working at the %s here adds +%d to your skill.\r\n",
+                 bonus == CRAFT_STATION_BONUS ? "crafting station" : "field workshop", bonus);
 }
 
 /* Check if there's a required crafting station in the room */
