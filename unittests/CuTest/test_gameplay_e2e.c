@@ -16351,3 +16351,73 @@ void Test_gameplay_heal_mount_dragonrider_and_paladin(CuTest *tc)
   CuAssertTrue(tc, last_point);
   CuAssertTrue(tc, rejected);
 }
+
+void Test_gameplay_self_only_spells_cast_on_the_caster(CuTest *tc)
+{
+  static const struct
+  {
+    int spellnum;
+    int class_num;
+  } cases[] = {{SPELL_NATURES_BLESSING, CLASS_RANGER},
+               {SPELL_DARK_WRATH, CLASS_BLACKGUARD},
+               {SPELL_UNHOLY_AURA, CLASS_BLACKGUARD},
+               {SPELL_CAMOUFLAGE, CLASS_WIZARD}};
+  static const char *const targets[] = {"", " self", " ally"};
+  struct restoration_command_fixture f;
+  struct char_data *ch = &f.game.actor;
+  char command[MAX_INPUT_LENGTH], output[MAX_STRING_LENGTH];
+  int saved_arcane_prep = CONFIG_ARCANE_PREP_TIME, saved_divine_prep = CONFIG_DIVINE_PREP_TIME;
+  int spellnum, tick;
+  size_t i, j;
+  bool affected, prepared, on_self;
+
+  for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+  {
+    for (j = 0; j < sizeof(targets) / sizeof(targets[0]); j++)
+    {
+      begin_restoration_command_fixture(tc, &f, LUMINARI_IO_DRIVER_SELECT);
+      if (spell_info[SPELL_ARMOR].name == NULL || spell_info[SPELL_ARMOR].name == unused_spellname)
+        mag_assign_spells();
+      if (class_list[CLASS_WIZARD].name == NULL)
+        load_class_list();
+      spellnum = cases[i].spellnum;
+      if (spell_info[spellnum].min_level[cases[i].class_num] >= LVL_IMMORT)
+        init_spell_levels();
+      on_self = strcmp(targets[j], " ally") != 0;
+      CONFIG_ARCANE_PREP_TIME = CONFIG_DIVINE_PREP_TIME = 1;
+      GET_LEVEL(ch) = 20;
+      GET_CLASS(ch) = cases[i].class_num;
+      CLASS_LEVEL(ch, CLASS_PALADIN) = 0;
+      CLASS_LEVEL(ch, cases[i].class_num) = 20;
+      ch->real_abils.intel = ch->aff_abils.intel = 25;
+      ch->real_abils.wis = ch->aff_abils.wis = 25;
+      ch->real_abils.cha = ch->aff_abils.cha = 25;
+      SET_SKILL(ch, spellnum, 99);
+      collection_add(ch, cases[i].class_num, spellnum, METAMAGIC_NONE, 0, 0);
+
+      snprintf(command, sizeof(command), "cast '%s'%s", spell_info[spellnum].name, targets[j]);
+      command_interpreter(ch, command);
+      for (tick = 0; tick < 20 * PASSES_PER_SEC && IS_CASTING(ch); tick++)
+      {
+        pulse++;
+        event_test_advance();
+      }
+      affected = affected_by_spell(ch, spellnum);
+      prepared = is_spell_in_collection(ch, cases[i].class_num, spellnum, METAMAGIC_NONE);
+      snprintf(output, sizeof(output), "%s: %s", spell_info[spellnum].name, f.descriptor.output);
+
+      while (ch->affected != NULL)
+        affect_remove(ch, ch->affected);
+      clear_collection_by_class(ch, cases[i].class_num);
+      clear_prep_queue_by_class(ch, cases[i].class_num);
+      CONFIG_ARCANE_PREP_TIME = saved_arcane_prep;
+      CONFIG_DIVINE_PREP_TIME = saved_divine_prep;
+      end_restoration_command_fixture(&f);
+
+      CuAssert(tc, output, affected == on_self);
+      CuAssert(tc, output, prepared == !on_self);
+      if (!on_self)
+        CuAssert(tc, output, strstr(output, "You can only cast this spell upon yourself!") != NULL);
+    }
+  }
+}

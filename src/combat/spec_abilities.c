@@ -132,7 +132,7 @@ static void add_unused_special_ability(int specab)
  **  TAR_CHAR_WORLD: PC/NPC in world.
  **  TAR_FIGHT_SELF: If fighting, and no argument, select tar_char as self.
  **  TAR_FIGHT_VICT: If fighting, and no argument, select tar_char as victim (fighting).
- **  TAR_SELF_ONLY : If no argument, select self, if argument check that it IS self.
+ **  TAR_SELF_ONLY : Reject anyone but self. Selects nobody: combine with TAR_CHAR_ROOM.
  **  TAR_NOT_SELF  : Target is anyone else besides self.
  **  TAR_OBJ_INV   : Object in inventory.
  **  TAR_OBJ_ROOM  : Object in room.

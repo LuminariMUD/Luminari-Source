@@ -6603,8 +6603,9 @@ spello(SPELL_IDENTIFY, "!UNUSED!", 0, 0, 0, 0,
          "The imposed tranquility leaves you.", 2, 2, ENCHANTMENT, FALSE);
   spello(SPELL_AGILITY, "agility", 0, 0, 0, POS_FIGHTING, TAR_CHAR_ROOM, FALSE, MAG_MANUAL,
          "Your supernatural agility fades.", 4, 4, TRANSMUTATION, FALSE);
-  spello(SPELL_NATURES_BLESSING, "natures blessing", 0, 0, 0, POS_FIGHTING, TAR_SELF_ONLY, FALSE,
-         MAG_MANUAL, "Nature's blessing leaves you.", 3, 3, ABJURATION, FALSE);
+  spello(SPELL_NATURES_BLESSING, "natures blessing", 0, 0, 0, POS_FIGHTING,
+         TAR_CHAR_ROOM | TAR_SELF_ONLY, FALSE, MAG_MANUAL, "Nature's blessing leaves you.", 3, 3,
+         ABJURATION, FALSE);
   spello(SPELL_SONG_OF_TRAVEL, "song of travel", 0, 0, 0, POS_FIGHTING, TAR_IGNORE, FALSE,
          MAG_MANUAL, "The traveling melody fades from your thoughts.", 3, 3, TRANSMUTATION, FALSE);
   spello(SPELL_SANDBLAST, "sandblast", 0, 0, 0, POS_FIGHTING,
@@ -6740,12 +6741,12 @@ spello(SPELL_IDENTIFY, "!UNUSED!", 0, 0, 0, 0,
          "The fiery fog dims and dissipates.", 2, 2, EVOCATION, FALSE);
   spello(SPELL_HEAL_UNDEAD, "heal undead", 0, 0, 0, POS_FIGHTING, TAR_CHAR_ROOM, FALSE, MAG_MANUAL,
          NULL, 5, 5, NECROMANCY, FALSE);
-  spello(SPELL_DARK_WRATH, "dark wrath", 0, 0, 0, POS_STANDING, TAR_SELF_ONLY, FALSE, MAG_MANUAL,
-         "Your god's dark favor leaves you.", 9, 9, ENCHANTMENT, FALSE);
-  spello(SPELL_UNHOLY_AURA, "unholy aura", 0, 0, 0, POS_FIGHTING, TAR_SELF_ONLY, FALSE, MAG_MANUAL,
-         "The unholy flames around you gutter out.", 10, 10, ENCHANTMENT, FALSE);
-  spello(SPELL_CAMOUFLAGE, "camouflage", 0, 0, 0, POS_FIGHTING, TAR_SELF_ONLY, FALSE, MAG_MANUAL,
-         "Your camouflage falls away.", 7, 7, ILLUSION, FALSE);
+  spello(SPELL_DARK_WRATH, "dark wrath", 0, 0, 0, POS_STANDING, TAR_CHAR_ROOM | TAR_SELF_ONLY,
+         FALSE, MAG_MANUAL, "Your god's dark favor leaves you.", 9, 9, ENCHANTMENT, FALSE);
+  spello(SPELL_UNHOLY_AURA, "unholy aura", 0, 0, 0, POS_FIGHTING, TAR_CHAR_ROOM | TAR_SELF_ONLY,
+         FALSE, MAG_MANUAL, "The unholy flames around you gutter out.", 10, 10, ENCHANTMENT, FALSE);
+  spello(SPELL_CAMOUFLAGE, "camouflage", 0, 0, 0, POS_FIGHTING, TAR_CHAR_ROOM | TAR_SELF_ONLY,
+         FALSE, MAG_MANUAL, "Your camouflage falls away.", 7, 7, ILLUSION, FALSE);
   spello(SPELL_CYCLONE, "cyclone", 0, 0, 0, POS_FIGHTING, TAR_IGNORE, TRUE, MAG_AREAS, NULL, 2, 13,
          EVOCATION, FALSE);
   spello(SPELL_LICH_TOUCH, "lich touch", 0, 0, 0, POS_FIGHTING, TAR_CHAR_ROOM | TAR_FIGHT_VICT,
