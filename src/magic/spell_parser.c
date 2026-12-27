@@ -6921,6 +6921,8 @@ spello(SPELL_IDENTIFY, "!UNUSED!", 0, 0, 0, 0,
   skillo(SKILL_CALM, "calm", ACTIVE_SKILL);
   spello(SKILL_CAMP, "establish camp", 0, 0, 0, 0, 0, 0, 0, "The camp has weathered away.", 0, 0,
          ACTIVE_SKILL, FALSE);
+  spello(SKILL_CAMP_REST, "camp rest", 0, 0, 0, 0, 0, 0, 0,
+         "The good of your rest at camp wears off.", 0, 0, ACTIVE_SKILL, FALSE);
   skillo(SKILL_GARROTE, "garrote", ACTIVE_SKILL);
   skillo(SKILL_ACCOMPANY, "accompany", ACTIVE_SKILL);
   skillo(SKILL_BLOODLUST, "bloodlust", ACTIVE_SKILL);

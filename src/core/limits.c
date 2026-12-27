@@ -501,6 +501,8 @@ void process_character_environment_and_recovery(struct char_data *ch)
   /* mount clean-up */
   mount_cleanup(ch);
 
+  camp_rest_tick(ch);
+
   /* vitals regeneration */
   if (GET_HIT(ch) != GET_MAX_HIT(ch) || GET_MOVE(ch) != GET_MAX_MOVE(ch) ||
       GET_PSP(ch) != GET_MAX_PSP(ch) || AFF_FLAGGED(ch, AFF_POISON) ||

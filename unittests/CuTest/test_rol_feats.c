@@ -24,11 +24,14 @@
 #include "../../src/events/domain_event_world.h"
 #include "../../src/core/handler.h"
 #include "../../src/core/interpreter.h"
+#include "../../src/core/mudlim.h"
 #include "../../src/magic/spells.h"
 #include "../../src/character/class.h"
 #include "../../src/events/mud_event.h"
 #include "../../src/net/protocol.h"
 #include "../../src/character/rol_feats.h"
+#include "../../src/wilderness/harvest.h"
+#include "../../src/wilderness/resource_system.h"
 
 #include <string.h>
 
@@ -247,6 +250,53 @@ void TestImprovedCampIsAFieldWorkshopForTheFeat(CuTest *tc)
   CuAssertIntEquals(tc, 1, (int)affect_update_room_one(&fixture.rooms[0]));
   CuAssertIntEquals(tc, 0, (int)ROOM_AFFECTIONS(0));
   CuAssertTrue(tc, !at_field_workshop(&fixture.lead));
+
+  end_rol_feat_fixture(&fixture);
+}
+
+/* A rest at an improved camp, by anyone, leaves a harvesting bonus that lasts ten minutes away from
+ * it and is renewed, not stacked, by resting on (issue 216). */
+void TestRestAtImprovedCampAidsHarvestingElsewhere(CuTest *tc)
+{
+  struct rol_feat_fixture fixture;
+  struct char_data *guest;
+  int plain, rested, round;
+
+  begin_rol_feat_fixture(&fixture);
+  guest = &fixture.second;
+  plain = wilderness_harvest_rank(guest, RESOURCE_HERBS);
+  test_camp_create_site(&fixture.lead);
+  GET_POS(guest) = POS_RESTING;
+  process_character_environment_and_recovery(guest);
+  CuAssertTrue(tc, !affected_by_spell(guest, SKILL_CAMP_REST));
+  rem_room_aff(fixture.rooms[0].affected_head);
+
+  SET_FEAT(&fixture.lead, FEAT_IMPROVED_CAMP, 1);
+  test_camp_create_site(&fixture.lead);
+  GET_POS(guest) = POS_STANDING;
+  process_character_environment_and_recovery(guest);
+  CuAssertTrue(tc, !affected_by_spell(guest, SKILL_CAMP_REST));
+  CuAssertIntEquals(tc, plain, wilderness_harvest_rank(guest, RESOURCE_HERBS));
+
+  GET_POS(guest) = POS_RESTING;
+  process_character_environment_and_recovery(guest);
+  CuAssertTrue(tc, affected_by_spell(guest, SKILL_CAMP_REST));
+  for (round = 0; round < 40; round++)
+    (void)affect_update_character_one(guest);
+  process_character_environment_and_recovery(guest);
+  CuAssertPtrEquals(tc, NULL, guest->affected->next);
+
+  GET_POS(guest) = POS_STANDING;
+  IN_ROOM(guest) = 1;
+  rested = wilderness_harvest_rank(guest, RESOURCE_HERBS);
+  CuAssertIntEquals(tc, plain + 5, rested);
+  for (round = 0; round < 99; round++)
+    (void)affect_update_character_one(guest);
+  CuAssertTrue(tc, affected_by_spell(guest, SKILL_CAMP_REST));
+  for (round = 0; round < 2; round++)
+    (void)affect_update_character_one(guest);
+  CuAssertTrue(tc, !affected_by_spell(guest, SKILL_CAMP_REST));
+  CuAssertIntEquals(tc, plain, wilderness_harvest_rank(guest, RESOURCE_HERBS));
 
   end_rol_feat_fixture(&fixture);
 }

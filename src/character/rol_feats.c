@@ -40,6 +40,7 @@
 #include "events/affected_owners.h"
 #include "events/domain_event_world.h"
 #include "craft/crafting_new.h"
+#include "wilderness/harvest.h"
 
 /* the contested check both ends of a tail make */
 #define SHADOW_STEALTH_ROLL(ch) (compute_ability((ch), ABILITY_STEALTH) + d20(ch))
@@ -47,6 +48,10 @@
 
 /* how long a camp keeps sheltering its occupants, in combat rounds */
 #define CAMP_DURATION 300
+/* how long the good of a rest at an improved camp lasts, in combat rounds: ten minutes */
+#define CAMP_REST_DURATION 100
+/* what an improved camp adds to a harvesting roll, which is a d100: as much as +1 on a d20 */
+#define CAMP_HARVEST_BONUS 5
 /* how long a garroted throat stays closed, in combat rounds */
 #define GARROTE_CHOKE_DURATION 2
 /* how long a calmed combatant stays settled, in combat rounds */
@@ -383,16 +388,49 @@ static bool camp_location_allowed(struct char_data *ch)
   }
 }
 
+/* resting in a room with the given kind of camp */
+static bool resting_at_camp(struct char_data *ch, long camp)
+{
+  return ch != NULL && VALID_ROOM_RNUM(IN_ROOM(ch)) && GET_POS(ch) >= POS_SLEEPING &&
+         GET_POS(ch) <= POS_SITTING && ROOM_AFFECTED(IN_ROOM(ch), camp);
+}
+
 /* extra hitpoint and movement recovery for anyone resting in a camp room */
 int camp_recovery_bonus(struct char_data *ch, int gain)
 {
-  if (ch == NULL || !VALID_ROOM_RNUM(IN_ROOM(ch)))
-    return 0;
+  return resting_at_camp(ch, RAFF_CAMP) ? gain / 2 : 0;
+}
 
-  if (GET_POS(ch) < POS_SLEEPING || GET_POS(ch) > POS_SITTING)
-    return 0;
+/* anyone resting at an improved camp harvests better for a while after leaving it */
+void camp_rest_tick(struct char_data *ch)
+{
+  struct affected_type af, *rest;
 
-  return ROOM_AFFECTED(IN_ROOM(ch), RAFF_CAMP) ? gain / 2 : 0;
+  if (IS_NPC(ch) || !resting_at_camp(ch, RAFF_IMPROVED_CAMP))
+    return;
+
+  for (rest = ch->affected; rest != NULL; rest = rest->next)
+    if (rest->spell == SKILL_CAMP_REST)
+    {
+      rest->duration = CAMP_REST_DURATION;
+      return;
+    }
+
+  new_affect(&af);
+  af.spell = SKILL_CAMP_REST;
+  af.duration = CAMP_REST_DURATION;
+  affect_to_char(ch, &af);
+  send_to_char(ch, "Resting at this well-kept camp readies you for harvesting.\r\n");
+}
+
+/* the harvesting bonus of a recent rest at an improved camp, or of working beside one with the
+ * improved camp feat and a harvest tool; the two do not add up */
+int camp_harvest_bonus(struct char_data *ch)
+{
+  if (affected_by_spell(ch, SKILL_CAMP_REST) ||
+      (at_field_workshop(ch) && wilderness_harvest_tool_quality(ch) > 0))
+    return CAMP_HARVEST_BONUS;
+  return 0;
 }
 
 /* an improved camp is a workshop for anyone who knows how to run one, not only its builder: a room
@@ -941,6 +979,8 @@ ACMD(do_accompany)
 #undef SHADOW_STEALTH_ROLL
 #undef SHADOW_NOTICE_ROLL
 #undef CAMP_DURATION
+#undef CAMP_REST_DURATION
+#undef CAMP_HARVEST_BONUS
 #undef GARROTE_CHOKE_DURATION
 #undef CALM_DURATION
 #undef MAX_ACCOMPANIMENT_BONUS

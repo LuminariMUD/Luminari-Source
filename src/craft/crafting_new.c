@@ -8020,7 +8020,7 @@ static struct obj_data *field_station_tool(struct char_data *ch, int skill)
   return NULL;
 }
 
-/* Tell a camper which stations their tools set up at the improved camp. */
+/* Tell a camper what their tools set up at the improved camp. */
 void show_field_workshop(struct char_data *ch)
 {
   static const int crafts[] = {ABILITY_CRAFT_WEAPONSMITHING, ABILITY_CRAFT_LEATHERWORKING,
@@ -8035,6 +8035,8 @@ void show_field_workshop(struct char_data *ch)
     if ((tool = field_station_tool(ch, crafts[i])) != NULL)
       send_to_char(ch, "  %s, using %s\r\n", get_crafting_station_name(crafts[i]),
                    GET_OBJ_SHORT(tool));
+  if (wilderness_harvest_tool_quality(ch) > 0)
+    send_to_char(ch, "  your harvest tools, for wilderness harvesting here\r\n");
 }
 
 /* What the station a skill uses adds to work with that skill here: zero when the station is not in
