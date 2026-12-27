@@ -750,35 +750,6 @@ void Test_artificer_brews_emulated_spells_without_slots(CuTest *tc)
   CuAssertTrue(tc, haste_started);
 }
 
-/* The affects display counted fifteen rounds to the minute, but a round lasts six seconds, so a ten
- * minute effect showed as six minutes. */
-void Test_affects_display_shows_durations_in_real_time(CuTest *tc)
-{
-  static const int durations[] = {8, 99, 599};
-  static const char *const shown[] = {"[ 9 rounds  ]", "[10 minutes ]", "[ 1 hour    ]"};
-  struct artificer_fixture f;
-  struct char_data *ch = &f.ch;
-  struct affected_type af;
-  bool found[3];
-  size_t i;
-
-  begin_artificer(&f, 1);
-  for (i = 0; i < 3; i++)
-  {
-    new_affect(&af);
-    af.spell = SPELL_MAGE_ARMOR;
-    af.duration = durations[i];
-    affect_to_char(ch, &af);
-    perform_affects(ch, ch);
-    found[i] = strstr(f.descriptor.output, shown[i]) != NULL;
-    affect_from_char(ch, SPELL_MAGE_ARMOR);
-  }
-  end_artificer(&f);
-
-  for (i = 0; i < 3; i++)
-    CuAssertTrue(tc, found[i]);
-}
-
 /* The completed brew rechecked spell slots too, so an emulated potion always came to nothing. */
 void Test_artificer_brew_completion_needs_no_slot(CuTest *tc)
 {
@@ -965,4 +936,33 @@ void Test_artificer_device_save_keeps_broken_and_penalty(CuTest *tc)
   CuAssertIntEquals(tc, 0, old_result);
   CuAssertIntEquals(tc, 0, old_penalty);
   CuAssertTrue(tc, !old_broken);
+}
+
+/* The affects display counted fifteen rounds to the minute, but a round lasts six seconds, so a ten
+ * minute effect showed as six minutes. */
+void Test_affects_display_shows_durations_in_real_time(CuTest *tc)
+{
+  static const int durations[] = {8, 99, 599};
+  static const char *const shown[] = {"[ 9 rounds  ]", "[10 minutes ]", "[ 1 hour    ]"};
+  struct artificer_fixture f;
+  struct char_data *ch = &f.ch;
+  struct affected_type af;
+  bool found[3];
+  size_t i;
+
+  begin_artificer(&f, 1);
+  for (i = 0; i < 3; i++)
+  {
+    new_affect(&af);
+    af.spell = SPELL_MAGE_ARMOR;
+    af.duration = durations[i];
+    affect_to_char(ch, &af);
+    perform_affects(ch, ch);
+    found[i] = strstr(f.descriptor.output, shown[i]) != NULL;
+    affect_from_char(ch, SPELL_MAGE_ARMOR);
+  }
+  end_artificer(&f);
+
+  for (i = 0; i < 3; i++)
+    CuAssertTrue(tc, found[i]);
 }
