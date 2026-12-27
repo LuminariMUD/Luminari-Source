@@ -8464,10 +8464,8 @@ away; see CRAFTING.
 
 STATION BONUS
 Working beside the right station adds +2 to your skill for the roll. This
-applies to crafting projects, to refining at a smelter or loom, and to brewing
-beside an alchemy lab, which is not required to brew. Several stations in one
-room do not add up. Refining needs its station both to allocate the materials
-and to do the work.
+applies to crafting projects, and to brewing beside an alchemy lab, which is
+not required to brew. Several stations in one room do not add up.
 
 See also: CRAFTING, CRAFT-TOOLS, CRAFT-MATERIALS, CRAFT-TRAINER, SUPPLYORDER
 #0

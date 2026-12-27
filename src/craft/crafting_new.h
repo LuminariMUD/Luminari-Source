@@ -449,8 +449,8 @@ bool has_quartermaster_in_room(struct char_data *ch);
 int get_required_crafting_station(int skill);
 const char *get_crafting_station_name(int skill);
 #define CRAFT_STATION_BONUS 2 /* what a station object adds to a craft check made at it */
-int crafting_station_bonus(struct char_data *ch, int station_flag);
-void show_crafting_station_bonus(struct char_data *ch, int station_flag);
+int crafting_station_bonus(struct char_data *ch, int skill);
+void show_crafting_station_bonus(struct char_data *ch, int skill);
 bool has_crafting_station_in_room(struct char_data *ch, int skill);
 
 // Golem-related functions

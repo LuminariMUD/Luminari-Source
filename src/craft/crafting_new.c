@@ -3337,7 +3337,7 @@ bool is_wearing_tool_for_crafting_ability(struct char_data *ch, int ability)
 static int get_craft_check_modifier(struct char_data *ch, int skill)
 {
   int modifier = get_craft_roll_value(ch, skill) + get_proficient_talent_bonus(ch, skill) +
-                 crafting_station_bonus(ch, get_required_crafting_station(skill));
+                 crafting_station_bonus(ch, skill);
 
   if (HAS_FEAT(ch, FEAT_CRAFT_WONDEROUS_ITEM) &&
       GET_CRAFT(ch).crafting_item_type == CRAFT_TYPE_MISC)
@@ -3764,7 +3764,7 @@ bool create_craft_skill_check(struct char_data *ch, struct obj_data *obj, int sk
     return FALSE;
   }
 
-  show_crafting_station_bonus(ch, get_required_crafting_station(skill));
+  show_crafting_station_bonus(ch, skill);
 
   /* critical failure. The whole project is lost, as a success would consume it. */
   if (roll == 1)
@@ -5696,7 +5696,7 @@ static int refining_recipe_for_result(int material)
 
 void craft_refine_complete(struct char_data *ch)
 {
-  int roll, dc, skill, skill_type, station, num = 0, recipe;
+  int roll, dc, skill, skill_type, num = 0, recipe;
 
   recipe = refining_recipe_for_result(GET_CRAFT(ch).refining_result[0]);
   if (recipe == 0 || GET_CRAFT(ch).refining_result[1] == 0)
@@ -5713,10 +5713,6 @@ void craft_refine_complete(struct char_data *ch)
   /* Add proficient talent bonus */
   skill += get_proficient_talent_bonus(ch, skill_type);
 
-  /* Refining names its own station: smelting rolls mining, which has none. */
-  station = refining_recipes[recipe].crafting_station_flag;
-  skill += crafting_station_bonus(ch, station);
-
   num = GET_CRAFT(ch).refining_result[1];
 
   if ((20 + skill) < dc)
@@ -5725,9 +5721,7 @@ void craft_refine_complete(struct char_data *ch)
     craft_reset_sections(ch, CR_RESET_REFINE, TRUE, TRUE);
     return;
   }
-
-  show_crafting_station_bonus(ch, station);
-  if (roll == 1)
+  else if (roll == 1)
   {
     send_to_char(ch, "\tM[CRITICAL FAILURE]\tn You rolled a natural 1! Your refining attempt "
                      "failed and you lost your materials.\r\n");
@@ -6166,7 +6160,8 @@ static void newcraft_refine(struct char_data *ch, const char *argument)
 {
   char arg1[50], arg2[50], output[200];
   int i = 0, recipe = 0, material = 0;
-  bool fail = FALSE;
+  struct obj_data *obj;
+  bool fail = FALSE, station = FALSE;
 
   two_arguments(argument, arg1, sizeof(arg1), arg2, sizeof(arg2));
 
@@ -6264,7 +6259,16 @@ static void newcraft_refine(struct char_data *ch, const char *argument)
       }
     }
 
-    if (crafting_station_bonus(ch, refining_recipes[recipe].crafting_station_flag) == 0)
+    for (obj = world[IN_ROOM(ch)].contents; obj; obj = obj->next_content)
+    {
+      if (OBJ_FLAGGED(obj, refining_recipes[recipe].crafting_station_flag))
+      {
+        station = TRUE;
+        break;
+      }
+    }
+
+    if (!station)
     {
       send_to_char(ch, "You need a %.*s in the room with you.\r\n", 9,
                    extra_bits[refining_recipes[recipe].crafting_station_flag] + 9);
@@ -6421,10 +6425,12 @@ static void newcraft_refine(struct char_data *ch, const char *argument)
     if (craft_project_holds_supply_order(ch))
       return;
 
-    if (crafting_station_bonus(ch, refining_recipes[recipe].crafting_station_flag) == 0)
+    // Check if the player is in a room with the required crafting station
+    int skill = refining_recipes[recipe].skill;
+    if (!has_crafting_station_in_room(ch, skill))
     {
-      send_to_char(ch, "You need a %.*s in the room with you.\r\n", 9,
-                   extra_bits[refining_recipes[recipe].crafting_station_flag] + 9);
+      send_to_char(ch, "You need to be in a room with %s to refine this material.\r\n",
+                   get_crafting_station_name(skill));
       return;
     }
 
@@ -6896,9 +6902,8 @@ static bool craft_activity_recheck(struct char_data *ch, void *target, void *con
   if (method == SCMD_NEWCRAFT_CREATE || method == SCMD_NEWCRAFT_SUPPLYORDER)
     return has_crafting_station_in_room(ch, get_craft_project_skill(ch));
   if (method == SCMD_NEWCRAFT_REFINE)
-    return crafting_station_bonus(
-               ch, refining_recipes[refining_recipe_for_result(GET_CRAFT(ch).refining_result[0])]
-                       .crafting_station_flag) > 0;
+    return has_crafting_station_in_room(
+        ch, refining_recipes[refining_recipe_for_result(GET_CRAFT(ch).refining_result[0])].skill);
   return true;
 }
 
@@ -7956,13 +7961,14 @@ const char *get_crafting_station_name(int skill)
   }
 }
 
-/* What the station here with an ITEM_CRAFTING_* flag adds to work that uses it: zero when there is
- * no such station, or the flag is -1 for work that needs none. */
-int crafting_station_bonus(struct char_data *ch, int station_flag)
+/* What the station a skill uses adds to work with that skill here: zero when the station is not in
+ * the room, or the skill has none. */
+int crafting_station_bonus(struct char_data *ch, int skill)
 {
   struct obj_data *obj;
+  int station_flag = get_required_crafting_station(skill);
 
-  if (!ch || IN_ROOM(ch) == NOWHERE || station_flag < 0)
+  if (!ch || IN_ROOM(ch) == NOWHERE || station_flag == -1)
     return 0;
 
   for (obj = world[IN_ROOM(ch)].contents; obj; obj = obj->next_content)
@@ -7973,9 +7979,9 @@ int crafting_station_bonus(struct char_data *ch, int station_flag)
 }
 
 /* Tell the player what the station adds to the check about to be shown. */
-void show_crafting_station_bonus(struct char_data *ch, int station_flag)
+void show_crafting_station_bonus(struct char_data *ch, int skill)
 {
-  int bonus = crafting_station_bonus(ch, station_flag);
+  int bonus = crafting_station_bonus(ch, skill);
 
   if (bonus > 0)
     send_to_char(ch, "Working at the crafting station here adds +%d to your skill.\r\n", bonus);
@@ -7984,12 +7990,10 @@ void show_crafting_station_bonus(struct char_data *ch, int station_flag)
 /* Check if there's a required crafting station in the room */
 bool has_crafting_station_in_room(struct char_data *ch, int skill)
 {
-  int required_flag = get_required_crafting_station(skill);
-
   if (!ch || IN_ROOM(ch) == NOWHERE)
     return FALSE;
 
-  return required_flag == -1 || crafting_station_bonus(ch, required_flag) > 0;
+  return get_required_crafting_station(skill) == -1 || crafting_station_bonus(ch, skill) > 0;
 }
 
 void complete_supply_order(struct char_data *ch)
