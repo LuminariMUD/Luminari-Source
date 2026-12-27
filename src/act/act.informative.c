@@ -3186,15 +3186,15 @@ void perform_affects(struct char_data *ch, struct char_data *k)
   {
     for (aff = k->affected; aff; aff = aff->next)
     {
-      if (aff->duration + 1 >= 900)
-      { // how many rounds in an hour?
-        snprintf(buf, sizeof(buf), "[%2d hour%s   ] ", (int)((aff->duration + 1) / 900),
-                 ((int)((aff->duration + 1) / 900) > 1 ? "s" : " "));
+      if (aff->duration + 1 >= 600)
+      { // rounds of six seconds in an hour
+        snprintf(buf, sizeof(buf), "[%2d hour%s   ] ", (int)((aff->duration + 1) / 600),
+                 ((int)((aff->duration + 1) / 600) > 1 ? "s" : " "));
       }
-      else if (aff->duration + 1 >= 15)
-      { // how many rounds in a minute?
-        snprintf(buf, sizeof(buf), "[%2d minute%s ] ", (int)((aff->duration + 1) / 15),
-                 ((int)((aff->duration + 1) / 15) > 1 ? "s" : " "));
+      else if (aff->duration + 1 >= 10)
+      { // rounds of six seconds in a minute
+        snprintf(buf, sizeof(buf), "[%2d minute%s ] ", (int)((aff->duration + 1) / 10),
+                 ((int)((aff->duration + 1) / 10) > 1 ? "s" : " "));
       }
       else
       { // rounds
