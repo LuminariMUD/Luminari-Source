@@ -765,13 +765,13 @@ void Test_artificer_brews_better_at_an_alchemy_lab(CuTest *tc)
   SET_FEAT(ch, FEAT_ARTIFICER_ITEM_CREATION, 1);
   artificer_starts_brew(&f, SPELL_MAGE_ARMOR);
   if ((found = strstr(f.descriptor.output, marker)) != NULL)
-    plain = atoi(found + strlen(marker));
+    plain = parse_int(found + strlen(marker));
   clear_object(&lab);
   SET_OBJ_FLAG(&lab, ITEM_CRAFTING_ALCHEMY_LAB);
   f.room.contents = &lab;
   artificer_starts_brew(&f, SPELL_MAGE_ARMOR);
   if ((found = strstr(f.descriptor.output, marker)) != NULL)
-    at_lab = atoi(found + strlen(marker));
+    at_lab = parse_int(found + strlen(marker));
 
   SET_ABILITY(ch, ABILITY_CRAFT_ALCHEMY, 30);
   experience = GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY);
