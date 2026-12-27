@@ -3332,11 +3332,12 @@ bool is_wearing_tool_for_crafting_ability(struct char_data *ch, int ability)
   return worn_crafting_tool(ch, ability) != NULL;
 }
 
-/* Everything a craft check adds to the d20: skill rank, proficient talent, and the crafting feat
- * that matches the project type. */
+/* Everything a craft check adds to the d20: skill rank, proficient talent, the skill's station, and
+ * the crafting feat that matches the project type. */
 static int get_craft_check_modifier(struct char_data *ch, int skill)
 {
-  int modifier = get_craft_roll_value(ch, skill) + get_proficient_talent_bonus(ch, skill);
+  int modifier = get_craft_roll_value(ch, skill) + get_proficient_talent_bonus(ch, skill) +
+                 crafting_station_bonus(ch, skill);
 
   if (HAS_FEAT(ch, FEAT_CRAFT_WONDEROUS_ITEM) &&
       GET_CRAFT(ch).crafting_item_type == CRAFT_TYPE_MISC)
@@ -3762,6 +3763,8 @@ bool create_craft_skill_check(struct char_data *ch, struct obj_data *obj, int sk
     send_to_char(ch, "You don't have the skill to craft %s.\r\n", obj->short_description);
     return FALSE;
   }
+
+  show_crafting_station_bonus(ch, skill);
 
   /* critical failure. The whole project is lost, as a success would consume it. */
   if (roll == 1)
@@ -7998,29 +8001,39 @@ const char *get_crafting_station_name(int skill)
   }
 }
 
+/* What the station a skill uses adds to work with that skill here: zero when the station is not in
+ * the room, or the skill has none. */
+int crafting_station_bonus(struct char_data *ch, int skill)
+{
+  struct obj_data *obj;
+  int station_flag = get_required_crafting_station(skill);
+
+  if (!ch || IN_ROOM(ch) == NOWHERE || station_flag == -1)
+    return 0;
+
+  for (obj = world[IN_ROOM(ch)].contents; obj; obj = obj->next_content)
+    if (OBJ_FLAGGED(obj, station_flag))
+      return CRAFT_STATION_BONUS;
+
+  return 0;
+}
+
+/* Tell the player what the station adds to the check about to be shown. */
+void show_crafting_station_bonus(struct char_data *ch, int skill)
+{
+  int bonus = crafting_station_bonus(ch, skill);
+
+  if (bonus > 0)
+    send_to_char(ch, "Working at the crafting station here adds +%d to your skill.\r\n", bonus);
+}
+
 /* Check if there's a required crafting station in the room */
 bool has_crafting_station_in_room(struct char_data *ch, int skill)
 {
-  struct obj_data *obj;
-  int required_flag;
-
   if (!ch || IN_ROOM(ch) == NOWHERE)
     return FALSE;
 
-  required_flag = get_required_crafting_station(skill);
-
-  // If no station required, return TRUE
-  if (required_flag == -1)
-    return TRUE;
-
-  // Check objects in the room
-  for (obj = world[IN_ROOM(ch)].contents; obj; obj = obj->next_content)
-  {
-    if (OBJ_FLAGGED(obj, required_flag))
-      return TRUE;
-  }
-
-  return FALSE;
+  return get_required_crafting_station(skill) == -1 || crafting_station_bonus(ch, skill) > 0;
 }
 
 void complete_supply_order(struct char_data *ch)

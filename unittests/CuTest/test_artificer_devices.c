@@ -750,6 +750,40 @@ void Test_artificer_brews_emulated_spells_without_slots(CuTest *tc)
   CuAssertTrue(tc, haste_started);
 }
 
+/* An alchemy lab adds its station bonus to the brewing roll (issue 216). Experience stops at rank
+ * 32, and counted bonuses toward it: ten artificer levels ended it at rank 26. */
+void Test_artificer_brews_better_at_an_alchemy_lab(CuTest *tc)
+{
+  static const char *const marker = "Alchemy skill check will be: skill(";
+  struct artificer_fixture f;
+  struct char_data *ch = &f.ch;
+  struct obj_data lab;
+  const char *found;
+  int plain = -1, at_lab = -1, experience;
+
+  begin_artificer(&f, 11);
+  SET_FEAT(ch, FEAT_ARTIFICER_ITEM_CREATION, 1);
+  artificer_starts_brew(&f, SPELL_MAGE_ARMOR);
+  if ((found = strstr(f.descriptor.output, marker)) != NULL)
+    plain = parse_int(found + strlen(marker));
+  clear_object(&lab);
+  SET_OBJ_FLAG(&lab, ITEM_CRAFTING_ALCHEMY_LAB);
+  f.room.contents = &lab;
+  artificer_starts_brew(&f, SPELL_MAGE_ARMOR);
+  if ((found = strstr(f.descriptor.output, marker)) != NULL)
+    at_lab = parse_int(found + strlen(marker));
+
+  SET_ABILITY(ch, ABILITY_CRAFT_ALCHEMY, 30);
+  experience = GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY);
+  test_brew_resolve(ch, SPELL_MAGE_ARMOR, 1, 38, 1000, false, CRAFTING_MOTE_WATER, 4, 20);
+  experience = GET_CRAFT_SKILL_EXP(ch, ABILITY_CRAFT_ALCHEMY) - experience;
+  end_artificer(&f);
+
+  CuAssertTrue(tc, plain >= 0);
+  CuAssertIntEquals(tc, plain + CRAFT_STATION_BONUS, at_lab);
+  CuAssertTrue(tc, experience > 0);
+}
+
 /* The completed brew rechecked spell slots too, so an emulated potion always came to nothing. */
 void Test_artificer_brew_completion_needs_no_slot(CuTest *tc)
 {

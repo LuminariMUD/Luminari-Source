@@ -2994,6 +2994,54 @@ void Test_refine_work_leaves_a_staged_item_project(CuTest *tc)
   CuAssertIntEquals(tc, 0, disturbed);
 }
 
+/** The skill total a craft check prints, from attempts whose die shows neither a 1 nor a 20. */
+static int craft_project_rolled_skill(struct craft_project_fixture *f)
+{
+  static const char *const marker = "your skill in weaponsmithing of ";
+  const char *found = NULL;
+  int attempt;
+
+  for (attempt = 0; attempt < 200 && found == NULL; attempt++)
+  {
+    craft_project_reset_output(f);
+    (void)create_craft_skill_check(&f->ch, &f->hammer, ABILITY_CRAFT_WEAPONSMITHING, "craft", 0, 1,
+                                   0);
+    found = strstr(f->descriptor.output, marker);
+  }
+  return found != NULL ? parse_int(found + strlen(marker)) : -1;
+}
+
+/** A station gives its bonus to the checks of the skills that use it, and only while it is in the
+ * room (issue 216). */
+void Test_craft_station_adds_its_bonus_to_matching_checks(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  int forge, loom, none, with_station, without_station;
+  bool told, silent;
+
+  craft_project_begin(&f);
+  f.hammer.short_description = CuMutableString("a hammer");
+  forge = crafting_station_bonus(ch, ABILITY_CRAFT_WEAPONSMITHING);
+  loom = crafting_station_bonus(ch, ABILITY_CRAFT_TAILORING);
+  none = crafting_station_bonus(ch, ABILITY_HARVEST_MINING);
+  with_station = craft_project_rolled_skill(&f);
+  told = craft_project_output_has(&f, "crafting station here adds +2");
+
+  f.room.contents = NULL;
+  without_station = craft_project_rolled_skill(&f);
+  silent = !craft_project_output_has(&f, "crafting station here");
+  craft_project_end(&f);
+
+  CuAssertIntEquals(tc, CRAFT_STATION_BONUS, forge);
+  CuAssertIntEquals(tc, 0, loom);
+  CuAssertIntEquals(tc, 0, none);
+  CuAssertIntEquals(tc, 20 + CRAFT_STATION_BONUS, with_station);
+  CuAssertIntEquals(tc, 20, without_station);
+  CuAssertTrue(tc, told);
+  CuAssertTrue(tc, silent);
+}
+
 /** Resizing is separate work too: its completion, and a natural 1 on it, lose only the resize
  * allocation and never a staged item project. */
 void Test_resize_work_leaves_a_staged_item_project(CuTest *tc)

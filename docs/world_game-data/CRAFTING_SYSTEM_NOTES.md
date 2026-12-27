@@ -46,6 +46,12 @@ material is hides use leatherworking (issue #221): a tannery and a
 leatherworking tool, worn in the skinning knife slot that leatherworking shares
 with hunting. Cloth variants use tailoring, even those that take one hide.
 
+A station object also helps the work done at it (issue #216).
+`crafting_station_bonus()` looks in the room for the station a skill uses and
+returns `CRAFT_STATION_BONUS` (+2) or zero, so the same call answers whether the
+station is present. Projects use the station of their skill, and brewing uses the
+alchemy lab, which stays optional.
+
 The legacy kit skills (slots 2071 to 2085) have no definitions, registrations,
 or notch cases. `craft_migrate_legacy_skills()` in `crafting_new.c` converts
 them once per character (CrMg stage 1): a value at or
