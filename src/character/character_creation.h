@@ -33,6 +33,7 @@ bool character_creation_finish_checked(struct char_data *ch);
 
 /** Ask for the initial screen-reader choice and enter its unsaved creation state. */
 void character_creation_screen_reader_prompt(struct descriptor_data *d);
+const char *character_creation_reader_confirmation(const struct char_data *ch);
 
 bool character_creation_can_back(const struct descriptor_data *d);
 bool character_creation_back(struct descriptor_data *d);

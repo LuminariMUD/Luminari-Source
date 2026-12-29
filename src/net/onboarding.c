@@ -85,8 +85,9 @@ static const struct onboarding_screen_info onboarding_screens[] = {
     {CON_NAME_CNFRM, "name-confirm", "character-creation", "Confirm the name",
      "Did you spell that name the way you meant to?", "confirm", FALSE,
      WEB_ONBOARDING_PROTOCOL_VERSION},
-    {CON_SCREEN_READER, "screen-reader", "character-creation", "Screen-reader output",
-     "Hide automatic ASCII maps and repeated gameplay prompts? Room text remains available.",
+    {CON_SCREEN_READER, "screen-reader", "character-creation", "Screen-reader mode",
+     "Screen-reader mode is for software that reads the game aloud. It hides the status prompt "
+     "showing your hit points and movement, and automatic ASCII maps. If unsure, choose no.",
      "choice", FALSE, WEB_ONBOARDING_PROTOCOL_VERSION_MAX},
     {CON_QSEX, "sex", "character-creation", "Choose an identity",
      "Select the sex your character is recorded as.", "choice", FALSE,
@@ -4206,11 +4207,12 @@ static void build_choices(struct json_writer *w, struct descriptor_data *d,
   {
   case CON_SCREEN_READER:
     build_simple_choice(
-        w, "yes", "Yes, use screen-reader output", "yes", "",
-        "Hide automatic maps and gameplay prompts. Change later with screenreader off.");
+        w, "no", "No, use standard output", "no", "",
+        "Show the status prompt and automatic maps. Change later with screenreader on.");
     json_raw(w, ",");
-    build_simple_choice(w, "no", "No, use standard output", "no", "",
-                        "Keep normal displays. Change later with screenreader on.");
+    build_simple_choice(
+        w, "yes", "Yes, use screen-reader mode", "yes", "",
+        "Hide the status prompt and automatic maps. Change later with screenreader off.");
     break;
   case CON_QSEX:
     build_sex_choices(w);
@@ -4339,7 +4341,16 @@ static bool build_state_payload(struct descriptor_data *d,
   json_raw(&writer, ",");
   json_field_string(&writer, "title", screen->title, 100);
   json_raw(&writer, ",");
-  json_field_string(&writer, "prompt", screen->prompt, 200);
+  if (screen->state == CON_QSEX && d->character && d->character->player_specials)
+  {
+    char prompt[201];
+
+    snprintf(prompt, sizeof(prompt), "%s %s", character_creation_reader_confirmation(d->character),
+             screen->prompt);
+    json_field_string(&writer, "prompt", prompt, 200);
+  }
+  else
+    json_field_string(&writer, "prompt", screen->prompt, 200);
   build_screen_help(&writer, d, screen->state);
   json_raw(&writer, ",");
   json_field_string(&writer, "inputKind", screen->input_kind, 16);

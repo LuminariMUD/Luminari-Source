@@ -2797,7 +2797,8 @@ void TestScreenReaderCreationChoiceAndBack(CuTest *tc)
   struct char_data ch;
   struct player_special_data specials;
   char invalid[] = "maybe";
-  char back[] = "back";
+  const char back[] = "{\"v\":2,\"action\":\"back\",\"flowId\":\"42-1000\",\"revision\":7}";
+  const char *yes_choice, *no_choice;
   char yes[] = "yes";
   char no[] = "no";
   char payload[WEB_ONBOARDING_MAX_PAYLOAD + 1];
@@ -2805,11 +2806,18 @@ void TestScreenReaderCreationChoiceAndBack(CuTest *tc)
   CuAssertTrue(tc, init_editor_descriptor(&d, &ch, &specials, CON_SCREEN_READER));
   character_creation_screen_reader_prompt(&d);
   CuAssertPtrNotNull(tc, strstr(d.output, "yes/no"));
+  /* A player who does not need the mode has to learn that yes removes the prompt. */
+  CuAssertPtrNotNull(tc, strstr(d.output, "hides your status prompt"));
+  CuAssertPtrNotNull(tc, strstr(d.output, "If you are not sure, answer no"));
   CuAssertTrue(tc, web_onboarding_build_payload(&d, payload, sizeof(payload)));
   CuAssertPtrNotNull(tc, strstr(payload, "\"screen\":\"screen-reader\""));
   CuAssertPtrNotNull(tc, strstr(payload, "\"persistence\":\"draft\""));
-  CuAssertPtrNotNull(tc, strstr(payload, "\"wireValue\":\"yes\""));
-  CuAssertPtrNotNull(tc, strstr(payload, "\"wireValue\":\"no\""));
+  CuAssertPtrNotNull(tc, strstr(payload, "hit points and movement"));
+  no_choice = strstr(payload, "\"wireValue\":\"no\"");
+  yes_choice = strstr(payload, "\"wireValue\":\"yes\"");
+  CuAssertPtrNotNull(tc, no_choice);
+  CuAssertPtrNotNull(tc, yes_choice);
+  CuAssertTrue(tc, no_choice < yes_choice);
   CuAssertTrue(tc, json_is_balanced(payload));
 
   nanny(&d, invalid);
@@ -2818,15 +2826,27 @@ void TestScreenReaderCreationChoiceAndBack(CuTest *tc)
   nanny(&d, yes);
   CuAssertIntEquals(tc, CON_QSEX, STATE(&d));
   CuAssertTrue(tc, PRF_FLAGGED(&ch, PRF_SCREEN_READER));
-  nanny(&d, back);
+  CuAssertPtrNotNull(tc, strstr(d.output, "Screen-reader mode is on"));
+  CuAssertPtrEquals(tc, NULL, strstr(d.output, "Screen-reader mode is off"));
+  CuAssertTrue(tc, web_onboarding_build_payload(&d, payload, sizeof(payload)));
+  CuAssertPtrNotNull(tc, strstr(payload, "Screen-reader mode is on"));
+  CuAssertPtrNotNull(tc, strstr(payload, "\"back\""));
+  web_onboarding_handle_action_at_for_test(&d, back, 1000);
   CuAssertIntEquals(tc, CON_SCREEN_READER, STATE(&d));
   CuAssertTrue(tc, PRF_FLAGGED(&ch, PRF_SCREEN_READER));
+  reset_editor_test_output(&d);
   nanny(&d, no);
   CuAssertIntEquals(tc, CON_QSEX, STATE(&d));
   CuAssertTrue(tc, !PRF_FLAGGED(&ch, PRF_SCREEN_READER));
+  CuAssertPtrNotNull(tc, strstr(d.output, "Screen-reader mode is off"));
+  CuAssertPtrEquals(tc, NULL, strstr(d.output, "Screen-reader mode is on"));
+  CuAssertTrue(tc, web_onboarding_build_payload(&d, payload, sizeof(payload)));
+  CuAssertPtrNotNull(tc, strstr(payload, "Screen-reader mode is off"));
+  CuAssertPtrEquals(tc, NULL, strstr(payload, "Screen-reader mode is on"));
+  nanny(&d, CuMutableString("back"));
+  CuAssertIntEquals(tc, CON_SCREEN_READER, STATE(&d));
   CuAssertTrue(tc, !PRF_FLAGGED(&ch, PRF_SOUND));
 
-  STATE(&d) = CON_SCREEN_READER;
   d.web_onboarding_version = 1;
   CuAssertTrue(tc, !web_onboarding_build_payload(&d, payload, sizeof(payload)));
   cleanup_editor_descriptor(&d);

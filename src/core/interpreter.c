@@ -7736,7 +7736,7 @@ static int perform_dupe_check(struct descriptor_data *d)
            "%s has re-logged in ... disconnecting old socket.", GET_NAME(d->character));
     break;
   case UNSWITCH:
-    write_to_output(d, "Reconnecting to unswitched char.");
+    write_to_output(d, "Reconnecting to unswitched char.\r\n");
     mudlog(NRM, MAX(LVL_IMMORT, GET_INVIS_LEV(d->character)), TRUE, "%s [%s] has reconnected.",
            GET_NAME(d->character), d->host);
     break;
@@ -7744,6 +7744,7 @@ static int perform_dupe_check(struct descriptor_data *d)
     break;
   }
 
+  show_screen_reader_notice(d->character);
   return (1);
 }
 
@@ -8860,7 +8861,8 @@ void nanny(struct descriptor_data *d, char *arg)
       character_creation_screen_reader_prompt(d);
       return;
     }
-    write_to_output(d, "\r\nType back to change screen-reader output.\r\nWhat is your sex (M/F)? ");
+    write_to_output(d, "\r\n%s\r\nType back to change it.\r\nWhat is your sex (M/F)? ",
+                    character_creation_reader_confirmation(d->character));
     STATE(d) = CON_QSEX;
     break;
 
@@ -10255,6 +10257,8 @@ void nanny(struct descriptor_data *d, char *arg)
         send_to_char(d->character, "\r\n\007You could not afford your rent!\r\n"
                                    "Your possesions have been donated to the Salvation Army!\r\n");
       }
+      /* Last, so that it is right where the missing prompt would be. */
+      show_screen_reader_notice(d->character);
       d->has_prompt = 0;
       /* We've updated to 3.1 - some bits might be set wrongly: */
       REMOVE_BIT_AR(PRF_FLAGS(d->character), PRF_BUILDWALK);

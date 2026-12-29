@@ -5,9 +5,11 @@ INSERT INTO help_entries (tag, entry, min_level, auto_generated) VALUES ('SCREEN
 
 Usage: screenreader on | off | status
 
-Character creation asks whether you want screen-reader-friendly output before
-identity selection. Yes hides automatic ASCII maps and repeated gameplay prompts
-from the first room onward. Room descriptions and normal game messages remain.
+Character creation asks whether to turn on screen-reader mode before identity
+selection. It is for software that reads the game aloud; answer no if unsure.
+Yes hides automatic ASCII maps and repeated gameplay prompts from the first room
+onward. Room descriptions and normal game messages remain. While the mode is on,
+the game reminds you each time you enter the world.
 
 The choice is saved with your character. Before the initial character save,
 a disconnected creation attempt starts again and asks the question again.

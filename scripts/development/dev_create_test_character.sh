@@ -178,7 +178,7 @@ expect {
 
 send -- "y\r"
 expect {
-  -re {Would you like screen-reader-friendly output[?]} {}
+  -re {Turn on screen-reader mode[?]} {}
   timeout { fail "screen-reader setup prompt timeout" }
 }
 
@@ -254,6 +254,13 @@ expect {
   -re {Welcome to Luminari} {}
   -re {May your visit here be} {}
   timeout { fail "world entry timeout" }
+}
+if {$env(MUD_CREATE_SCREEN_READER) eq "yes"} {
+  expect {
+    -exact "screenreader off" {}
+    timeout { fail "missing screen-reader reminder on world entry" }
+    eof { fail "connection closed before screen-reader reminder" }
+  }
 }
 
 after 250

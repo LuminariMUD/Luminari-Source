@@ -540,8 +540,11 @@ If a new `.c` file is added, update both `Makefile.am` and `CMakeLists.txt`.
 ## Early screen-reader choice (issue #137)
 
 After name confirmation, `CON_SCREEN_READER` asks a plain yes/no question before
-identity selection. The v2 `screen-reader` choice screen uses wire values `yes`
-and `no`, has draft persistence, and changes `PRF_SCREEN_READER` only. A v1 client
+identity selection. It says what the mode is for, that it hides the status prompt,
+and to answer no when unsure, because players who did not need the mode chose it and
+then reported a missing prompt. The next question repeats the answer. The v2
+`screen-reader` choice screen lists `no` first, uses wire values `yes` and `no`,
+has draft persistence, and changes `PRF_SCREEN_READER` only. A v1 client
 uses the existing terminal fallback. Back from identity returns to the choice
 without clearing it; Start over follows the existing character cleanup path.
 
@@ -550,6 +553,9 @@ Disconnect before that boundary restarts the unsaved creation flow; disconnect
 later resumes the saved creation stage with the preference retained. Initialization
 and recommended preferences preserve the flag. A short status/help introduction
 is emitted after the recommended-preferences save succeeds, before first entry.
+Entry through the menu or required short description, reconnecting to a live
+character, and copyover recovery all show a two-line reminder when the mode is
+on. It names `screenreader off`.
 
 While enabled, the preference overrides automatic map and gameplay prompt output
 without changing the underlying map/prompt bits. Turning it off restores their
