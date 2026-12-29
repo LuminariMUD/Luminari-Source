@@ -2805,6 +2805,9 @@ void TestScreenReaderCreationChoiceAndBack(CuTest *tc)
   CuAssertTrue(tc, init_editor_descriptor(&d, &ch, &specials, CON_SCREEN_READER));
   character_creation_screen_reader_prompt(&d);
   CuAssertPtrNotNull(tc, strstr(d.output, "yes/no"));
+  /* A player who does not need the mode has to learn that yes removes the prompt. */
+  CuAssertPtrNotNull(tc, strstr(d.output, "hides your status prompt"));
+  CuAssertPtrNotNull(tc, strstr(d.output, "If you are not sure, answer no"));
   CuAssertTrue(tc, web_onboarding_build_payload(&d, payload, sizeof(payload)));
   CuAssertPtrNotNull(tc, strstr(payload, "\"screen\":\"screen-reader\""));
   CuAssertPtrNotNull(tc, strstr(payload, "\"persistence\":\"draft\""));
@@ -2818,12 +2821,15 @@ void TestScreenReaderCreationChoiceAndBack(CuTest *tc)
   nanny(&d, yes);
   CuAssertIntEquals(tc, CON_QSEX, STATE(&d));
   CuAssertTrue(tc, PRF_FLAGGED(&ch, PRF_SCREEN_READER));
+  CuAssertPtrNotNull(tc, strstr(d.output, "Screen-reader mode is on"));
+  CuAssertPtrEquals(tc, NULL, strstr(d.output, "Screen-reader mode is off"));
   nanny(&d, back);
   CuAssertIntEquals(tc, CON_SCREEN_READER, STATE(&d));
   CuAssertTrue(tc, PRF_FLAGGED(&ch, PRF_SCREEN_READER));
   nanny(&d, no);
   CuAssertIntEquals(tc, CON_QSEX, STATE(&d));
   CuAssertTrue(tc, !PRF_FLAGGED(&ch, PRF_SCREEN_READER));
+  CuAssertPtrNotNull(tc, strstr(d.output, "Screen-reader mode is off"));
   CuAssertTrue(tc, !PRF_FLAGGED(&ch, PRF_SOUND));
 
   STATE(&d) = CON_SCREEN_READER;

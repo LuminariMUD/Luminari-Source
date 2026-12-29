@@ -178,7 +178,7 @@ expect {
 
 send -- "y\r"
 expect {
-  -re {Would you like screen-reader-friendly output[?]} {}
+  -re {Turn on screen-reader mode[?]} {}
   timeout { fail "screen-reader setup prompt timeout" }
 }
 

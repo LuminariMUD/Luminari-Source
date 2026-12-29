@@ -85,8 +85,9 @@ static const struct onboarding_screen_info onboarding_screens[] = {
     {CON_NAME_CNFRM, "name-confirm", "character-creation", "Confirm the name",
      "Did you spell that name the way you meant to?", "confirm", FALSE,
      WEB_ONBOARDING_PROTOCOL_VERSION},
-    {CON_SCREEN_READER, "screen-reader", "character-creation", "Screen-reader output",
-     "Hide automatic ASCII maps and repeated gameplay prompts? Room text remains available.",
+    {CON_SCREEN_READER, "screen-reader", "character-creation", "Screen-reader mode",
+     "Hide the status prompt and ASCII maps, for software that reads the game aloud? "
+     "If you are not sure, choose no.",
      "choice", FALSE, WEB_ONBOARDING_PROTOCOL_VERSION_MAX},
     {CON_QSEX, "sex", "character-creation", "Choose an identity",
      "Select the sex your character is recorded as.", "choice", FALSE,
@@ -4205,12 +4206,11 @@ static void build_choices(struct json_writer *w, struct descriptor_data *d,
   switch (screen->state)
   {
   case CON_SCREEN_READER:
-    build_simple_choice(
-        w, "yes", "Yes, use screen-reader output", "yes", "",
-        "Hide automatic maps and gameplay prompts. Change later with screenreader off.");
-    json_raw(w, ",");
     build_simple_choice(w, "no", "No, use standard output", "no", "",
-                        "Keep normal displays. Change later with screenreader on.");
+                        "Show the status prompt and maps. Change later with screenreader on.");
+    json_raw(w, ",");
+    build_simple_choice(w, "yes", "Yes, use screen-reader mode", "yes", "",
+                        "Hide the status prompt and maps. Change later with screenreader off.");
     break;
   case CON_QSEX:
     build_sex_choices(w);

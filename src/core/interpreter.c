@@ -8860,7 +8860,12 @@ void nanny(struct descriptor_data *d, char *arg)
       character_creation_screen_reader_prompt(d);
       return;
     }
-    write_to_output(d, "\r\nType back to change screen-reader output.\r\nWhat is your sex (M/F)? ");
+    write_to_output(d,
+                    "\r\nScreen-reader mode is %s. Type back to change it.\r\n"
+                    "What is your sex (M/F)? ",
+                    PRF_FLAGGED(d->character, PRF_SCREEN_READER)
+                        ? "on, so your prompt and maps will be hidden"
+                        : "off");
     STATE(d) = CON_QSEX;
     break;
 
@@ -10255,6 +10260,8 @@ void nanny(struct descriptor_data *d, char *arg)
         send_to_char(d->character, "\r\n\007You could not afford your rent!\r\n"
                                    "Your possesions have been donated to the Salvation Army!\r\n");
       }
+      /* Last, so that it is right where the missing prompt would be. */
+      show_screen_reader_notice(d->character);
       d->has_prompt = 0;
       /* We've updated to 3.1 - some bits might be set wrongly: */
       REMOVE_BIT_AR(PRF_FLAGS(d->character), PRF_BUILDWALK);
