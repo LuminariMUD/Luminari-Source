@@ -69,7 +69,10 @@ In those cases the bare GA is the intended prompt boundary, not visible text.
 Pager and editor prompts still have text in screen-reader mode.
 The prompt fields keep reporting as on while the mode hides them, so `prompt`, `toggle`,
 and the automap toggles call `show_screen_reader_notice()`, and `prefedit` shows the mode
-on its main menu, where R turns it off.
+on its main menu, where R turns it off. Restoring defaults with D keeps the current
+reader mode and turns sound consent off. It enables automap, autokey and autodoor.
+The map stays hidden while reader mode is on. Nohassle, holylight and showvnums
+default to on only for characters above `LVL_IMMORT`.
 
 When a command cannot use its required action, the interpreter queues it and
 sends an acknowledgement. The output handler sends that acknowledgement with a
