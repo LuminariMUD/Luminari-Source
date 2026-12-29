@@ -24,104 +24,55 @@
 #include "character/perks.h"
 
 /* Internal (static) functions */
-static void prefedit_setup(struct descriptor_data *d, struct char_data *vict);
-static bool prefedit_save_to_char(struct descriptor_data *d);
 static void prefedit_disp_main_menu(struct descriptor_data *d);
 static void prefedit_disp_toggles_menu(struct descriptor_data *d);
 static void prefedit_disp_prompt_menu(struct descriptor_data *d);
 static void prefedit_disp_color_menu(struct descriptor_data *d);
 static void prefedit_disp_syslog_menu(struct descriptor_data *d);
 
-/* Note: there is no setup_new, as you can ONLY edit an existing player */
-
-/*       vict is normally = d->character, except when imps edit players */
-static void prefedit_setup(struct descriptor_data *d, struct char_data *vict)
+static void prefedit_apply(struct char_data *vict, const struct prefedit_values_data *values)
 {
-  int i;
-  struct prefs_data *toggles;
-
-  if (!vict)
-    vict = d->character;
-
-  /*. Build a copy of the player's toggles .*/
-  CREATE(toggles, struct prefs_data, 1);
-
-  /* no strings to allocate space for */
-  for (i = 0; i < PR_ARRAY_MAX; i++)
-    toggles->pref_flags[i] = PRF_FLAGS(vict)[i];
-
-  toggles->wimp_level = GET_WIMP_LEV(vict);
-  toggles->page_length = GET_PAGE_LENGTH(vict);
-  toggles->screen_width = GET_SCREEN_WIDTH(vict);
-
-  toggles->ch = vict;
-
-  /*. Attach toggles copy to editors descriptor .*/
-  OLC_PREFS(d) = toggles;
-  OLC_VAL(d) = 0;
-  prefedit_disp_main_menu(d);
+  memcpy(PRF_FLAGS(vict), values->pref_flags, sizeof(values->pref_flags));
+  GET_WIMP_LEV(vict) = values->wimp_level;
+  GET_PAGE_LENGTH(vict) = (ubyte)values->page_length;
+  GET_SCREEN_WIDTH(vict) = (ubyte)values->screen_width;
 }
 
-/** Persist edited preferences, restoring the live values if the checked save fails. */
-static bool prefedit_save_to_char(struct descriptor_data *d)
+/** Reject stale edits before writing. A failed write can still be retried or cancelled. */
+static bool prefedit_save_to_char(struct descriptor_data *d, struct char_data *vict)
 {
-  int i;
-  int previous_flags[PR_ARRAY_MAX];
-  int previous_wimp, previous_page_length, previous_screen_width, previous_blasting;
-  struct char_data *vict;
+  const struct prefs_data *prefs = OLC_PREFS(d);
+  const struct prefedit_values_data *original = &prefs->original;
+  bool pvp_changed = PREFEDIT_FLAGGED(PRF_PVP) != IS_SET_AR(original->pref_flags, PRF_PVP);
+  bool previous_blasting = BLASTING(vict);
 
-  vict = PREFEDIT_GET_CHAR;
-
-  if (vict && vict->desc && IS_PLAYING(vict->desc))
+  /* A player can still use direct commands while staff have the editor open. */
+  if (memcmp(PRF_FLAGS(vict), original->pref_flags, sizeof(original->pref_flags)) != 0 ||
+      GET_WIMP_LEV(vict) != original->wimp_level ||
+      GET_PAGE_LENGTH(vict) != original->page_length ||
+      GET_SCREEN_WIDTH(vict) != original->screen_width ||
+      GET_PVP_TIMER(vict) != prefs->original_pvp_timer || (pvp_changed && !CONFIG_PK_ALLOWED))
   {
-    memcpy(previous_flags, PRF_FLAGS(vict), sizeof(previous_flags));
-    previous_wimp = GET_WIMP_LEV(vict);
-    previous_page_length = GET_PAGE_LENGTH(vict);
-    previous_screen_width = GET_SCREEN_WIDTH(vict);
-    previous_blasting = BLASTING(vict);
+    send_to_char(d->character, "Preferences changed during editing. Nothing saved. "
+                               "Reopen PREFEDIT to review the current settings.\r\n");
+    cleanup_olc(d, CLEANUP_ALL);
+    return FALSE;
+  }
 
-    for (i = 0; i < PR_ARRAY_MAX; i++)
-      PRF_FLAGS(vict)
-    [i] = OLC_PREFS(d)->pref_flags[i];
-
-    GET_WIMP_LEV(vict) = OLC_PREFS(d)->wimp_level;
-    GET_PAGE_LENGTH(vict) = (ubyte)(OLC_PREFS(d)->page_length);
-    GET_SCREEN_WIDTH(vict) = (ubyte)(OLC_PREFS(d)->screen_width);
-
+  prefedit_apply(vict, &prefs->edited);
+  /* The lockout starts when PvP goes live, even after a delayed confirmation or retry. */
+  if (pvp_changed && PRF_FLAGGED(vict, PRF_PVP))
+    GET_PVP_TIMER(vict) = time(NULL);
+  /* A manual blast can start without changing the autoblast preference. */
+  if (PRF_FLAGGED(vict, PRF_AUTOBLAST) != IS_SET_AR(original->pref_flags, PRF_AUTOBLAST))
     BLASTING(vict) = PRF_FLAGGED(vict, PRF_AUTOBLAST);
+  if (save_char_checked(vict, 0))
+    return TRUE;
 
-    if (save_char_checked(vict, 0))
-      return TRUE;
-    memcpy(PRF_FLAGS(vict), previous_flags, sizeof(previous_flags));
-    GET_WIMP_LEV(vict) = previous_wimp;
-    GET_PAGE_LENGTH(vict) = (ubyte)previous_page_length;
-    GET_SCREEN_WIDTH(vict) = (ubyte)previous_screen_width;
-    BLASTING(vict) = previous_blasting;
-    send_to_char(d->character, "Unable to save preferences; previous settings remain.\r\n");
-  }
-  else
-  {
-    if (!vict)
-    {
-      mudlog(BRF, LVL_BUILDER, TRUE, "SYSERR: Unable to save toggles (no vict)");
-      send_to_char(d->character, "Unable to save toggles (no vict)");
-    }
-    else if (!vict->desc)
-    {
-      mudlog(BRF, LVL_BUILDER, TRUE, "SYSERR: Unable to save toggles (no vict descriptor)");
-      send_to_char(d->character, "Unable to save toggles (no vict descriptor)");
-    }
-    else if (!IS_PLAYING(vict->desc))
-    {
-      mudlog(BRF, LVL_BUILDER, TRUE, "SYSERR: Unable to save toggles (vict not playing)");
-      send_to_char(d->character, "Unable to save toggles (vict not playing)");
-    }
-    else
-    {
-      mudlog(BRF, LVL_BUILDER, TRUE, "SYSERR: Unable to save toggles (unknown reason)");
-      send_to_char(d->character, "Unable to save toggles (unknown reason)");
-    }
-  }
+  prefedit_apply(vict, original);
+  GET_PVP_TIMER(vict) = prefs->original_pvp_timer;
+  BLASTING(vict) = previous_blasting;
+  send_to_char(d->character, "Unable to save preferences; previous settings remain.\r\n");
   return FALSE;
 }
 
@@ -192,7 +143,7 @@ static void prefedit_disp_main_menu(struct descriptor_data *d)
                CCNRM(d->character, C_NRM));
 
   /* Imm Prefs */
-  if (GET_LEVEL(PREFEDIT_GET_CHAR) >= LVL_IMMORT)
+  if (GET_LEVEL(vict) >= LVL_IMMORT)
   {
     snprintf(
         syslog_string, sizeof(syslog_string), "%s",
@@ -249,7 +200,7 @@ static void prefedit_extra_disp_toggles_menu(struct descriptor_data *d)
   struct char_data *vict;
 
   /* Set up the required variables and strings */
-  vict = OLC_PREFS(d)->ch;
+  vict = PREFEDIT_GET_CHAR;
 
   /* Top of the menu */
   send_to_char(d->character, "Toggle preferences for %s%-20s\r\n", CBGRN(d->character, C_NRM),
@@ -404,7 +355,7 @@ static void prefedit_disp_toggles_menu(struct descriptor_data *d)
   struct char_data *vict;
 
   /* Set up the required variables and strings */
-  vict = OLC_PREFS(d)->ch;
+  vict = PREFEDIT_GET_CHAR;
 
   /* Top of the menu */
   send_to_char(d->character, "Toggle preferences for %s%-20s\r\n", CBGRN(d->character, C_NRM),
@@ -682,7 +633,24 @@ static void prefedit_disp_syslog_menu(struct descriptor_data *d)
 /** Apply menu edits and keep the editor open when a checked preference save fails. */
 void prefedit_parse(struct descriptor_data *d, char *arg)
 {
+  struct char_data *vict = PREFEDIT_GET_CHAR;
   int number;
+
+  /* The player may have quit or been extracted between menu inputs. */
+  if (!vict || !vict->desc || !IS_PLAYING(vict->desc))
+  {
+    send_to_char(d->character, "That player is no longer available. Nothing saved.\r\n");
+    cleanup_olc(d, CLEANUP_ALL);
+    return;
+  }
+
+  if ((vict != d->character && GET_LEVEL(d->character) < LVL_IMPL) ||
+      OLC_PREFS(d)->target_is_staff != (GET_LEVEL(vict) >= LVL_IMMORT))
+  {
+    send_to_char(d->character, "Editing permissions changed. Nothing saved.\r\n");
+    cleanup_olc(d, CLEANUP_ALL);
+    return;
+  }
 
   switch (OLC_MODE(d))
   {
@@ -691,10 +659,10 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
     {
     case 'y':
     case 'Y':
-      if (!prefedit_save_to_char(d))
+      if (!prefedit_save_to_char(d, vict))
         return;
       mudlog(CMP, LVL_BUILDER, TRUE, "OLC: %s edits toggles for %s", GET_NAME(d->character),
-             GET_NAME(OLC_PREFS(d)->ch));
+             GET_NAME(vict));
       send_to_char(d->character, "Preferences saved.\r\n");
       /*. No strings to save - cleanup all .*/
       cleanup_olc(d, CLEANUP_ALL);
@@ -785,7 +753,7 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
 
       /* Below this point are Imm-only toggles */
     case '1':
-      if (GET_LEVEL(PREFEDIT_GET_CHAR) < LVL_IMMORT)
+      if (GET_LEVEL(vict) < LVL_IMMORT)
       {
         send_to_char(d->character, "%sInvalid choice!%s\r\n", CBRED(d->character, C_NRM),
                      CCNRM(d->character, C_NRM));
@@ -799,7 +767,7 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
       break;
 
     case '2':
-      if (GET_LEVEL(PREFEDIT_GET_CHAR) < LVL_IMMORT)
+      if (GET_LEVEL(vict) < LVL_IMMORT)
       {
         send_to_char(d->character, "%sInvalid choice!%s\r\n", CBRED(d->character, C_NRM),
                      CCNRM(d->character, C_NRM));
@@ -812,7 +780,7 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
       break;
 
     case '3':
-      if (GET_LEVEL(PREFEDIT_GET_CHAR) < LVL_IMMORT)
+      if (GET_LEVEL(vict) < LVL_IMMORT)
       {
         send_to_char(d->character, "%sInvalid choice!%s\r\n", CBRED(d->character, C_NRM),
                      CCNRM(d->character, C_NRM));
@@ -825,7 +793,7 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
       break;
 
     case '4':
-      if (GET_LEVEL(PREFEDIT_GET_CHAR) < LVL_IMMORT)
+      if (GET_LEVEL(vict) < LVL_IMMORT)
       {
         send_to_char(d->character, "%sInvalid choice!%s\r\n", CBRED(d->character, C_NRM),
                      CCNRM(d->character, C_NRM));
@@ -838,7 +806,7 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
       break;
 
     case '5':
-      if (GET_LEVEL(PREFEDIT_GET_CHAR) < LVL_IMMORT)
+      if (GET_LEVEL(vict) < LVL_IMMORT)
       {
         send_to_char(d->character, "%sInvalid choice!%s\r\n", CBRED(d->character, C_NRM),
                      CCNRM(d->character, C_NRM));
@@ -851,7 +819,7 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
       break;
 
     case '6':
-      if (GET_LEVEL(PREFEDIT_GET_CHAR) < LVL_IMMORT)
+      if (GET_LEVEL(vict) < LVL_IMMORT)
       {
         send_to_char(d->character, "%sInvalid choice!%s\r\n", CBRED(d->character, C_NRM),
                      CCNRM(d->character, C_NRM));
@@ -864,7 +832,7 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
       break;
 
     case '7':
-      if (GET_LEVEL(PREFEDIT_GET_CHAR) < LVL_IMMORT)
+      if (GET_LEVEL(vict) < LVL_IMMORT)
       {
         send_to_char(d->character, "%sInvalid choice!%s\r\n", CBRED(d->character, C_NRM),
                      CCNRM(d->character, C_NRM));
@@ -886,12 +854,12 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
 
   case PREFEDIT_PAGELENGTH:
     number = parse_int(arg);
-    OLC_PREFS(d)->page_length = MAX(10, MIN(number, 60));
+    PREFEDIT_GET_PAGELENGTH = MAX(10, MIN(number, 60));
     break;
 
   case PREFEDIT_SCREENWIDTH:
     number = parse_int(arg);
-    OLC_PREFS(d)->screen_width = MAX(40, MIN(number, 120));
+    PREFEDIT_GET_SCREENWIDTH = MAX(40, MIN(number, 120));
     break;
 
   case PREFEDIT_ENCOUNTERS:
@@ -914,7 +882,7 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
 
   case PREFEDIT_WIMPY:
     number = parse_int(arg);
-    OLC_PREFS(d)->wimp_level = MAX(0, MIN(number, 500));
+    PREFEDIT_GET_WIMP_LEV = MAX(0, MIN(number, 500));
     break;
 
   case PREFEDIT_COLOR:
@@ -1255,11 +1223,11 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
         return;
       }
 
-      /* If trying to turn off PvP, check the timer */
-      if (PREFEDIT_FLAGGED(PRF_PVP))
+      /* Only a live opt-in has a cooldown. A draft opt-in can still be undone. */
+      if (PREFEDIT_FLAGGED(PRF_PVP) && IS_SET_AR(OLC_PREFS(d)->original.pref_flags, PRF_PVP))
       {
         time_t current_time = time(0);
-        time_t time_since_enabled = current_time - GET_PVP_TIMER(PREFEDIT_GET_CHAR);
+        time_t time_since_enabled = current_time - OLC_PREFS(d)->original_pvp_timer;
         int minutes_remaining = (int)(15 - (time_since_enabled / 60));
 
         if (time_since_enabled < ((time_t)15 * 60)) /* 15 minutes in seconds */
@@ -1269,11 +1237,6 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
                        minutes_remaining, minutes_remaining != 1 ? "s" : "");
           return;
         }
-      }
-      else
-      {
-        /* Turning PvP on, set the timer */
-        GET_PVP_TIMER(PREFEDIT_GET_CHAR) = time(0);
       }
 
       TOGGLE_BIT_AR(PREFEDIT_GET_FLAGS, PRF_PVP);
@@ -1609,6 +1572,8 @@ ACMD(do_oasis_prefedit)
 {
   struct descriptor_data *d;
   struct char_data *vict;
+  struct domain_entity_handle target;
+  struct prefs_data *prefs;
   char buf1[MAX_STRING_LENGTH] = {'\0'};
   char buf2[MAX_STRING_LENGTH] = {'\0'};
 
@@ -1645,6 +1610,13 @@ ACMD(do_oasis_prefedit)
     return;
   }
 
+  target = domain_event_character_handle(vict);
+  if (!domain_entity_handle_is_valid(target))
+  {
+    send_to_char(ch, "Unable to start the preference editor.\r\n");
+    return;
+  }
+
   /****************************************************************************/
   /** Check that whatever it is isn't already being edited.                  **/
   /****************************************************************************/
@@ -1652,7 +1624,7 @@ ACMD(do_oasis_prefedit)
   {
     if (STATE(d) == CON_PREFEDIT)
     {
-      if (d->olc && OLC_PREFS(d)->ch == vict)
+      if (d->olc && OLC_PREFS(d) && PREFEDIT_GET_CHAR == vict)
       {
         if (ch == vict)
           send_to_char(ch, "Your preferences are currently being edited by %s.\r\n",
@@ -1683,12 +1655,18 @@ ACMD(do_oasis_prefedit)
 
   OLC_NUM(d) = 0;
 
-  /****************************************************************************/
-  /** If this is a new quest, setup a new quest, otherwise setup the       **/
-  /** existing quest.                                                       **/
-  /****************************************************************************/
-  prefedit_setup(d, vict);
-
+  CREATE(prefs, struct prefs_data, 1);
+  prefs->target = target;
+  memcpy(prefs->original.pref_flags, PRF_FLAGS(vict), sizeof(prefs->original.pref_flags));
+  prefs->original.wimp_level = GET_WIMP_LEV(vict);
+  prefs->original.page_length = GET_PAGE_LENGTH(vict);
+  prefs->original.screen_width = GET_SCREEN_WIDTH(vict);
+  prefs->original_pvp_timer = GET_PVP_TIMER(vict);
+  prefs->target_is_staff = GET_LEVEL(vict) >= LVL_IMMORT;
+  prefs->edited = prefs->original;
+  OLC_PREFS(d) = prefs;
+  OLC_VAL(d) = 0;
+  prefedit_disp_main_menu(d);
   STATE(d) = CON_PREFEDIT;
 
   /****************************************************************************/

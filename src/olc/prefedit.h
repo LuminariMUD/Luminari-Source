@@ -12,35 +12,44 @@
 /* Toggle structure held for OLC purposes */
 #include "core/structs.h"
 #include "core/utils.h"
+#include "events/domain_event_world.h"
+
+struct prefedit_values_data
+{
+  int pref_flags[PR_ARRAY_MAX];
+  int wimp_level;
+  int page_length;
+  int screen_width;
+};
 
 struct prefs_data
 {
-  struct char_data *ch;         /* Pointer to char being edited   */
-  int pref_flags[PR_ARRAY_MAX]; /* Copy of player's pref flags    */
-  int wimp_level;               /* Copy of player's wimp level    */
-  int page_length;              /* Copy of player's pagelength    */
-  int screen_width;             /* Copy of player's screenwidth   */
+  struct domain_entity_handle target;
+  bool target_is_staff;
+  time_t original_pvp_timer;
+  struct prefedit_values_data original;
+  struct prefedit_values_data edited;
 };
 
 /* Prefedit utility macros */
 
 /** Get the character being edited */
-#define PREFEDIT_GET_CHAR (OLC_PREFS(d)->ch ? (OLC_PREFS(d)->ch) : (d->character))
+#define PREFEDIT_GET_CHAR domain_event_world_resolve_character(OLC_PREFS(d)->target)
 
 /** Get a pointer to the pref toggles of the character being edited   */
-#define PREFEDIT_GET_FLAGS OLC_PREFS(d)->pref_flags
+#define PREFEDIT_GET_FLAGS OLC_PREFS(d)->edited.pref_flags
 
 /** Get the wimpy level of the character being edited                 */
-#define PREFEDIT_GET_WIMP_LEV OLC_PREFS(d)->wimp_level
+#define PREFEDIT_GET_WIMP_LEV OLC_PREFS(d)->edited.wimp_level
 
 /** Get the page length of the character being edited                 */
-#define PREFEDIT_GET_PAGELENGTH OLC_PREFS(d)->page_length
+#define PREFEDIT_GET_PAGELENGTH OLC_PREFS(d)->edited.page_length
 
 /** Get the screen width of the character being edited                */
-#define PREFEDIT_GET_SCREENWIDTH OLC_PREFS(d)->screen_width
+#define PREFEDIT_GET_SCREENWIDTH OLC_PREFS(d)->edited.screen_width
 
 /** Get one of the flag array elements for the character being edited */
-#define PREFEDIT_GET_FLAG(i) OLC_PREFS(d)->pref_flags[(i)]
+#define PREFEDIT_GET_FLAG(i) PREFEDIT_GET_FLAGS[(i)]
 
 /** Get the state of a flag (on/off) for the character being edited   */
 #define PREFEDIT_FLAGGED(flag) IS_SET_AR(PREFEDIT_GET_FLAGS, (flag))
