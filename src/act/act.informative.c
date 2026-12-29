@@ -8407,8 +8407,7 @@ ACMD(do_toggle)
       /*24*/
       {"autoassist", PRF_AUTOASSIST, 0, "Autoassist disabled.\r\n", "Autoassist enabled.\r\n"},
       /*25*/
-      {"automap", PRF_AUTOMAP, 1, "You will no longer see the mini-map.\r\n",
-       "You will now see a mini-map at the side of room descriptions.\r\n"},
+      {"automap", PRF_AUTOMAP, 1, "Automap disabled.\r\n", "Automap enabled.\r\n"},
       /*26*/
       {"autokey", PRF_AUTOKEY, 0, "You will now have to unlock doors manually before opening.\r\n",
        "You will now automatically unlock doors when opening them (if you have the key).\r\n"},
@@ -8633,6 +8632,7 @@ ACMD(do_toggle)
         ONOFF(PRF_FLAGGED(ch, PRF_GUI_MODE)), ONOFF(PRF_FLAGGED(ch, PRF_NOHINT)),
         ONOFF(PRF_FLAGGED(ch, PRF_AUTOCOLLECT)), ONOFF(PRF_FLAGGED(ch, PRF_RP))
         /*end*/);
+    show_screen_reader_notice(ch);
     return;
   }
 
@@ -8856,6 +8856,8 @@ ACMD(do_toggle)
     send_to_char(ch, "%s", tog_messages[toggle].enable_msg);
   else
     send_to_char(ch, "%s", tog_messages[toggle].disable_msg);
+  if (toggle == SCMD_AUTOMAP)
+    show_screen_reader_notice(ch);
 }
 
 /* new wizhelp function, courtesy of paragon codebase -zusuk */

@@ -61,6 +61,7 @@
 #include "../../src/quest/missions.h"
 #include "../../src/quest/quest.h"
 #include "../../src/movement/movement.h"
+#include "../../src/movement/asciimap.h"
 #include "../../src/movement/door_state.h"
 #include "../../src/wilderness/kdtree.h"
 #include "../../src/wilderness/spatial_audio.h"
@@ -12470,7 +12471,7 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   int result, defaults_result, legacy_result;
   FILE *legacy_file;
   bool restored_reader, restored_sound, retained_map, failure_restored, legacy_defaults;
-  bool defaults_muted, defaults_idempotent, defaults_saved;
+  bool defaults_muted, defaults_idempotent, defaults_saved, prefedit_restored_prompt;
 
   snprintf(name, sizeof(name), "Zzaccess%ld", (long)getpid());
   index[0].name = name;
@@ -12519,6 +12520,18 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   free_char(loaded);
   loaded = new_char();
 
+  /* The menu that shows the prompt settings can also stop reader mode from hiding them. */
+  do_oasis_prefedit(source, "", 0, 0);
+  prefedit_parse(&descriptor, CuMutableString("r"));
+  prefedit_parse(&descriptor, CuMutableString("q"));
+  prefedit_parse(&descriptor, CuMutableString("y"));
+  CuAssertIntEquals(tc, 0, load_char(name, loaded));
+  prefedit_restored_prompt = !PRF_FLAGGED(loaded, PRF_SCREEN_READER) && !is_prompt_empty(source) &&
+                             !is_prompt_empty(loaded);
+  SET_BIT_AR(PRF_FLAGS(source), PRF_SCREEN_READER);
+  free_char(loaded);
+  loaded = new_char();
+
   legacy_file = fopen(filename, "w");
   CuAssertPtrNotNull(tc, legacy_file);
   fprintf(legacy_file, "Name: %s\nId  : 4251\nLevl: 7\n", name);
@@ -12557,6 +12570,7 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   CuAssertTrue(tc, defaults_idempotent);
   CuAssertIntEquals(tc, 0, defaults_result);
   CuAssertTrue(tc, defaults_saved);
+  CuAssertTrue(tc, prefedit_restored_prompt);
   CuAssertTrue(tc, failure_restored);
   CuAssertIntEquals(tc, 0, legacy_result);
   CuAssertTrue(tc, legacy_defaults);
@@ -12589,6 +12603,36 @@ void Test_gameplay_prompt_all_restores_gold_and_time_after_none(CuTest *tc)
   end_gameplay_fixture(&fixture);
   CuAssertTrue(tc, cleared);
   CuAssertTrue(tc, restored);
+}
+
+/* A mistyped prompt command used to clear every field before it reported the mistake. */
+void Test_gameplay_prompt_mistake_keeps_the_current_prompt(CuTest *tc)
+{
+  struct gameplay_fixture fixture;
+  struct player_special_data specials = {0};
+  const char *mistakes[] = {"", "default", "hz", "z"};
+  bool kept = true, letters_set;
+  size_t i;
+
+  begin_gameplay_fixture(&fixture);
+  REMOVE_BIT_AR(MOB_FLAGS(&fixture.actor), MOB_ISNPC);
+  fixture.actor.player_specials = &specials;
+  SET_BIT_AR(PRF_FLAGS(&fixture.actor), PRF_DISPMOVE);
+  SET_BIT_AR(PRF_FLAGS(&fixture.actor), PRF_DISPGOLD);
+  for (i = 0; i < sizeof(mistakes) / sizeof(mistakes[0]); i++)
+  {
+    do_display(&fixture.actor, mistakes[i], 0, 0);
+    kept = kept && PRF_FLAGGED(&fixture.actor, PRF_DISPMOVE) &&
+           PRF_FLAGGED(&fixture.actor, PRF_DISPGOLD) && !PRF_FLAGGED(&fixture.actor, PRF_DISPHP);
+  }
+  /* The help file has always listed M, so it picks PSP just as P does. */
+  do_display(&fixture.actor, "Hm", 0, 0);
+  letters_set =
+      PRF_FLAGGED(&fixture.actor, PRF_DISPHP) && PRF_FLAGGED(&fixture.actor, PRF_DISPPSP) &&
+      !PRF_FLAGGED(&fixture.actor, PRF_DISPMOVE) && !PRF_FLAGGED(&fixture.actor, PRF_DISPGOLD);
+  end_gameplay_fixture(&fixture);
+  CuAssertTrue(tc, kept);
+  CuAssertTrue(tc, letters_set);
 }
 
 /** Suppress gameplay prompts while preserving telnet delimiters and pager/editor instructions. */
@@ -15803,6 +15847,51 @@ static void end_defect_fixture(struct defect_fixture *f)
   ProtocolDestroy(f->descriptor.pProtocol);
   f->game.actor.desc = NULL;
   end_gameplay_fixture(&f->game);
+}
+
+/* Both automap commands and prompt choices must describe the settings that will apply. */
+void Test_gameplay_screen_reader_mode_is_named_when_it_hides_the_prompt(CuTest *tc)
+{
+  struct defect_fixture f;
+  struct char_data *ch = &f.game.actor;
+  const char *commands[] = {"prompt",  "prompt all", "prompt auto", "toggle", "toggle automap on",
+                            "automap", "prompt none"};
+  bool created_commands = complete_cmd_info == NULL;
+  bool notices = true, maps = true, disabled = true;
+  int saved_map = CONFIG_MAP;
+  size_t i, mode;
+
+  begin_defect_fixture(&f);
+  if (created_commands)
+    create_command_list();
+  CONFIG_MAP = MAP_ON;
+  for (mode = 0; mode < 2; mode++)
+  {
+    if (mode)
+      SET_BIT_AR(PRF_FLAGS(ch), PRF_SCREEN_READER);
+    for (i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)
+    {
+      reset_defect_output(&f);
+      command_interpreter(ch, CuMutableString(commands[i]));
+      if (mode)
+        notices = notices && defect_output_has(&f, "screenreader off") &&
+                  defect_output_has(&f, "settings");
+      else
+        notices = notices && !defect_output_has(&f, "screenreader off");
+      if (!strcmp(commands[i], "toggle automap on"))
+        maps = maps && defect_output_has(&f, "Automap enabled") && PRF_FLAGGED(ch, PRF_AUTOMAP) &&
+               should_show_automap(ch) == !mode;
+    }
+    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_SCREEN_READER);
+    disabled = disabled && !should_show_automap(ch) && is_prompt_empty(ch);
+  }
+  CONFIG_MAP = saved_map;
+  if (created_commands)
+    free_command_list();
+  end_defect_fixture(&f);
+  CuAssertTrue(tc, notices);
+  CuAssertTrue(tc, maps);
+  CuAssertTrue(tc, disabled);
 }
 
 /** A strdup'd object that extract_obj() can free. */

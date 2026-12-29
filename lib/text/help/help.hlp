@@ -10702,19 +10702,28 @@ damage.
 #0
 DISPLAYS HIT-PNT-DISPLAY PROMPTS
 
-Usage: prompt < H | M | V | all | auto | off >
+Usage: prompt < letters | all | auto | none >
 
-Modify your prompt to show your hit points, mana, and/or movement points.
+Your prompt is the status line shown after each command. PROMPT with letters
+shows only the fields you pick. PREFEDIT sets the same fields from a menu, along
+with gold and game time, and is the easier way to do it.
 
-  > prompt hv       Display hit points and movement points.
-  > prompt off      Return to no prompt.
-  > prompt all      Display hit, mana, and movement points.
+  H - hit points               T - exits
+  P - PSP (M also works)       R - room name
+  V - movement points          E - spell preparation time
+  X - experience to level      A - available actions
 
-  > prompt auto     A separate toggle that will only display your selected 
-                    prompt if the values drop below 30% of max.
-See also: TOGGLE
+  > prompt hv       Show hit points and movement points.
+  > prompt all      Show every field.
+  > prompt none     Show no prompt.
+  > prompt auto     A separate toggle. Show hit points, PSP, or movement points
+                    only when they drop below 25% of maximum.
 
-**Note:  This command has been deprecated, we suggest using PREFEDIT
+If you see no prompt at all, screen-reader mode may be on. It hides the prompt
+whatever you choose here. Type screenreader off to use your prompt settings.
+If you chose prompt none, use prompt all or pick the fields you want.
+
+See also: PREFEDIT, SCREEN-READER, TOGGLE
 #0
 DISRUPT-UNDEAD
 
@@ -26068,7 +26077,10 @@ Usage: prefedit
 An addition to OasisOLC for players! The menu-driven interface allows players 
 to change all of their preferences and toggles.
 
-See Also: TOGGLE
+If your prompt or automatic maps are missing, check R, Screen-reader mode. It
+hides both while it is on, whatever your prompt and automap settings are.
+
+See Also: PROMPT, SCREEN-READER, TOGGLE
 #0
 PREMADE
 
@@ -30931,6 +30943,7 @@ a disconnected creation attempt starts again and asks the question again.
 screenreader on hides automatic maps and gameplay prompts without changing your
 underlying automap or prompt settings. screenreader off uses those settings
 again. Changes to automap or prompt while mode is on take effect when it is off.
+PREFEDIT has the same switch as R, Screen-reader mode.
 Explicitly requested maps remain available. Pager and editor instructions remain.
 
 Useful text commands:

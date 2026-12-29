@@ -8867,44 +8867,69 @@ ACMD(do_sound)
     send_to_char(ch, "Your client has not negotiated MSP; playback remains disabled.\r\n");
 }
 
+/* Every field the prompt can show. PRF_DISPAUTO is separate: it says when to show them. */
+static const int prompt_fields[] = {
+    PRF_DISPHP,   PRF_DISPPSP,     PRF_DISPMOVE,    PRF_DISPEXP,  PRF_DISPEXITS,
+    PRF_DISPROOM, PRF_DISPMEMTIME, PRF_DISPACTIONS, PRF_DISPGOLD, PRF_DISPTIME,
+};
+#define NUM_PROMPT_FIELDS (sizeof(prompt_fields) / sizeof(prompt_fields[0]))
+
 /* in order to handle issues with the prompt this became a necessary function */
 bool is_prompt_empty(struct char_data *ch)
 {
-  bool prompt_is_empty = TRUE;
+  size_t i;
 
   if (ch == NULL || IS_NPC(ch) || PRF_FLAGGED(ch, PRF_SCREEN_READER))
     return TRUE;
 
-  if (IS_SET_AR(PRF_FLAGS(ch), PRF_DISPAUTO))
-    prompt_is_empty = FALSE;
-  if (IS_SET_AR(PRF_FLAGS(ch), PRF_DISPHP))
-    prompt_is_empty = FALSE;
-  if (IS_SET_AR(PRF_FLAGS(ch), PRF_DISPPSP))
-    prompt_is_empty = FALSE;
-  if (IS_SET_AR(PRF_FLAGS(ch), PRF_DISPMOVE))
-    prompt_is_empty = FALSE;
-  if (IS_SET_AR(PRF_FLAGS(ch), PRF_DISPEXP))
-    prompt_is_empty = FALSE;
-  if (IS_SET_AR(PRF_FLAGS(ch), PRF_DISPEXITS))
-    prompt_is_empty = FALSE;
-  if (IS_SET_AR(PRF_FLAGS(ch), PRF_DISPROOM))
-    prompt_is_empty = FALSE;
-  if (IS_SET_AR(PRF_FLAGS(ch), PRF_DISPMEMTIME))
-    prompt_is_empty = FALSE;
-  if (IS_SET_AR(PRF_FLAGS(ch), PRF_DISPACTIONS))
-    prompt_is_empty = FALSE;
+  if (PRF_FLAGGED(ch, PRF_DISPAUTO))
+    return FALSE;
+  for (i = 0; i < NUM_PROMPT_FIELDS; i++)
+    if (PRF_FLAGGED(ch, prompt_fields[i]))
+      return FALSE;
 
-  if (IS_SET_AR(PRF_FLAGS(ch), PRF_DISPGOLD))
-    prompt_is_empty = FALSE;
-  if (IS_SET_AR(PRF_FLAGS(ch), PRF_DISPTIME))
-    prompt_is_empty = FALSE;
+  return TRUE;
+}
 
-  return prompt_is_empty;
+/** Explain a missing prompt or map that the player's other settings report as on. */
+void show_screen_reader_notice(struct char_data *ch)
+{
+  if (!IS_NPC(ch) && PRF_FLAGGED(ch, PRF_SCREEN_READER))
+    send_to_char(ch, "Screen-reader mode is on, so your prompt and automatic maps are hidden.\r\n"
+                     "Type 'screenreader off' to use your prompt and automap settings.\r\n");
+}
+
+/* Return the prompt field a letter picks, or -1. M is the older letter for PSP. */
+static int prompt_letter_field(char letter)
+{
+  switch (LOWER(letter))
+  {
+  case 'h':
+    return PRF_DISPHP;
+  case 'm':
+  case 'p':
+    return PRF_DISPPSP;
+  case 'v':
+    return PRF_DISPMOVE;
+  case 'x':
+    return PRF_DISPEXP;
+  case 't':
+    return PRF_DISPEXITS;
+  case 'r':
+    return PRF_DISPROOM;
+  case 'e':
+    return PRF_DISPMEMTIME;
+  case 'a':
+    return PRF_DISPACTIONS;
+  default:
+    return -1;
+  }
 }
 
 /** Update the underlying prompt fields, including clearing every field for prompt none. */
 ACMD(do_display)
 {
+  bool all, none, valid;
   size_t i;
 
   if (IS_NPC(ch))
@@ -8914,104 +8939,43 @@ ACMD(do_display)
   }
   skip_spaces_c(&argument);
 
-  if (!*argument)
-  {
-    send_to_char(ch, "Usage: prompt { { H | P | V | X | T | R | E | A } | all |"
-                     " auto | none }\r\n");
-    send_to_char(ch, "Notice this command is deprecated, we recommend using "
-                     " PREFEDIT instead.\r\n");
-    return;
-  }
-
   if (!str_cmp(argument, "auto"))
   {
     TOGGLE_BIT_AR(PRF_FLAGS(ch), PRF_DISPAUTO);
     send_to_char(ch, "Auto prompt %sabled.\r\n", PRF_FLAGGED(ch, PRF_DISPAUTO) ? "en" : "dis");
+    show_screen_reader_notice(ch);
     return;
   }
 
-  if (!str_cmp(argument, "on") || !str_cmp(argument, "all"))
+  all = !str_cmp(argument, "on") || !str_cmp(argument, "all");
+  none = !str_cmp(argument, "off") || !str_cmp(argument, "none");
+
+  /* Check every letter before changing anything, so a mistake leaves the prompt alone. */
+  valid = *argument != '\0';
+  for (i = 0; !all && !none && argument[i]; i++)
+    if (prompt_letter_field(argument[i]) < 0)
+      valid = FALSE;
+  if (!valid)
   {
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPAUTO);
-
-    SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPHP);
-    SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPPSP);
-    SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPMOVE);
-    SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPEXP);
-    SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPEXITS);
-    SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPROOM);
-    SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPMEMTIME);
-    SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPACTIONS);
-    SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPGOLD);
-    SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPTIME);
+    send_to_char(ch, "Usage: prompt { { H | P | V | X | T | R | E | A } | all | auto | none }\r\n"
+                     "We recommend PREFEDIT, which also sets the gold and time fields.\r\n");
+    show_screen_reader_notice(ch);
+    return;
   }
-  else if (!str_cmp(argument, "off") || !str_cmp(argument, "none"))
+
+  REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPAUTO);
+  for (i = 0; i < NUM_PROMPT_FIELDS; i++)
   {
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPAUTO);
-
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPHP);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPPSP);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPMOVE);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPEXP);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPEXITS);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPROOM);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPMEMTIME);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPACTIONS);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPGOLD);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPTIME);
+    if (all)
+      SET_BIT_AR(PRF_FLAGS(ch), prompt_fields[i]);
+    else
+      REMOVE_BIT_AR(PRF_FLAGS(ch), prompt_fields[i]);
   }
-  else
-  {
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPAUTO);
-
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPHP);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPPSP);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPMOVE);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPEXP);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPEXITS);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPROOM);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPMEMTIME);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPACTIONS);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPGOLD);
-    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_DISPTIME);
-
-    for (i = 0; (size_t)i < strlen(argument); i++)
-    {
-      switch (LOWER(argument[i]))
-      {
-      case 'h':
-        SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPHP);
-        break;
-      case 'p':
-        SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPPSP);
-        break;
-      case 'v':
-        SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPMOVE);
-        break;
-      case 'x':
-        SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPEXP);
-        break;
-      case 't':
-        SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPEXITS);
-        break;
-      case 'r':
-        SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPROOM);
-        break;
-      case 'e':
-        SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPMEMTIME);
-        break;
-      case 'a':
-        SET_BIT_AR(PRF_FLAGS(ch), PRF_DISPACTIONS);
-        break;
-      default:
-        send_to_char(ch, "Usage: prompt { { H | M | V | X | T | R | E | A } | all"
-                         " | auto | none }\r\n");
-        return;
-      }
-    }
-  }
+  for (i = 0; !all && !none && argument[i]; i++)
+    SET_BIT_AR(PRF_FLAGS(ch), prompt_letter_field(argument[i]));
 
   send_to_char(ch, "%s", CONFIG_OK);
+  show_screen_reader_notice(ch);
 }
 
 ACMD(do_gen_tog)
@@ -9545,6 +9509,8 @@ ACMD(do_gen_tog)
     send_to_char(ch, "%s", tog_messages[subcmd][TOG_ON]);
   else
     send_to_char(ch, "%s", tog_messages[subcmd][TOG_OFF]);
+  if (subcmd == SCMD_AUTOMAP)
+    show_screen_reader_notice(ch);
 
   return;
 }
