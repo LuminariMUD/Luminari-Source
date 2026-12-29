@@ -61,6 +61,7 @@
 #include "../../src/quest/missions.h"
 #include "../../src/quest/quest.h"
 #include "../../src/movement/movement.h"
+#include "../../src/movement/asciimap.h"
 #include "../../src/movement/door_state.h"
 #include "../../src/wilderness/kdtree.h"
 #include "../../src/wilderness/spatial_audio.h"
@@ -12634,73 +12635,6 @@ void Test_gameplay_prompt_mistake_keeps_the_current_prompt(CuTest *tc)
   CuAssertTrue(tc, letters_set);
 }
 
-/* Prompt and map settings report ON while reader mode hides both, so each command must say so. */
-void Test_gameplay_screen_reader_mode_is_named_when_it_hides_the_prompt(CuTest *tc)
-{
-  struct gameplay_fixture fixture;
-  struct descriptor_data descriptor = {0};
-  struct player_special_data specials = {0};
-  bool named[2][6];
-  size_t i, mode;
-
-  begin_gameplay_fixture(&fixture);
-  REMOVE_BIT_AR(MOB_FLAGS(&fixture.actor), MOB_ISNPC);
-  fixture.actor.player_specials = &specials;
-  fixture.actor.player.name = CuMutableString("Accessibility fixture");
-  fixture.actor.desc = &descriptor;
-  descriptor.character = &fixture.actor;
-  descriptor.output = descriptor.small_outbuf;
-  descriptor.bufspace = SMALL_BUFSIZE - 1;
-  descriptor.pProtocol = ProtocolCreate();
-  STATE(&descriptor) = CON_PLAYING;
-  for (mode = 0; mode < 2; mode++)
-  {
-    if (mode)
-      SET_BIT_AR(PRF_FLAGS(&fixture.actor), PRF_SCREEN_READER);
-    for (i = 0; i < 6; i++)
-    {
-      descriptor.output[0] = '\0';
-      descriptor.bufptr = 0;
-      descriptor.bufspace = descriptor.large_outbuf ? LARGE_BUFSIZE - 1 : SMALL_BUFSIZE - 1;
-      switch (i)
-      {
-      case 0:
-        do_display(&fixture.actor, "", 0, 0);
-        break;
-      case 1:
-        do_display(&fixture.actor, "all", 0, 0);
-        break;
-      case 2:
-        do_display(&fixture.actor, "auto", 0, 0);
-        break;
-      case 3:
-        do_toggle(&fixture.actor, "", 0, 0);
-        break;
-      case 4:
-        do_toggle(&fixture.actor, "automap on", 0, 0);
-        break;
-      default:
-        do_gen_tog(&fixture.actor, "", 0, SCMD_AUTOMAP);
-        break;
-      }
-      named[mode][i] = strstr(descriptor.output, "screenreader off") != NULL;
-    }
-  }
-  fixture.actor.desc = NULL;
-  ProtocolDestroy(descriptor.pProtocol);
-  if (descriptor.large_outbuf != NULL)
-  {
-    free(descriptor.large_outbuf->text);
-    free(descriptor.large_outbuf);
-  }
-  end_gameplay_fixture(&fixture);
-  for (i = 0; i < 6; i++)
-  {
-    CuAssertTrue(tc, !named[0][i]);
-    CuAssertTrue(tc, named[1][i]);
-  }
-}
-
 /** Suppress gameplay prompts while preserving telnet delimiters and pager/editor instructions. */
 void Test_gameplay_screen_reader_hides_actual_prompts_but_keeps_input_instructions(CuTest *tc)
 {
@@ -15913,6 +15847,51 @@ static void end_defect_fixture(struct defect_fixture *f)
   ProtocolDestroy(f->descriptor.pProtocol);
   f->game.actor.desc = NULL;
   end_gameplay_fixture(&f->game);
+}
+
+/* Both automap commands and prompt choices must describe the settings that will apply. */
+void Test_gameplay_screen_reader_mode_is_named_when_it_hides_the_prompt(CuTest *tc)
+{
+  struct defect_fixture f;
+  struct char_data *ch = &f.game.actor;
+  const char *commands[] = {"prompt",  "prompt all", "prompt auto", "toggle", "toggle automap on",
+                            "automap", "prompt none"};
+  bool created_commands = complete_cmd_info == NULL;
+  bool notices = true, maps = true, disabled = true;
+  int saved_map = CONFIG_MAP;
+  size_t i, mode;
+
+  begin_defect_fixture(&f);
+  if (created_commands)
+    create_command_list();
+  CONFIG_MAP = MAP_ON;
+  for (mode = 0; mode < 2; mode++)
+  {
+    if (mode)
+      SET_BIT_AR(PRF_FLAGS(ch), PRF_SCREEN_READER);
+    for (i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)
+    {
+      reset_defect_output(&f);
+      command_interpreter(ch, CuMutableString(commands[i]));
+      if (mode)
+        notices = notices && defect_output_has(&f, "screenreader off") &&
+                  defect_output_has(&f, "settings");
+      else
+        notices = notices && !defect_output_has(&f, "screenreader off");
+      if (!strcmp(commands[i], "toggle automap on"))
+        maps = maps && defect_output_has(&f, "Automap enabled") && PRF_FLAGGED(ch, PRF_AUTOMAP) &&
+               should_show_automap(ch) == !mode;
+    }
+    REMOVE_BIT_AR(PRF_FLAGS(ch), PRF_SCREEN_READER);
+    disabled = disabled && !should_show_automap(ch) && is_prompt_empty(ch);
+  }
+  CONFIG_MAP = saved_map;
+  if (created_commands)
+    free_command_list();
+  end_defect_fixture(&f);
+  CuAssertTrue(tc, notices);
+  CuAssertTrue(tc, maps);
+  CuAssertTrue(tc, disabled);
 }
 
 /** A strdup'd object that extract_obj() can free. */

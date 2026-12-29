@@ -8407,8 +8407,7 @@ ACMD(do_toggle)
       /*24*/
       {"autoassist", PRF_AUTOASSIST, 0, "Autoassist disabled.\r\n", "Autoassist enabled.\r\n"},
       /*25*/
-      {"automap", PRF_AUTOMAP, 1, "You will no longer see the mini-map.\r\n",
-       "You will now see a mini-map at the side of room descriptions.\r\n"},
+      {"automap", PRF_AUTOMAP, 1, "Automap disabled.\r\n", "Automap enabled.\r\n"},
       /*26*/
       {"autokey", PRF_AUTOKEY, 0, "You will now have to unlock doors manually before opening.\r\n",
        "You will now automatically unlock doors when opening them (if you have the key).\r\n"},
