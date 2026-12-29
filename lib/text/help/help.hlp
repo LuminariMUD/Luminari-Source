@@ -10720,7 +10720,8 @@ with gold and game time, and is the easier way to do it.
                     only when they drop below 25% of maximum.
 
 If you see no prompt at all, screen-reader mode may be on. It hides the prompt
-whatever you choose here. Type screenreader off to show it again.
+whatever you choose here. Type screenreader off to use your prompt settings.
+If you chose prompt none, use prompt all or pick the fields you want.
 
 See also: PREFEDIT, SCREEN-READER, TOGGLE
 #0

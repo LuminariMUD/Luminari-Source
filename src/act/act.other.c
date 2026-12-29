@@ -8896,7 +8896,7 @@ void show_screen_reader_notice(struct char_data *ch)
 {
   if (!IS_NPC(ch) && PRF_FLAGGED(ch, PRF_SCREEN_READER))
     send_to_char(ch, "Screen-reader mode is on, so your prompt and automatic maps are hidden.\r\n"
-                     "Type 'screenreader off' to show them.\r\n");
+                     "Type 'screenreader off' to use your prompt and automap settings.\r\n");
 }
 
 /* Return the prompt field a letter picks, or -1. M is the older letter for PSP. */
