@@ -161,21 +161,17 @@ Additionally, brand-new players may be prompted to enable "recommended preferenc
 
 ### Prefedit: what it saves and when it applies
 
-The preference editor copies PRFs into an edit buffer, applies changes back to the character when you save, and persists them:
+PREFEDIT keeps the original preference flags, wimpy threshold, page length,
+screen width and PvP timer alongside an editable copy. Cancel discards the copy.
+If the target leaves or any of those live values changes before confirmation,
+the editor closes without writing. Reopen PREFEDIT to review the latest choices.
+This protects a player's direct commands, including `sound off` and
+`screenreader off`, while an implementor is editing that player.
 
-```64:84:src/olc/prefedit.c
-static void prefedit_save_to_char(struct descriptor_data *d)
-{
-  ...
-  for (i = 0; i < PR_ARRAY_MAX; i++)
-    PRF_FLAGS(vict)[i] = OLC_PREFS(d)->pref_flags[i];
-  GET_WIMP_LEV(vict) = OLC_PREFS(d)->wimp_level;
-  GET_PAGE_LENGTH(vict) = OLC_PREFS(d)->page_length;
-  GET_SCREEN_WIDTH(vict) = OLC_PREFS(d)->screen_width;
-  BLASTING(vict) = PRF_FLAGGED(vict, PRF_AUTOBLAST);
-  save_char(vict, 0);
-}
-```
+On confirmation, `prefedit_save_to_char()` applies the draft and calls
+`save_char_checked()`. A write failure restores the original values and the
+previous blasting state. The editor stays at the confirmation prompt for retry
+or cancellation.
 
 Prefedit also exposes some protocol toggles (session capabilities) directly on the descriptor. Today, only some are persisted in the pfile:
 
@@ -273,4 +269,4 @@ This is enforced in the color helpers, which check PRF flags before using protoc
 ### Notes
 
 - Effective behavior is designed to be safe: we never try to send what the client won't accept; and we never override a player's PRF with connect-time detection.
-- The only PRF mutations outside `prefedit` are one-time new-character defaults and the "recommended flags" prompt.
+- Direct commands can change preferences during a staff edit. Test this with two descriptors and verify the saved player file after reconnecting.
