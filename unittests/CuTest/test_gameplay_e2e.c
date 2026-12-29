@@ -12455,6 +12455,37 @@ void Test_unseen_servant_handles_items_only_while_conjured(CuTest *tc)
   CuAssertTrue(tc, stowed_in_container);
 }
 
+/** Both presses of D and the saved player file must agree on all preference flags. */
+static bool restore_defaults_twice(struct char_data *source, bool staff)
+{
+  struct descriptor_data *d = source->desc;
+  struct char_data *loaded = new_char();
+  int first[PR_ARRAY_MAX];
+  bool correct, repeated, saved;
+
+  REMOVE_BIT_AR(PRF_FLAGS(source), PRF_AUTOMAP);
+  REMOVE_BIT_AR(PRF_FLAGS(source), PRF_AUTOKEY);
+  REMOVE_BIT_AR(PRF_FLAGS(source), PRF_AUTODOOR);
+  SET_BIT_AR(PRF_FLAGS(source), PRF_SOUND);
+  do_oasis_prefedit(source, "", 0, 0);
+  prefedit_parse(d, CuMutableString("d"));
+  memcpy(first, PREFEDIT_GET_FLAGS, sizeof(first));
+  correct = IS_SET_AR(first, PRF_AUTOMAP) && IS_SET_AR(first, PRF_AUTOKEY) &&
+            IS_SET_AR(first, PRF_AUTODOOR) && !!IS_SET_AR(first, PRF_NOHASSLE) == staff &&
+            !!IS_SET_AR(first, PRF_HOLYLIGHT) == staff &&
+            !!IS_SET_AR(first, PRF_SHOWVNUMS) == staff && IS_SET_AR(first, PRF_SCREEN_READER) &&
+            !IS_SET_AR(first, PRF_SOUND);
+  prefedit_parse(d, CuMutableString("d"));
+  repeated = memcmp(first, PREFEDIT_GET_FLAGS, sizeof(first)) == 0;
+  prefedit_parse(d, CuMutableString("q"));
+  prefedit_parse(d, CuMutableString("y"));
+  saved = d->olc == NULL && load_char(GET_NAME(source), loaded) == 0 &&
+          memcmp(first, PRF_FLAGS(source), sizeof(first)) == 0 &&
+          memcmp(first, PRF_FLAGS(loaded), sizeof(first)) == 0;
+  free_char(loaded);
+  return correct && repeated && saved;
+}
+
 /** Round-trip output choices, persist muted defaults, and retain choices on failed saves. */
 void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTest *tc)
 {
@@ -12468,10 +12499,10 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   char directory[PATH_MAX], filename[MAX_FILEPATH], name[32];
   char failure_directory[] = "/tmp/luminari-output-save-XXXXXX";
   char on[] = "on", off[] = "off";
-  int result, defaults_result, legacy_result;
+  int result, legacy_result;
   FILE *legacy_file;
   bool restored_reader, restored_sound, retained_map, failure_restored, legacy_defaults;
-  bool defaults_muted, defaults_idempotent, defaults_saved, prefedit_restored_prompt;
+  bool player_defaults, staff_defaults, defaults_muted, prefedit_restored_prompt;
 
   snprintf(name, sizeof(name), "Zzaccess%ld", (long)getpid());
   index[0].name = name;
@@ -12501,23 +12532,15 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   restored_sound = PRF_FLAGGED(loaded, PRF_SOUND);
   retained_map = PRF_FLAGGED(loaded, PRF_AUTOMAP) && PRF_FLAGGED(loaded, PRF_DISPHP);
   free_char(loaded);
-  loaded = new_char();
 
-  /* Restoring defaults revokes consent, even with MSP already negotiated. */
+  /* Staff start with the three staff flags clear. A mortal reset must remove them. */
   descriptor.pProtocol->bMSP = true;
-  do_oasis_prefedit(source, "", 0, 0);
-  prefedit_parse(&descriptor, CuMutableString("d"));
-  defaults_muted = !IS_SET_AR(OLC_PREFS(&descriptor)->pref_flags, PRF_SOUND);
-  prefedit_parse(&descriptor, CuMutableString("d"));
-  defaults_idempotent = !IS_SET_AR(OLC_PREFS(&descriptor)->pref_flags, PRF_SOUND);
-  prefedit_parse(&descriptor, CuMutableString("q"));
-  prefedit_parse(&descriptor, CuMutableString("y"));
-  defaults_result = load_char(name, loaded);
-  defaults_saved = descriptor.olc == NULL && !PRF_FLAGGED(loaded, PRF_SOUND) &&
-                   PRF_FLAGGED(loaded, PRF_SCREEN_READER) && descriptor.pProtocol->bMSP &&
-                   !SoundEnabled(&descriptor) &&
+  GET_LEVEL(source) = LVL_IMPL;
+  staff_defaults = restore_defaults_twice(source, true);
+  GET_LEVEL(source) = 7;
+  player_defaults = restore_defaults_twice(source, false);
+  defaults_muted = descriptor.pProtocol->bMSP && !SoundEnabled(&descriptor) &&
                    !strcmp(ProtocolOutput(&descriptor, "\t!SOUND(luminari-test.wav)", NULL), "");
-  free_char(loaded);
   loaded = new_char();
 
   /* The menu that shows the prompt settings can also stop reader mode from hiding them. */
@@ -12566,10 +12589,9 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   CuAssertTrue(tc, restored_reader);
   CuAssertTrue(tc, restored_sound);
   CuAssertTrue(tc, retained_map);
+  CuAssertTrue(tc, player_defaults);
+  CuAssertTrue(tc, staff_defaults);
   CuAssertTrue(tc, defaults_muted);
-  CuAssertTrue(tc, defaults_idempotent);
-  CuAssertIntEquals(tc, 0, defaults_result);
-  CuAssertTrue(tc, defaults_saved);
   CuAssertTrue(tc, prefedit_restored_prompt);
   CuAssertTrue(tc, failure_restored);
   CuAssertIntEquals(tc, 0, legacy_result);
