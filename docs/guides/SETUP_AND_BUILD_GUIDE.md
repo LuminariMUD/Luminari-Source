@@ -612,6 +612,10 @@ scripts/ci/check_header_self_containment.py --build-root . \
 
 ### CodeQL source coverage
 
+The Security workflow runs CodeQL on matching pull requests and protected ref
+pushes, as well as scheduled and manual runs. Gitleaks still checks matching
+pushes to short-lived branches, which can disappear before CodeQL uploads.
+
 After CodeQL analyzes the traced build, `scripts/ci/check_codeql_coverage.py`
 reads the database's source archive and fails when a C source in
 `luminari_SOURCES` is missing, so a source the traced build skipped cannot drop
