@@ -172,10 +172,18 @@ void character_creation_screen_reader_prompt(struct descriptor_data *d)
   write_to_output(
       d, "\r\nTurn on screen-reader mode? (yes/no)\r\n"
          "It is for software that reads the game aloud. It hides your status prompt,\r\n"
-         "which shows your hit points and movement, and the ASCII maps.\r\n"
+         "which shows your hit points and movement, and automatic ASCII maps.\r\n"
          "If you are not sure, answer no. Change this later with screenreader on or off.\r\n"
          "Your choice: ");
   STATE(d) = CON_SCREEN_READER;
+}
+
+/** Confirm the draft choice on both versions of the identity question. */
+const char *character_creation_reader_confirmation(const struct char_data *ch)
+{
+  return PRF_FLAGGED(ch, PRF_SCREEN_READER)
+             ? "Screen-reader mode is on, so your prompt and automatic maps will be hidden."
+             : "Screen-reader mode is off.";
 }
 
 /** Return whether this unsaved creation step supports returning to an earlier choice. */

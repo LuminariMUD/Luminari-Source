@@ -553,8 +553,9 @@ Disconnect before that boundary restarts the unsaved creation flow; disconnect
 later resumes the saved creation stage with the preference retained. Initialization
 and recommended preferences preserve the flag. A short status/help introduction
 is emitted after the recommended-preferences save succeeds, before first entry.
-Every entry to the world while the mode is on ends with a two-line reminder that
-names `screenreader off`.
+Entry through the menu or required short description, reconnecting to a live
+character, and copyover recovery all show a two-line reminder when the mode is
+on. It names `screenreader off`.
 
 While enabled, the preference overrides automatic map and gameplay prompt output
 without changing the underlying map/prompt bits. Turning it off restores their

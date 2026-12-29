@@ -728,6 +728,7 @@ void copyover_recover()
       resume_craft_activity(d->character);
       transport_job_resume(d->character);
       look_at_room(d->character, 0);
+      show_screen_reader_notice(d->character);
 
       /* Add to the list of 'recent' players (since last reboot) with copyover flag */
       if (AddRecentPlayer(GET_NAME(d->character), d->host, FALSE, TRUE) == FALSE)

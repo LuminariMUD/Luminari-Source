@@ -7736,7 +7736,7 @@ static int perform_dupe_check(struct descriptor_data *d)
            "%s has re-logged in ... disconnecting old socket.", GET_NAME(d->character));
     break;
   case UNSWITCH:
-    write_to_output(d, "Reconnecting to unswitched char.");
+    write_to_output(d, "Reconnecting to unswitched char.\r\n");
     mudlog(NRM, MAX(LVL_IMMORT, GET_INVIS_LEV(d->character)), TRUE, "%s [%s] has reconnected.",
            GET_NAME(d->character), d->host);
     break;
@@ -7744,6 +7744,7 @@ static int perform_dupe_check(struct descriptor_data *d)
     break;
   }
 
+  show_screen_reader_notice(d->character);
   return (1);
 }
 
@@ -8860,12 +8861,8 @@ void nanny(struct descriptor_data *d, char *arg)
       character_creation_screen_reader_prompt(d);
       return;
     }
-    write_to_output(d,
-                    "\r\nScreen-reader mode is %s. Type back to change it.\r\n"
-                    "What is your sex (M/F)? ",
-                    PRF_FLAGGED(d->character, PRF_SCREEN_READER)
-                        ? "on, so your prompt and maps will be hidden"
-                        : "off");
+    write_to_output(d, "\r\n%s\r\nType back to change it.\r\nWhat is your sex (M/F)? ",
+                    character_creation_reader_confirmation(d->character));
     STATE(d) = CON_QSEX;
     break;
 

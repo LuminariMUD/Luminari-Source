@@ -1049,6 +1049,7 @@ void HandleStateGenericDescsParseMenuChoice(struct descriptor_data *d, char *arg
         send_to_char(d->character, "\r\n\007You could not afford your rent!\r\n"
                                    "Your possesions have been donated to the Salvation Army!\r\n");
       }
+      show_screen_reader_notice(d->character);
       d->has_prompt = 0;
       REMOVE_BIT_AR(PRF_FLAGS(d->character), PRF_BUILDWALK);
 
