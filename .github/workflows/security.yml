@@ -48,6 +48,8 @@ jobs:
 
   codeql:
     name: CodeQL Analysis
+    # A merged PR's source branch can disappear before a push run uploads its results.
+    if: github.event_name != 'push' || github.ref_protected
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
