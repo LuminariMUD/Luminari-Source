@@ -15884,6 +15884,18 @@ static void edit_player_page_length(struct defect_fixture *staff, char *name)
   prefedit_parse(d, CuMutableString("q"));
 }
 
+static void edit_player_pvp(struct defect_fixture *staff, char *name)
+{
+  struct descriptor_data *d = &staff->descriptor;
+
+  reset_defect_output(staff);
+  do_oasis_prefedit(d->character, name, 0, 0);
+  prefedit_parse(d, CuMutableString("m"));
+  prefedit_parse(d, CuMutableString("k"));
+  prefedit_parse(d, CuMutableString("q"));
+  prefedit_parse(d, CuMutableString("q"));
+}
+
 static bool saved_player_preferences_match(char *name, int page_length)
 {
   struct char_data *loaded = new_char();
@@ -15906,6 +15918,9 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   char temporary_directory[] = "/tmp/luminari-player-fixture-XXXXXX";
   char directory[PATH_MAX], filename[MAX_FILEPATH], name[32];
   bool protected_flags, protected_length, cancelled, rolled_back, retried, departed;
+  bool retained_blast, pk_disabled, pvp_rollback, pvp_locked, target_demoted, editor_demoted;
+  struct char_data *loaded;
+  time_t confirmed;
 
   CuAssertPtrNotNull(tc, getcwd(directory, sizeof(directory)));
   enter_player_fixture(tc, temporary_directory);
@@ -15949,15 +15964,19 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   protected_length = editor->olc == NULL && defect_output_has(&staff, "changed") &&
                      GET_PAGE_LENGTH(player) == 33 && saved_player_preferences_match(name, 22);
 
-  /* Even the PvP timer must stay in the draft until the flag is saved. */
+  /* A draft can be undone without starting the live PvP cooldown. */
   CONFIG_PK_ALLOWED = 1;
+  reset_defect_output(&staff);
   do_oasis_prefedit(editor->character, name, 0, 0);
   prefedit_parse(editor, CuMutableString("m"));
   prefedit_parse(editor, CuMutableString("k"));
+  prefedit_parse(editor, CuMutableString("k"));
+  cancelled = !IS_SET_AR(OLC_PREFS(editor)->edited.pref_flags, PRF_PVP);
+  prefedit_parse(editor, CuMutableString("k"));
   prefedit_parse(editor, CuMutableString("q"));
   prefedit_parse(editor, CuMutableString("q"));
-  cancelled = IS_SET_AR(OLC_PREFS(editor)->edited.pref_flags, PRF_PVP) &&
-              OLC_PREFS(editor)->edited.pvp_timer > 0 && GET_PVP_TIMER(player) == 0;
+  cancelled = cancelled && IS_SET_AR(OLC_PREFS(editor)->edited.pref_flags, PRF_PVP) &&
+              GET_PVP_TIMER(player) == 0;
   prefedit_parse(editor, CuMutableString("n"));
   CONFIG_PK_ALLOWED = saved_pk;
   cancelled = cancelled && editor->olc == NULL && !PRF_FLAGGED(player, PRF_PVP) &&
@@ -15977,6 +15996,56 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
     prefedit_parse(editor, CuMutableString("y"));
   retried = editor->olc == NULL && defect_output_has(&staff, "Preferences saved.") &&
             GET_PAGE_LENGTH(player) == 55 && saved_player_preferences_match(name, 55);
+
+  /* A blast can start independently of autoblast while staff edit the page length. */
+  loaded = new_char();
+  retained_blast = BLASTING(player) && load_char(name, loaded) == 0 && BLASTING(loaded) &&
+                   !PRF_FLAGGED(loaded, PRF_AUTOBLAST);
+  free_char(loaded);
+
+  /* CEDIT can disable PvP while a draft is open. */
+  CONFIG_PK_ALLOWED = 1;
+  edit_player_pvp(&staff, name);
+  CONFIG_PK_ALLOWED = 0;
+  prefedit_parse(editor, CuMutableString("y"));
+  pk_disabled = editor->olc == NULL && defect_output_has(&staff, "Nothing saved") &&
+                !PRF_FLAGGED(player, PRF_PVP) && GET_PVP_TIMER(player) == 0;
+
+  /* Only a successful save starts the cooldown. Check the command and persisted timestamp. */
+  CONFIG_PK_ALLOWED = 1;
+  edit_player_pvp(&staff, name);
+  CuAssertIntEquals(tc, 0, chdir("plrfiles"));
+  prefedit_parse(editor, CuMutableString("y"));
+  CuAssertIntEquals(tc, 0, chdir(".."));
+  pvp_rollback = editor->olc && OLC_MODE(editor) == PREFEDIT_CONFIRM_SAVE &&
+                 !PRF_FLAGGED(player, PRF_PVP) && GET_PVP_TIMER(player) == 0;
+  confirmed = time(NULL);
+  if (editor->olc)
+    prefedit_parse(editor, CuMutableString("y"));
+  do_gen_tog(player, "", 0, SCMD_PVP);
+  loaded = new_char();
+  pvp_locked = PRF_FLAGGED(player, PRF_PVP) && GET_PVP_TIMER(player) >= confirmed &&
+               load_char(name, loaded) == 0 && PRF_FLAGGED(loaded, PRF_PVP) &&
+               GET_PVP_TIMER(loaded) == GET_PVP_TIMER(player);
+  free_char(loaded);
+  CONFIG_PK_ALLOWED = saved_pk;
+
+  /* A level change need not change any preference words. */
+  GET_LEVEL(player) = LVL_IMMORT;
+  reset_defect_output(&staff);
+  do_oasis_prefedit(editor->character, name, 0, 0);
+  prefedit_parse(editor, CuMutableString("7"));
+  prefedit_parse(editor, CuMutableString("q"));
+  GET_LEVEL(player) = 7;
+  prefedit_parse(editor, CuMutableString("y"));
+  target_demoted = editor->olc == NULL && !PRF_FLAGGED(player, PRF_HOLYLIGHT) &&
+                   defect_output_has(&staff, "Nothing saved");
+
+  edit_player_page_length(&staff, name);
+  GET_LEVEL(editor->character) = LVL_IMMORT;
+  prefedit_parse(editor, CuMutableString("y"));
+  editor_demoted = editor->olc == NULL && defect_output_has(&staff, "Nothing saved");
+  GET_LEVEL(editor->character) = LVL_IMPL;
 
   /* The player can leave before the implementor confirms the edit. */
   edit_player_page_length(&staff, name);
@@ -15999,6 +16068,12 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   CuAssertTrue(tc, cancelled);
   CuAssertTrue(tc, rolled_back);
   CuAssertTrue(tc, retried);
+  CuAssertTrue(tc, retained_blast);
+  CuAssertTrue(tc, pk_disabled);
+  CuAssertTrue(tc, pvp_rollback);
+  CuAssertTrue(tc, pvp_locked);
+  CuAssertTrue(tc, target_demoted);
+  CuAssertTrue(tc, editor_demoted);
   CuAssertTrue(tc, departed);
 }
 

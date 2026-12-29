@@ -161,17 +161,19 @@ Additionally, brand-new players may be prompted to enable "recommended preferenc
 
 ### Prefedit: what it saves and when it applies
 
-PREFEDIT keeps the original preference flags, wimpy threshold, page length,
-screen width and PvP timer alongside an editable copy. Cancel discards the copy.
-If the target leaves or any of those live values changes before confirmation,
-the editor closes without writing. Reopen PREFEDIT to review the latest choices.
-This protects a player's direct commands, including `sound off` and
-`screenreader off`, while an implementor is editing that player.
+PREFEDIT edits a copy of the preference flags, wimpy threshold, page length and
+screen width. Cancel discards the draft. The editor closes without writing if
+the target leaves, their staff status changes, or the editor loses permission.
+It also rejects a save if any of the original settings or the PvP timer changed.
+This preserves direct commands such as `sound off` and `screenreader off` during
+a staff edit. Reopen PREFEDIT to review the latest choices.
 
 On confirmation, `prefedit_save_to_char()` applies the draft and calls
-`save_char_checked()`. A write failure restores the original values and the
-previous blasting state. The editor stays at the confirmation prompt for retry
-or cancellation.
+`save_char_checked()`. Only changing autoblast updates the player's blasting
+state. A new PvP opt-in starts its 15-minute cooldown at confirmation. A change
+to the PvP flag also requires the server to still allow PvP. A failed write
+restores the previous settings, timer and blasting state. The editor stays at
+the confirmation prompt for retry or cancellation.
 
 Prefedit also exposes some protocol toggles (session capabilities) directly on the descriptor. Today, only some are persisted in the pfile:
 

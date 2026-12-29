@@ -20,12 +20,13 @@ struct prefedit_values_data
   int wimp_level;
   int page_length;
   int screen_width;
-  time_t pvp_timer;
 };
 
 struct prefs_data
 {
   struct domain_entity_handle target;
+  bool target_is_staff;
+  time_t original_pvp_timer;
   struct prefedit_values_data original;
   struct prefedit_values_data edited;
 };

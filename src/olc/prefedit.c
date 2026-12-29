@@ -36,13 +36,14 @@ static void prefedit_apply(struct char_data *vict, const struct prefedit_values_
   GET_WIMP_LEV(vict) = values->wimp_level;
   GET_PAGE_LENGTH(vict) = (ubyte)values->page_length;
   GET_SCREEN_WIDTH(vict) = (ubyte)values->screen_width;
-  GET_PVP_TIMER(vict) = values->pvp_timer;
 }
 
 /** Reject stale edits before writing. A failed write can still be retried or cancelled. */
 static bool prefedit_save_to_char(struct descriptor_data *d, struct char_data *vict)
 {
-  const struct prefedit_values_data *original = &OLC_PREFS(d)->original;
+  const struct prefs_data *prefs = OLC_PREFS(d);
+  const struct prefedit_values_data *original = &prefs->original;
+  bool pvp_changed = PREFEDIT_FLAGGED(PRF_PVP) != IS_SET_AR(original->pref_flags, PRF_PVP);
   bool previous_blasting = BLASTING(vict);
 
   /* A player can still use direct commands while staff have the editor open. */
@@ -50,7 +51,7 @@ static bool prefedit_save_to_char(struct descriptor_data *d, struct char_data *v
       GET_WIMP_LEV(vict) != original->wimp_level ||
       GET_PAGE_LENGTH(vict) != original->page_length ||
       GET_SCREEN_WIDTH(vict) != original->screen_width ||
-      GET_PVP_TIMER(vict) != original->pvp_timer)
+      GET_PVP_TIMER(vict) != prefs->original_pvp_timer || (pvp_changed && !CONFIG_PK_ALLOWED))
   {
     send_to_char(d->character, "Preferences changed during editing. Nothing saved. "
                                "Reopen PREFEDIT to review the current settings.\r\n");
@@ -58,12 +59,18 @@ static bool prefedit_save_to_char(struct descriptor_data *d, struct char_data *v
     return FALSE;
   }
 
-  prefedit_apply(vict, &OLC_PREFS(d)->edited);
-  BLASTING(vict) = PRF_FLAGGED(vict, PRF_AUTOBLAST);
+  prefedit_apply(vict, &prefs->edited);
+  /* The lockout starts when PvP goes live, even after a delayed confirmation or retry. */
+  if (pvp_changed && PRF_FLAGGED(vict, PRF_PVP))
+    GET_PVP_TIMER(vict) = time(NULL);
+  /* A manual blast can start without changing the autoblast preference. */
+  if (PRF_FLAGGED(vict, PRF_AUTOBLAST) != IS_SET_AR(original->pref_flags, PRF_AUTOBLAST))
+    BLASTING(vict) = PRF_FLAGGED(vict, PRF_AUTOBLAST);
   if (save_char_checked(vict, 0))
     return TRUE;
 
   prefedit_apply(vict, original);
+  GET_PVP_TIMER(vict) = prefs->original_pvp_timer;
   BLASTING(vict) = previous_blasting;
   send_to_char(d->character, "Unable to save preferences; previous settings remain.\r\n");
   return FALSE;
@@ -633,6 +640,14 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
   if (!vict || !vict->desc || !IS_PLAYING(vict->desc))
   {
     send_to_char(d->character, "That player is no longer available. Nothing saved.\r\n");
+    cleanup_olc(d, CLEANUP_ALL);
+    return;
+  }
+
+  if ((vict != d->character && GET_LEVEL(d->character) < LVL_IMPL) ||
+      OLC_PREFS(d)->target_is_staff != (GET_LEVEL(vict) >= LVL_IMMORT))
+  {
+    send_to_char(d->character, "Editing permissions changed. Nothing saved.\r\n");
     cleanup_olc(d, CLEANUP_ALL);
     return;
   }
@@ -1208,11 +1223,11 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
         return;
       }
 
-      /* If trying to turn off PvP, check the timer */
-      if (PREFEDIT_FLAGGED(PRF_PVP))
+      /* Only a live opt-in has a cooldown. A draft opt-in can still be undone. */
+      if (PREFEDIT_FLAGGED(PRF_PVP) && IS_SET_AR(OLC_PREFS(d)->original.pref_flags, PRF_PVP))
       {
         time_t current_time = time(0);
-        time_t time_since_enabled = current_time - OLC_PREFS(d)->edited.pvp_timer;
+        time_t time_since_enabled = current_time - OLC_PREFS(d)->original_pvp_timer;
         int minutes_remaining = (int)(15 - (time_since_enabled / 60));
 
         if (time_since_enabled < ((time_t)15 * 60)) /* 15 minutes in seconds */
@@ -1222,11 +1237,6 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
                        minutes_remaining, minutes_remaining != 1 ? "s" : "");
           return;
         }
-      }
-      else
-      {
-        /* Turning PvP on, set the timer */
-        OLC_PREFS(d)->edited.pvp_timer = time(0);
       }
 
       TOGGLE_BIT_AR(PREFEDIT_GET_FLAGS, PRF_PVP);
@@ -1651,7 +1661,8 @@ ACMD(do_oasis_prefedit)
   prefs->original.wimp_level = GET_WIMP_LEV(vict);
   prefs->original.page_length = GET_PAGE_LENGTH(vict);
   prefs->original.screen_width = GET_SCREEN_WIDTH(vict);
-  prefs->original.pvp_timer = GET_PVP_TIMER(vict);
+  prefs->original_pvp_timer = GET_PVP_TIMER(vict);
+  prefs->target_is_staff = GET_LEVEL(vict) >= LVL_IMMORT;
   prefs->edited = prefs->original;
   OLC_PREFS(d) = prefs;
   OLC_VAL(d) = 0;
