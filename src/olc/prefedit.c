@@ -178,6 +178,14 @@ static void prefedit_disp_main_menu(struct descriptor_data *d)
                    : (PREFEDIT_FLAGGED(PRF_SEEK_ENCOUNTERS) ? "Seek" : "Default"),
                CCCYN(d->character, C_NRM));
 
+  /* This overrides the prompt shown above and automap, so it belongs beside them. */
+  send_to_char(
+      d->character,
+      "%sR%s) Screen-reader mode %s[%s%-3s%s] (ON hides your prompt and automatic maps)\r\n",
+      CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM), CCCYN(d->character, C_NRM),
+      CCYEL(d->character, C_NRM), ONOFF(PREFEDIT_FLAGGED(PRF_SCREEN_READER)),
+      CCCYN(d->character, C_NRM));
+
   send_to_char(d->character, "%sT%s) Toggle Preferences...\r\n", CBYEL(d->character, C_NRM),
                CCNRM(d->character, C_NRM));
   send_to_char(d->character, "%sM%s) More Preferences...\r\n", CBYEL(d->character, C_NRM),
@@ -626,6 +634,9 @@ static void prefedit_disp_prompt_menu(struct descriptor_data *d)
                CCCYN(d->character, C_NRM), prompt_string, CCNRM(d->character, C_NRM),
                CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM));
 
+  if (PREFEDIT_FLAGGED(PRF_SCREEN_READER))
+    send_to_char(d->character, "Screen-reader mode hides this prompt. Turn the mode off with R in "
+                               "the main menu.\r\n");
   send_to_char(d->character, "Enter Choice :");
   OLC_MODE(d) = PREFEDIT_PROMPT;
 }
@@ -743,6 +754,11 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
                    "Enter HP at which to flee (0-%d): ", MIN(GET_MAX_HIT(d->character) / 2, 500));
       OLC_MODE(d) = PREFEDIT_WIMPY;
       return;
+
+    case 'r':
+    case 'R':
+      TOGGLE_BIT_AR(PREFEDIT_GET_FLAGS, PRF_SCREEN_READER);
+      break;
 
     case 't':
     case 'T':

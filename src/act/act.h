@@ -824,6 +824,7 @@ ACMD_DECL(do_knighthoods_flower);
 /* Functions with subcommands */
 void invoke_happyhour(struct char_data *ch);
 bool is_prompt_empty(struct char_data *ch);
+void show_screen_reader_notice(struct char_data *ch);
 void set_bonus_attributes(struct char_data *ch, int str, int con, int dex, int ac);
 void list_forms(struct char_data *ch);
 void perform_shapechange(struct char_data *ch, char *arg, int mode);

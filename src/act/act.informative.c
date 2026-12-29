@@ -8633,6 +8633,7 @@ ACMD(do_toggle)
         ONOFF(PRF_FLAGGED(ch, PRF_GUI_MODE)), ONOFF(PRF_FLAGGED(ch, PRF_NOHINT)),
         ONOFF(PRF_FLAGGED(ch, PRF_AUTOCOLLECT)), ONOFF(PRF_FLAGGED(ch, PRF_RP))
         /*end*/);
+    show_screen_reader_notice(ch);
     return;
   }
 
@@ -8856,6 +8857,8 @@ ACMD(do_toggle)
     send_to_char(ch, "%s", tog_messages[toggle].enable_msg);
   else
     send_to_char(ch, "%s", tog_messages[toggle].disable_msg);
+  if (toggle == SCMD_AUTOMAP)
+    show_screen_reader_notice(ch);
 }
 
 /* new wizhelp function, courtesy of paragon codebase -zusuk */

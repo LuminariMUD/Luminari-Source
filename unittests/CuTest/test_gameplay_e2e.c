@@ -12470,7 +12470,7 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   int result, defaults_result, legacy_result;
   FILE *legacy_file;
   bool restored_reader, restored_sound, retained_map, failure_restored, legacy_defaults;
-  bool defaults_muted, defaults_idempotent, defaults_saved;
+  bool defaults_muted, defaults_idempotent, defaults_saved, prefedit_restored_prompt;
 
   snprintf(name, sizeof(name), "Zzaccess%ld", (long)getpid());
   index[0].name = name;
@@ -12519,6 +12519,18 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   free_char(loaded);
   loaded = new_char();
 
+  /* The menu that shows the prompt settings can also stop reader mode from hiding them. */
+  do_oasis_prefedit(source, "", 0, 0);
+  prefedit_parse(&descriptor, CuMutableString("r"));
+  prefedit_parse(&descriptor, CuMutableString("q"));
+  prefedit_parse(&descriptor, CuMutableString("y"));
+  CuAssertIntEquals(tc, 0, load_char(name, loaded));
+  prefedit_restored_prompt = !PRF_FLAGGED(loaded, PRF_SCREEN_READER) && !is_prompt_empty(source) &&
+                             !is_prompt_empty(loaded);
+  SET_BIT_AR(PRF_FLAGS(source), PRF_SCREEN_READER);
+  free_char(loaded);
+  loaded = new_char();
+
   legacy_file = fopen(filename, "w");
   CuAssertPtrNotNull(tc, legacy_file);
   fprintf(legacy_file, "Name: %s\nId  : 4251\nLevl: 7\n", name);
@@ -12557,6 +12569,7 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   CuAssertTrue(tc, defaults_idempotent);
   CuAssertIntEquals(tc, 0, defaults_result);
   CuAssertTrue(tc, defaults_saved);
+  CuAssertTrue(tc, prefedit_restored_prompt);
   CuAssertTrue(tc, failure_restored);
   CuAssertIntEquals(tc, 0, legacy_result);
   CuAssertTrue(tc, legacy_defaults);
@@ -12589,6 +12602,103 @@ void Test_gameplay_prompt_all_restores_gold_and_time_after_none(CuTest *tc)
   end_gameplay_fixture(&fixture);
   CuAssertTrue(tc, cleared);
   CuAssertTrue(tc, restored);
+}
+
+/* A mistyped prompt command used to clear every field before it reported the mistake. */
+void Test_gameplay_prompt_mistake_keeps_the_current_prompt(CuTest *tc)
+{
+  struct gameplay_fixture fixture;
+  struct player_special_data specials = {0};
+  const char *mistakes[] = {"", "default", "hz", "z"};
+  bool kept = true, letters_set;
+  size_t i;
+
+  begin_gameplay_fixture(&fixture);
+  REMOVE_BIT_AR(MOB_FLAGS(&fixture.actor), MOB_ISNPC);
+  fixture.actor.player_specials = &specials;
+  SET_BIT_AR(PRF_FLAGS(&fixture.actor), PRF_DISPMOVE);
+  SET_BIT_AR(PRF_FLAGS(&fixture.actor), PRF_DISPGOLD);
+  for (i = 0; i < sizeof(mistakes) / sizeof(mistakes[0]); i++)
+  {
+    do_display(&fixture.actor, mistakes[i], 0, 0);
+    kept = kept && PRF_FLAGGED(&fixture.actor, PRF_DISPMOVE) &&
+           PRF_FLAGGED(&fixture.actor, PRF_DISPGOLD) && !PRF_FLAGGED(&fixture.actor, PRF_DISPHP);
+  }
+  /* The help file has always listed M, so it picks PSP just as P does. */
+  do_display(&fixture.actor, "Hm", 0, 0);
+  letters_set =
+      PRF_FLAGGED(&fixture.actor, PRF_DISPHP) && PRF_FLAGGED(&fixture.actor, PRF_DISPPSP) &&
+      !PRF_FLAGGED(&fixture.actor, PRF_DISPMOVE) && !PRF_FLAGGED(&fixture.actor, PRF_DISPGOLD);
+  end_gameplay_fixture(&fixture);
+  CuAssertTrue(tc, kept);
+  CuAssertTrue(tc, letters_set);
+}
+
+/* Prompt and map settings report ON while reader mode hides both, so each command must say so. */
+void Test_gameplay_screen_reader_mode_is_named_when_it_hides_the_prompt(CuTest *tc)
+{
+  struct gameplay_fixture fixture;
+  struct descriptor_data descriptor = {0};
+  struct player_special_data specials = {0};
+  bool named[2][6];
+  size_t i, mode;
+
+  begin_gameplay_fixture(&fixture);
+  REMOVE_BIT_AR(MOB_FLAGS(&fixture.actor), MOB_ISNPC);
+  fixture.actor.player_specials = &specials;
+  fixture.actor.player.name = CuMutableString("Accessibility fixture");
+  fixture.actor.desc = &descriptor;
+  descriptor.character = &fixture.actor;
+  descriptor.output = descriptor.small_outbuf;
+  descriptor.bufspace = SMALL_BUFSIZE - 1;
+  descriptor.pProtocol = ProtocolCreate();
+  STATE(&descriptor) = CON_PLAYING;
+  for (mode = 0; mode < 2; mode++)
+  {
+    if (mode)
+      SET_BIT_AR(PRF_FLAGS(&fixture.actor), PRF_SCREEN_READER);
+    for (i = 0; i < 6; i++)
+    {
+      descriptor.output[0] = '\0';
+      descriptor.bufptr = 0;
+      descriptor.bufspace = descriptor.large_outbuf ? LARGE_BUFSIZE - 1 : SMALL_BUFSIZE - 1;
+      switch (i)
+      {
+      case 0:
+        do_display(&fixture.actor, "", 0, 0);
+        break;
+      case 1:
+        do_display(&fixture.actor, "all", 0, 0);
+        break;
+      case 2:
+        do_display(&fixture.actor, "auto", 0, 0);
+        break;
+      case 3:
+        do_toggle(&fixture.actor, "", 0, 0);
+        break;
+      case 4:
+        do_toggle(&fixture.actor, "automap on", 0, 0);
+        break;
+      default:
+        do_gen_tog(&fixture.actor, "", 0, SCMD_AUTOMAP);
+        break;
+      }
+      named[mode][i] = strstr(descriptor.output, "screenreader off") != NULL;
+    }
+  }
+  fixture.actor.desc = NULL;
+  ProtocolDestroy(descriptor.pProtocol);
+  if (descriptor.large_outbuf != NULL)
+  {
+    free(descriptor.large_outbuf->text);
+    free(descriptor.large_outbuf);
+  }
+  end_gameplay_fixture(&fixture);
+  for (i = 0; i < 6; i++)
+  {
+    CuAssertTrue(tc, !named[0][i]);
+    CuAssertTrue(tc, named[1][i]);
+  }
 }
 
 /** Suppress gameplay prompts while preserving telnet delimiters and pager/editor instructions. */

@@ -15,6 +15,7 @@ a disconnected creation attempt starts again and asks the question again.
 screenreader on hides automatic maps and gameplay prompts without changing your
 underlying automap or prompt settings. screenreader off uses those settings
 again. Changes to automap or prompt while mode is on take effect when it is off.
+PREFEDIT has the same switch as R, Screen-reader mode.
 Explicitly requested maps remain available. Pager and editor instructions remain.
 
 Useful text commands:
