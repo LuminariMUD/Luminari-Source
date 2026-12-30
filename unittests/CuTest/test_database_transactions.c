@@ -17,6 +17,7 @@
 #include "../../src/core/handler.h"
 #include "../../src/core/help.h"
 #include "../../src/core/interpreter.h"
+#include "../../src/act/act.h"
 #include "../../src/craft/brew.h"
 #include "../../src/database/mysql.h"
 #include "../../src/dgscript/dg_event.h"
@@ -742,6 +743,110 @@ static int saves_player_rows(struct transactions_world *w)
   return transactions_value(w->observer,
                             "SELECT COUNT(*) FROM player_save_objs WHERE name = '" SAVES_OWNER
                             "' LOCK IN SHARE MODE");
+}
+
+/* Fail the handoff flush after the player's snapshot has committed. The old
+ * process keeps playing and its next autosave must still have the full set. */
+void Test_copyover_failed_handoff_keeps_live_gear_for_autosave(CuTest *tc)
+{
+  struct transactions_world w;
+  struct obj_data *ring, *pack, *key, *gem;
+  int sockets[2];
+  char reply[8192] = {0};
+
+  if (!transactions_world_begin(tc, &w))
+    return;
+  CuAssertIntEquals(tc, 0, mkdir("bin", 0700));
+  CuAssertIntEquals(tc, 0, mkdir(EXE_FILE, 0700));
+  CuAssertIntEquals(tc, 0, mkdir("lib", 0700));
+  CuAssertIntEquals(tc, 0, chdir("lib"));
+  CuAssertIntEquals(tc, 0, symlink("../plrfiles", "plrfiles"));
+  CuAssertIntEquals(tc, 0, symlink("../plrobjs", "plrobjs"));
+  CuAssertIntEquals(tc, 0, symlink("/dev/full", COPYOVER_FILE ".tmp"));
+  CuAssertIntEquals(tc, 0, socketpair(AF_UNIX, SOCK_STREAM, 0, sockets));
+  w.staff_descriptor.descriptor = sockets[0];
+  w.staff_descriptor.character = &w.owner;
+  w.owner.desc = &w.staff_descriptor;
+  GET_LEVEL(&w.staff) = LVL_GRSTAFF;
+
+  ring = read_object(SAVES_OBJECT_VNUM, VIRTUAL);
+  SET_BIT_AR(GET_OBJ_WEAR(ring), ITEM_WEAR_FINGER);
+  equip_char(&w.owner, ring, WEAR_FINGER_R);
+  gem = saves_bag(&w, "a bagged gem", 3);
+  pack = saves_carry(&w, "a pack");
+  GET_OBJ_TYPE(pack) = ITEM_CONTAINER;
+  GET_OBJ_VAL(pack, 0) = 20;
+  GET_OBJ_WEIGHT(pack) = 5;
+  key = read_object(SAVES_OBJECT_VNUM, VIRTUAL);
+  GET_OBJ_TYPE(key) = ITEM_KEY;
+  GET_OBJ_WEIGHT(key) = 2;
+  obj_to_obj(key, pack);
+
+  do_copyover(&w.staff, "", 0, 0);
+  CuAssertTrue(tc, recv(sockets[1], reply, sizeof(reply) - 1, MSG_DONTWAIT) > 0);
+  CuAssertPtrNotNull(tc, strstr(reply, "Unable to save data to disk"));
+  /* A key would not survive a successful rent, but it is still live here. */
+  CuAssertIntEquals(tc, 3, saves_player_rows(&w));
+  CuAssertIntEquals(tc, 1, Crash_save_single(&w.owner, NULL, NULL));
+  CuAssertIntEquals(tc, 4, saves_player_rows(&w));
+  CuAssertPtrEquals(tc, ring, GET_EQ(&w.owner, WEAR_FINGER_R));
+  CuAssertPtrEquals(tc, gem, w.bags.bag3);
+  CuAssertPtrEquals(tc, pack, w.owner.carrying);
+  CuAssertPtrEquals(tc, key, pack->contains);
+  CuAssertIntEquals(tc, 7, GET_OBJ_WEIGHT(pack));
+
+  extract_obj(ring);
+  extract_obj(gem);
+  w.owner.desc = NULL;
+  w.staff_descriptor.character = &w.staff;
+  close(sockets[0]);
+  close(sockets[1]);
+  unlink(COPYOVER_FILE ".tmp");
+  unlink("plrobjs");
+  unlink("plrfiles");
+  CuAssertIntEquals(tc, 0, chdir(".."));
+  rmdir("lib");
+  rmdir(EXE_FILE);
+  rmdir("bin");
+  transactions_world_end(tc, &w);
+}
+
+void Test_copyover_refuses_failed_character_and_partial_inventory_saves(CuTest *tc)
+{
+  struct transactions_world w;
+  struct obj_data *last;
+  char file[MAX_FILEPATH];
+  struct stat before, after;
+
+  if (!transactions_world_begin(tc, &w))
+    return;
+  saves_carry(&w, "a first gem");
+  CuAssertTrue(tc, Crash_crashsave(&w.owner));
+  CuAssertTrue(tc, get_filename(file, sizeof(file), CRASH_FILE, SAVES_OWNER));
+  CuAssertIntEquals(tc, 0, stat(file, &before));
+  saves_carry(&w, "a refused gem");
+  last = saves_carry(&w, "a third gem");
+
+  CuAssertIntEquals(tc, 0, rmdir("plrfiles/P-T"));
+  CuAssertTrue(tc, !save_copyover_player(&w.owner));
+  CuAssertIntEquals(tc, 1, saves_player_rows(&w));
+  CuAssertIntEquals(tc, 0, mkdir("plrfiles/P-T", 0700));
+
+  CuAssertIntEquals(tc, 0,
+                    mysql_query(conn, "ALTER TABLE player_save_objs ADD CONSTRAINT s13_refused "
+                                      "CHECK (serialized_obj NOT LIKE '%refused%')"));
+  CuAssertTrue(tc, !save_copyover_player(&w.owner));
+  CuAssertPtrEquals(tc, last, w.owner.carrying);
+  CuAssertIntEquals(tc, 1, saves_player_rows(&w));
+  CuAssertIntEquals(tc, 0, stat(file, &after));
+  CuAssertTrue(tc, before.st_ino == after.st_ino && before.st_size == after.st_size);
+
+  CuAssertIntEquals(tc, 0,
+                    mysql_query(conn, "ALTER TABLE player_save_objs DROP CONSTRAINT s13_refused"));
+  CuAssertTrue(tc, save_copyover_player(&w.owner));
+  CuAssertIntEquals(tc, 3, saves_player_rows(&w));
+  CuAssertPtrEquals(tc, last, w.owner.carrying);
+  transactions_world_end(tc, &w);
 }
 
 void Test_rent_keeps_prototype_free_notes_and_potions_only(CuTest *tc)

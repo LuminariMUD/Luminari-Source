@@ -5501,13 +5501,25 @@ static void perform_do_copyover()
         event_cancel_specific(och, eEPICWARDING);
       }
 
-      /* end special handling */
+      /* Record the current room for recovery. */
+      if (!VALID_ROOM_RNUM(IN_ROOM(och)))
+      {
+        log("SYSERR: copyover: Player %s has invalid room %" PRI_IDX ", moving to void",
+            GET_NAME(och), IN_ROOM(och));
+        char_from_room(och);
+        char_to_room_cause(och, 0, NULL, DOMAIN_RELOCATION_RESTORE, -1); /* Move to void/room 0 */
+      }
 
-      if (fprintf(fp, "%d %ld %s %s %s\n", d->descriptor, GET_PREF(och), GET_NAME(och), d->host,
+      GET_LOADROOM(och) = GET_ROOM_VNUM(IN_ROOM(och));
+      if (!save_copyover_player(och) ||
+          fprintf(fp, "%d %ld %s %s %s\n", d->descriptor, GET_PREF(och), GET_NAME(och), d->host,
                   CopyoverGet(d)) < 0)
       {
         log("SYSERR: Failed to write player data for %s", GET_NAME(och));
         fclose(fp);
+        unlink(temp_file);
+        log_copyover_phase("FAILED", "Player or inventory save failed");
+        close_copyover_diagnostics(0);
         copyover_status = COPYOVER_FAILED;
 
         /* Notify all players of failure */
@@ -5522,18 +5534,6 @@ static void perform_do_copyover()
         copyover_status = COPYOVER_NONE;
         return;
       }
-      /* validate and save och */
-      if (!VALID_ROOM_RNUM(IN_ROOM(och)))
-      {
-        log("SYSERR: copyover: Player %s has invalid room %" PRI_IDX ", moving to void",
-            GET_NAME(och), IN_ROOM(och));
-        char_from_room(och);
-        char_to_room_cause(och, 0, NULL, DOMAIN_RELOCATION_RESTORE, -1); /* Move to void/room 0 */
-      }
-
-      GET_LOADROOM(och) = GET_ROOM_VNUM(IN_ROOM(och));
-      Crash_rentsave(och, 0);
-      save_char(och, 0);
       saved_count++;
 
       COPYOVER_DEBUG("copyover: Saved player %s (room %" PRI_IDX ", desc %d)", GET_NAME(och),
@@ -5566,6 +5566,9 @@ static void perform_do_copyover()
   {
     log("SYSERR: Failed to flush copyover file to disk: %s", strerror(errno));
     fclose(fp);
+    unlink(temp_file);
+    log_copyover_phase("FAILED", "Could not flush copyover file");
+    close_copyover_diagnostics(0);
     copyover_status = COPYOVER_FAILED;
 
     /* Notify all players of failure */

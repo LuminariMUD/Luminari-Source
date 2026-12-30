@@ -729,6 +729,12 @@ The built-in nightly copyover check uses UTC and normally executes at 08:00 UTC,
 minute's automatic action. An accepted automatic or staff-initiated copyover first refreshes the
 single PERFMON snapshot described above; recovery then starts a new monitoring window.
 
+Copyover checks each character file and saves the rentable equipment, bags, and inventory
+without extracting objects from the live player. A failed character write, incomplete inventory
+transaction, or failed object file write stops the handoff. If the handoff itself fails, the
+original process still has the player's possessions for the next autosave. Only a successful
+process replacement discards the in-memory inventory.
+
 ## Configuration System
 
 The server uses a flexible configuration system:

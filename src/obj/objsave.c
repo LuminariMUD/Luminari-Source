@@ -75,8 +75,6 @@ struct objsave_gear_imbue
 #define PET_OBJECT_BUFFER_SIZE OBJSAVE_RECORD_SIZE
 
 /* local functions */
-static int Crash_save(struct obj_data *obj, struct char_data *ch, FILE *fp, int location);
-static int Crash_save_bags(struct char_data *ch, FILE *fp);
 static void Crash_extract_norent_eq(struct char_data *ch);
 static void auto_equip(struct char_data *ch, struct obj_data *obj, int location);
 static int Crash_offer_rent(struct char_data *ch, struct char_data *receptionist, int display,
@@ -1331,40 +1329,36 @@ static int Crash_load_transfer_impl(struct char_data *ch)
   return result;
 }
 
-/* recursive function using linked lists to go through object lists to save
- all objects to file (like bag contents).  Returns how many of them could not
- be written: the save goes on without those. */
-static int Crash_save(struct obj_data *obj, struct char_data *ch, FILE *fp, int location)
+/* Save children before their container. A copyover applies the rent rules without
+ * removing anything from the live character, even when a later save fails. */
+static int Crash_save(struct obj_data *obj, struct char_data *ch, FILE *fp, int location,
+                      bool rent_only)
 {
-  struct obj_data *tmp;
-  int unsaved;
+  struct obj_data *child;
+  int unsaved, weight;
 
   if (obj == NULL)
     return 0;
 
-  unsaved = Crash_save(obj->next_content, ch, fp, location);
-  unsaved += Crash_save(obj->contains, ch, fp, MIN(0, location) - 1);
+  unsaved = Crash_save(obj->next_content, ch, fp, location, rent_only);
+  if (rent_only && Crash_is_unrentable(obj))
+    return unsaved;
 
-  /* save a single object to file */
+  unsaved += Crash_save(obj->contains, ch, fp, MIN(0, location) - 1, rent_only);
+
+  /* Serialize the empty weight, including when some contents are excluded.
+   * Each child already has its full weight back at this point. */
+  weight = GET_OBJ_WEIGHT(obj);
+  if (GET_OBJ_VAL(obj, 0) > 0) /* obj_to_obj skips weight for unlimited containers. */
+    for (child = obj->contains; child; child = child->next_content)
+      GET_OBJ_WEIGHT(obj) -= GET_OBJ_WEIGHT(child);
   if (!objsave_save_obj_record(obj, ch, fp, location))
     unsaved++;
-
-  for (tmp = obj->in_obj; tmp; tmp = tmp->in_obj)
-    GET_OBJ_WEIGHT(tmp) -= GET_OBJ_WEIGHT(obj);
+  GET_OBJ_WEIGHT(obj) = weight;
 
   return unsaved;
 }
 
-static int Crash_save_bags(struct char_data *ch, FILE *fp)
-{
-  return Crash_save(ch->bags->bag1, ch, fp, 0) + Crash_save(ch->bags->bag2, ch, fp, 0) +
-         Crash_save(ch->bags->bag3, ch, fp, 0) + Crash_save(ch->bags->bag4, ch, fp, 0) +
-         Crash_save(ch->bags->bag5, ch, fp, 0) + Crash_save(ch->bags->bag6, ch, fp, 0) +
-         Crash_save(ch->bags->bag7, ch, fp, 0) + Crash_save(ch->bags->bag8, ch, fp, 0) +
-         Crash_save(ch->bags->bag9, ch, fp, 0) + Crash_save(ch->bags->bag10, ch, fp, 0);
-}
-
-// Like crash save but for pets
 static int Crash_save_pet(struct obj_data *obj, struct char_data *ch, struct char_data *owner,
                           long int pet_idnum, int location)
 {
@@ -1465,7 +1459,7 @@ static int Crash_is_unrentable(struct obj_data *obj)
        GET_OBJ_TYPE(obj) != ITEM_POTION) ||
       GET_OBJ_TYPE(obj) == ITEM_KEY)
   {
-    log("Crash_is_unrentable: removing object %s", obj->short_description);
+    log("Crash_is_unrentable: excluding object %s", obj->short_description);
     return TRUE;
   }
 
@@ -1560,18 +1554,12 @@ static bool objsave_begin_player_save(struct char_data *ch)
 }
 #endif
 
-/* Write a player's whole object save as one transaction, in place of the
- * last save's rows: the rent code, worn gear, bags and inventory. Objects
- * whose rows the database refused are not in it: the rest is committed, since
- * rolling back would lose more, and the staff are told whose they were.
- * Nothing leaves memory, so a save that did not reach the database can be
- * written again.
- *
- * @param unsaved set to the number of objects the database refused
- * @return TRUE when the save was committed */
+/* Ordinary saves retain the rows the database accepted. Copyover and imbue
+ * supply a temporary mirror path and require a complete save. The caller
+ * publishes that file only after confirming the transaction. */
 static enum mysql_commit_result objsave_write_player_save(struct char_data *ch, int rentcode,
                                                           int cost, int *unsaved,
-                                                          struct objsave_gear_imbue *imbue)
+                                                          const char *receipt, char *mirror_path)
 {
   char buf[MAX_INPUT_LENGTH] = {'\0'};
   int j, fd;
@@ -1581,26 +1569,28 @@ static enum mysql_commit_result objsave_write_player_save(struct char_data *ch, 
 
   *unsaved = 0;
 
-  if ((!imbue && !objsave_finish_pending_imbue(ch)) ||
+  if ((receipt == NULL && !objsave_finish_pending_imbue(ch)) ||
       !get_filename(buf, sizeof(buf), CRASH_FILE, GET_NAME(ch)))
     return MYSQL_COMMIT_REFUSED;
 
-  if (imbue != NULL)
+  if (mirror_path != NULL)
   {
-    j = snprintf(imbue->mirror_path, sizeof(imbue->mirror_path), "%s.imbue.XXXXXX", buf);
-    if (j < 0 || (size_t)j >= sizeof(imbue->mirror_path))
+    j = snprintf(mirror_path, MAX_INPUT_LENGTH, "%s.save.XXXXXX", buf);
+    if (j < 0 || (size_t)j >= MAX_INPUT_LENGTH)
+    {
+      mirror_path[0] = '\0';
       return MYSQL_COMMIT_REFUSED;
-    fd = mkstemp(imbue->mirror_path);
+    }
+    fd = mkstemp(mirror_path);
     if (fd < 0)
     {
-      imbue->mirror_path[0] = '\0';
+      mirror_path[0] = '\0';
       return MYSQL_COMMIT_REFUSED;
     }
     fp = fdopen(fd, "w");
     if (fp == NULL)
     {
       close(fd);
-      unlink(imbue->mirror_path);
       return MYSQL_COMMIT_REFUSED;
     }
   }
@@ -1616,7 +1606,7 @@ static enum mysql_commit_result objsave_write_player_save(struct char_data *ch, 
 #endif
 
   /* write to file rentcode: rentcode, time, cost for renting, gold, bank-gold */
-  if (!objsave_write_rentcode(fp, rentcode, cost, ch, imbue ? imbue->receipt : NULL))
+  if (!objsave_write_rentcode(fp, rentcode, cost, ch, receipt))
   {
 #ifdef OBJSAVE_DB
     mysql_query(conn, "rollback;");
@@ -1627,28 +1617,22 @@ static enum mysql_commit_result objsave_write_player_save(struct char_data *ch, 
 
   for (j = 0; j < NUM_WEARS; j++)
     if (GET_EQ(ch, j))
-    {
-      /* recursive write-to-file function (like bags) */
-      *unsaved += Crash_save(GET_EQ(ch, j), ch, fp, j + 1);
-      /* makes sure containers have proper weight for carrying objects with weight value */
-      Crash_restore_weight(GET_EQ(ch, j));
-    }
+      *unsaved += Crash_save(GET_EQ(ch, j), ch, fp, j + 1, rentcode == RENT_RENTED);
 
-  *unsaved += Crash_save_bags(ch, fp);
+  for (j = 1; j <= MAX_BAGS; j++)
+    *unsaved += Crash_save(get_char_bag(ch, j), ch, fp, 0, false);
 
-  /* inventory: recursive write-to-file function (like bags) */
-  *unsaved += Crash_save(ch->carrying, ch, fp, 0);
-
-  /* makes sure containers have proper weight for carrying objects with weight value */
-  Crash_restore_weight(ch->carrying);
+  *unsaved += Crash_save(ch->carrying, ch, fp, 0, rentcode == RENT_RENTED);
 
   fprintf(fp, "$~\n");
   file_ok = !ferror(fp);
+  if (mirror_path != NULL && (fflush(fp) != 0 || fsync(fileno(fp)) != 0))
+    file_ok = false;
   if (fclose(fp) != 0)
     file_ok = false;
 
 #ifdef OBJSAVE_DB
-  if (imbue != NULL && (*unsaved > 0 || !file_ok))
+  if (mirror_path != NULL && (*unsaved > 0 || !file_ok))
   {
     mysql_query(conn, "rollback;");
     return MYSQL_COMMIT_REFUSED;
@@ -1814,7 +1798,8 @@ void objsave_imbue_gear(struct char_data *ch, struct obj_data *item, struct obj_
   obj_from_char(essence);
   item->wpn_spells[0] = *spell;
   item->gear_spell_source = GEAR_SPELL_CRAFTED;
-  result = objsave_write_player_save(ch, RENT_CRASH, 0, &unsaved, imbue);
+  result =
+      objsave_write_player_save(ch, RENT_CRASH, 0, &unsaved, imbue->receipt, imbue->mirror_path);
   if (result == MYSQL_COMMIT_UNANSWERED)
     result = objsave_read_imbue_receipt(ch, imbue->receipt);
 
@@ -1831,6 +1816,27 @@ void objsave_imbue_gear(struct char_data *ch, struct obj_data *item, struct obj_
   objsave_settle_imbue(ch, imbue, result);
 }
 
+/* A failed handoff returns to the game loop. Keep the live inventory for
+ * that case and let exec discard it on success. */
+bool save_copyover_player(struct char_data *ch)
+{
+  char path[MAX_INPUT_LENGTH], mirror_path[MAX_INPUT_LENGTH] = {0};
+  int unsaved;
+
+  if (!save_char_checked(ch, 0) || !get_filename(path, sizeof(path), CRASH_FILE, GET_NAME(ch)))
+    return false;
+
+  if (objsave_write_player_save(ch, RENT_RENTED, 0, &unsaved, NULL, mirror_path) !=
+          MYSQL_COMMIT_DONE ||
+      rename(mirror_path, path) != 0)
+  {
+    if (mirror_path[0])
+      unlink(mirror_path);
+    return false;
+  }
+  return true;
+}
+
 /* The save a character leaves the game with: rent, idle and cryo. Its objects
  * leave memory with it whether the save was written or not, because
  * extract_char() drops what a character still holds in the room, beside a
@@ -1844,8 +1850,8 @@ static void objsave_save_and_extract(struct char_data *ch, int rentcode, int cos
   int unsaved;
   int j;
 
-  if (objsave_write_player_save(ch, rentcode, cost, &unsaved, NULL) != MYSQL_COMMIT_DONE &&
-      objsave_write_player_save(ch, rentcode, cost, &unsaved, NULL) != MYSQL_COMMIT_DONE)
+  if (objsave_write_player_save(ch, rentcode, cost, &unsaved, NULL, NULL) != MYSQL_COMMIT_DONE &&
+      objsave_write_player_save(ch, rentcode, cost, &unsaved, NULL, NULL) != MYSQL_COMMIT_DONE)
     mudlog(BRF, LVL_STAFF, TRUE,
            "SYSERR: %s's objects could not be saved as the character left the game; the "
            "database keeps the last save that reached it.",
@@ -1875,7 +1881,7 @@ bool Crash_crashsave(struct char_data *ch)
   if (IS_NPC(ch))
     return false;
 
-  if (objsave_write_player_save(ch, RENT_CRASH, 0, &unsaved, NULL) != MYSQL_COMMIT_DONE ||
+  if (objsave_write_player_save(ch, RENT_CRASH, 0, &unsaved, NULL, NULL) != MYSQL_COMMIT_DONE ||
       unsaved > 0)
   {
     SET_BIT_AR(PLR_FLAGS(ch), PLR_CRASH);
