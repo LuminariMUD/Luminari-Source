@@ -85,6 +85,25 @@ Poor through Legendary quality, with the tool floor applied.
 The pre-merge quality ladder (`wilderness_harvest_material()`) is retained only
 as the frozen compatibility reader for old holdings.
 
+## Finding and mining crystal
+
+Use `survey map crystal` to find deposits, `survey resources` or `harvest` to
+check the current spot, and `mine crystal` to start a full round of Mining.
+`survey detail crystal` reports whether the site qualifies. Hills, mountains,
+high mountains and deserts are good places to look.
+
+All resources need suitable terrain and a resource level of at least 10%.
+The survey and harvest lists check these conditions without rolling for
+failure. Depletion can reduce the effective amount and the odds of success
+even at a qualifying site. A trace on the map still has to pass the site
+checks before it appears.
+
+Crystal uses a 0.17 multiplier on the geological distribution. Only richer
+formations pass the cutoff. Each coordinate selects one of the eight
+crystals independently of deposit strength. Move to a different spot to
+look for another element. Better tools can increase the number of motes
+but do not change the crystal type.
+
 ## Improved camp bonus
 
 `camp_harvest_bonus()` (`src/character/rol_feats.c`, issue #216) adds five
@@ -161,7 +180,9 @@ Production-linked tests in `unittests/CuTest/test_gameplay_e2e.c` and
 `unittests/CuTest/test_wilderness_material_pool.c` cover the pool per sector,
 difficulty per grade, the tier inputs, command dispatch, delayed payout, the
 tool floors, the mountain and scarce-spot cases, material mapping, overflow,
-and interrupted work. Run the normal `make test` gate and follow with
+and interrupted work. The crystal tests mine naturally generated deposits for
+all eight subtypes and compare the survey and harvest commands at the cutoff
+and on unsuitable terrain. Run the normal `make test` gate and follow with
 `make install`. World content validation:
 
 ```sh

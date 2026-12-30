@@ -58,21 +58,19 @@ bool wilderness_harvest_available(struct char_data *ch, int category, bool verbo
   x = world[IN_ROOM(ch)].coords[0];
   y = world[IN_ROOM(ch)].coords[1];
   sector = get_modified_sector_type(world[IN_ROOM(ch)].zone, x, y);
-  if (!can_harvest_resource_in_terrain(category, sector))
+  if (resource_is_harvestable(category, sector, calculate_current_resource_level(category, x, y)) &&
+      !should_harvest_fail_due_to_depletion(IN_ROOM(ch), category))
+    return true;
+
+  if (verbose)
   {
-    if (verbose)
+    if (!can_harvest_resource_in_terrain(category, sector))
       send_to_char(ch, "You cannot harvest %s in this terrain.\r\n", resource_names[category]);
-    return false;
-  }
-  if (should_harvest_fail_due_to_depletion(IN_ROOM(ch), category) ||
-      calculate_current_resource_level(category, x, y) < 0.1)
-  {
-    if (verbose)
+    else
       send_to_char(ch, "There are insufficient %s resources here to harvest.\r\n",
                    resource_names[category]);
-    return false;
   }
-  return true;
+  return false;
 }
 
 /** @brief Convert a real tool prototype VNUM to its quality floor, or zero for another object. */
@@ -436,23 +434,24 @@ void wilderness_show_pools(struct char_data *ch, int mode)
 {
   static const int materials[] = {RESOURCE_VEGETATION, RESOURCE_MINERALS, RESOURCE_WOOD,
                                   RESOURCE_GAME};
-  int i, x, y, guaranteed, listed = 0;
+  int i, x, y, sector, guaranteed, listed = 0;
   double level;
 
-  if (!in_wilderness_room(ch))
+  if (!harvest_location_valid(ch))
   {
     send_to_char(ch, "You can only %s materials in the wilderness.\r\n", mode_verb(mode));
     return;
   }
   x = world[IN_ROOM(ch)].coords[0];
   y = world[IN_ROOM(ch)].coords[1];
+  sector = get_modified_sector_type(world[IN_ROOM(ch)].zone, x, y);
   send_to_char(ch, "Harvestable resources at this location:\r\n");
   send_to_char(ch, "=====================================\r\n");
   for (i = 0; i < 4; i++)
   {
-    if (!mode_accepts(mode, materials[i]) || !wilderness_harvest_available(ch, materials[i], false))
-      continue;
     level = calculate_current_resource_level(materials[i], x, y);
+    if (!mode_accepts(mode, materials[i]) || !resource_is_harvestable(materials[i], sector, level))
+      continue;
     guaranteed = wilderness_quality_tier_from(MATERIAL_QUALITY_POOR, level,
                                               wilderness_harvest_tool_quality(ch));
     show_pool_line(ch, materials[i], guaranteed);
@@ -460,11 +459,12 @@ void wilderness_show_pools(struct char_data *ch, int mode)
   }
   for (i = 0; i < NUM_RESOURCE_TYPES; i++)
   {
-    if (material_category(i) || !mode_accepts(mode, i) ||
-        !wilderness_harvest_available(ch, i, false))
+    if (material_category(i) || !mode_accepts(mode, i))
       continue;
-    level =
-        calculate_current_resource_level(i, x, y) * get_resource_depletion_level(IN_ROOM(ch), i);
+    level = calculate_current_resource_level(i, x, y);
+    if (!resource_is_harvestable(i, sector, level))
+      continue;
+    level *= get_resource_depletion_level(IN_ROOM(ch), i);
     send_to_char(ch, "  \tG%-12s\tn: %s (%s %s)\r\n", resource_names[i],
                  get_abundance_description(level), mode_verb(mode), resource_names[i]);
     listed++;
