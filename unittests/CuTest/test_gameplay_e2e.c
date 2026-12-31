@@ -12499,8 +12499,11 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   char directory[PATH_MAX], filename[MAX_FILEPATH], name[32];
   char failure_directory[] = "/tmp/luminari-output-save-XXXXXX";
   char on[] = "on", off[] = "off";
-  int result, legacy_result;
+  int result, legacy_result, failure_start;
   FILE *legacy_file;
+  unsigned char *before, *after;
+  size_t before_size, after_size;
+  bool unchanged, rolled_back, shifted;
   bool restored_reader, restored_sound, retained_map, failure_restored, legacy_defaults;
   bool player_defaults, staff_defaults, defaults_muted, prefedit_restored_prompt;
 
@@ -12527,11 +12530,32 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   CuAssertTrue(tc, get_filename(filename, sizeof(filename), PLR_FILE, name));
   do_screenreader(source, on, 0, 0);
   do_sound(source, on, 0, 0);
+
+  /* Losing the entry or reusing its name must not replace the saved file. */
+  CuAssertIntEquals(tc, DURABLE_FILE_READ,
+                    read_durable_file(filename, MAX_STRING_LENGTH, &before, &before_size));
+  top_of_p_table = -1;
+  do_screenreader(source, off, 0, 0);
+  top_of_p_table = 0;
+  index[0].id++;
+  do_sound(source, off, 0, 0);
+  index[0].id--;
+  rolled_back = PRF_FLAGGED(source, PRF_SCREEN_READER) && PRF_FLAGGED(source, PRF_SOUND) &&
+                strstr(descriptor.output, "Unable to save screen-reader mode") &&
+                strstr(descriptor.output, "Unable to save sound");
+  unchanged = read_durable_file(filename, before_size, &after, &after_size) == DURABLE_FILE_READ &&
+              before_size == after_size && memcmp(before, after, before_size) == 0;
+  free(before);
+  free(after);
   result = load_char(name, loaded);
   restored_reader = PRF_FLAGGED(loaded, PRF_SCREEN_READER);
   restored_sound = PRF_FLAGGED(loaded, PRF_SOUND);
   retained_map = PRF_FLAGGED(loaded, PRF_AUTOMAP) && PRF_FLAGGED(loaded, PRF_DISPHP);
   free_char(loaded);
+
+  /* Removing an earlier character shifts this player's index while they are online. */
+  GET_PFILEPOS(source) = 1;
+  shifted = save_char_checked(source, 0) && GET_PFILEPOS(source) == 0;
 
   /* Staff start with the three staff flags clear. A mortal reset must remove them. */
   descriptor.pProtocol->bMSP = true;
@@ -12568,10 +12592,11 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   SET_BIT_AR(PRF_FLAGS(source), PRF_SOUND);
   CuAssertPtrNotNull(tc, mkdtemp(failure_directory));
   CuAssertIntEquals(tc, 0, chdir(failure_directory));
+  failure_start = descriptor.bufptr;
   do_screenreader(source, off, 0, 0);
   do_sound(source, off, 0, 0);
   failure_restored = PRF_FLAGGED(source, PRF_SCREEN_READER) && PRF_FLAGGED(source, PRF_SOUND) &&
-                     strstr(descriptor.output, "previous setting remains") != NULL;
+                     strstr(descriptor.output + failure_start, "previous setting remains") != NULL;
   CuAssertIntEquals(tc, 0, chdir(directory));
   rmdir(failure_directory);
   source->desc = NULL;
@@ -12586,6 +12611,9 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   player_table = saved_table;
   top_of_p_table = saved_top;
   CuAssertIntEquals(tc, 0, result);
+  CuAssertTrue(tc, unchanged);
+  CuAssertTrue(tc, rolled_back);
+  CuAssertTrue(tc, shifted);
   CuAssertTrue(tc, restored_reader);
   CuAssertTrue(tc, restored_sound);
   CuAssertTrue(tc, retained_map);

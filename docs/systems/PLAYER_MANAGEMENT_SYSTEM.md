@@ -245,19 +245,20 @@ bool save_char_checked(struct char_data *ch, int mode);
 void save_char(struct char_data *ch, int mode);
 ```
 
-`save_char_checked()` reports allocation, file, flush, close, and index
-failures. It writes a temporary file, syncs it, renames it over the player
-file and syncs the directory, so a save it reports is not lost to a crash of
-the host. A directory sync that fails is logged and not reported: the new
-file is in place by then, and a caller that undoes its work on FALSE would
-undo it against a file that holds the save. For the same reason no failure
-return may be added after the rename: the vessel settlements and the checked
-vessel payments undo their ship side on FALSE and rely on the old file still
-being in place. The one FALSE left after the rename is a character missing
-from the player index, which no character in the game is. `save_char()` is the legacy
-wrapper used by call sites that do not consume a result. The player index
-follows the same pattern with `save_player_index_checked()` and
-`save_player_index()`.
+`save_char_checked()` first looks up the character's name and checks that the
+index entry belongs to the same player ID. Deleting another character can
+shift the entry, so a matching identity refreshes the cached file position.
+A missing or mismatched entry fails before the save touches the player file.
+
+The save writes and syncs a temporary file, renames it over the player file,
+then syncs the directory. A `FALSE` result always leaves the previous file
+intact. Preference commands and vessel payments rely on this when they roll
+back a failed save. After the rename, directory sync and player-index write
+failures are logged because the new player file is already in place.
+
+`save_char()` is the legacy wrapper for callers that ignore the result.
+The player index has a separate checked writer, `save_player_index_checked()`,
+and a legacy wrapper, `save_player_index()`.
 
 Use the checked functions when the caller:
 
