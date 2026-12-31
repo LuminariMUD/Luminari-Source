@@ -8471,27 +8471,25 @@ HELP RESTRING for naming rules.
 See Also: CRAFTING CRAFT-MOLD CREATE CHECKCRAFT CRAFT-MATERIALS ALCHEMY
           AUGMENT DISENCHANT RESIZE RESTRING BONE-ARMOR REFORGE ACTIVITY
 #0
-CRAFT-MOTES CRAFTING-MOTES MOTES
+AIR-MOTE AIR-MOTES CRAFT-MOTES CRAFTING-MOTES FIRE-MOTE FIRE-MOTES MOTE MOTES
 
 Usage: motes
        motes <mote type>
-       craft motes <add|remove> <enhancement|quality|effectiveness|breakability|slot>
+       craft motes <add|remove> <property or slot>
 
-CRAFTMATERIALS shows your balances. MOTES lists the types. Type MOTES
-EARTH, for example, to see where to get earth motes and what they fund.
-Potion brewing, golem crafting and magical equipment bonuses spend motes.
+Type MOTES AIR or MOTES FIRE to see sources and uses. CRAFTMATERIALS
+shows your balances. Brewing, golem crafting and magical gear use motes.
 
-To trade motes, use CRAFTMATERIALS UNSTORE 5 EARTH and GIVE BUNDLE <player>.
-The recipient uses CRAFTMATERIALS STORE BUNDLE. See HELP CRAFT-MATERIALS.
+AIR AND FIRE
+Type SURVEY outside Kobold Caverns to check your coordinates.
+  Fire   (-145, -164)  MINE CRYSTAL at the wilderness entrance.
+  Air    (-145, -165)  Go one step south, then MINE CRYSTAL again.
+Wait one full round at each spot. See HELP CRYSTAL for more on mining.
 
-Type HARVEST in the wilderness to see local resources. For a direct yield,
-use HARVEST CLAY for earth, HARVEST WATER for water, GATHER HERBS for
-light or MINE SALT for ice. A stone resource also yields earth when the
-command does not target stone as a crafting material.
-
-Use SURVEY MAP CRYSTAL to find deposits. At a marked spot, check HARVEST
-and type MINE CRYSTAL. Each spot yields one crystal type. Move to a
-different spot to look for a different element.
+FINDING MOTES
+Use SURVEY MAP CRYSTAL 15 to find deposits and HARVEST to check your
+spot. Always type MINE CRYSTAL. The spot determines which crystal you
+find, so move if you want a different element.
 
   Air        arcanite
   Dark       nethermote, voidshards
@@ -8500,17 +8498,25 @@ different spot to look for a different element.
   Light      dreamquartz
   Lightning  stormcrystal
 
+For a direct yield, use HARVEST CLAY for earth, HARVEST WATER for water,
+GATHER HERBS for light or MINE SALT for ice. A stone resource also yields
+earth when the command does not target stone as a crafting material.
+
 A successful wilderness material harvest, such as HARVEST HEMP, has a
 20% chance to give bonus motes of any one random element. A natural 100
 always gives this bonus. SALVAGE can recover motes from magical gear.
 
-For an equipment project, set the enhancement, instrument property, or
-numbered bonus slot first. CRAFT MOTES ADD reserves the required motes
-from your balance. CRAFT MOTES REMOVE returns that allocation. Use CRAFT
-SHOW and CRAFT CHECK to see what is still needed.
+TRADING AND USING MOTES
+To trade motes, use CRAFTMATERIALS UNSTORE 5 EARTH and GIVE BUNDLE <player>.
+The recipient uses CRAFTMATERIALS STORE BUNDLE. See HELP CRAFT-MATERIALS.
 
-See Also: HARVEST SALVAGE CRAFT-MATERIALS CRAFT-BONUSES CRAFT-ENHANCEMENT
-          CRAFT-INSTRUMENT BREW CRAFT-GOLEM CRAFTING
+For equipment, set the bonus first. Use CRAFT MOTES ADD with ENHANCEMENT,
+QUALITY, EFFECTIVENESS, BREAKABILITY or a slot number to reserve motes.
+For example, CRAFT MOTES ADD 1 funds slot 1. CRAFT MOTES REMOVE 1 returns
+those motes. Use CRAFT SHOW and CRAFT CHECK to see what you still need.
+
+See also: CRYSTAL SURVEY HARVEST SALVAGE CRAFT-MATERIALS CRAFT-BONUSES
+          CRAFT-ENHANCEMENT CRAFT-INSTRUMENT BREW CRAFT-GOLEM CRAFTING
 #0
 CRAFT-TOOLS CRAFTING-MATERIAL CRAFTING-RECIPES-MATERIALS CRAFTING-SKILLS CRAFTING-TOOLS ENHANCEMENT ENHANCEMENT-BONUS ENHANCEMENTS MATERIALS RESOURCE RESOURCES TOOLS
 
@@ -8795,17 +8801,34 @@ Usage:  cruelties
 Use this command to view and select your cruelties as a blackguard with corrupting touch.
 See Also:  BlackGuard, Touch-of-Corruption, CorruptingTouch
 #0
-ARCANITE-CRYSTAL CRAFTING-CRYSTAL CRYSTAL
+ARCANITE ARCANITE-CRYSTAL BLOODSTONE CRAFTING-CRYSTAL CRYSTAL CRYSTAL-MINING CRYSTALS HARVEST-CRYSTAL MINE-CRYSTAL SUNSTONE
 
-Special crystals found in the world, sold in crafting shops, and dropped with
-magic items can be used in mold creation (CREATE or CRAFT MOLD) to enchant the
-new item.
+MINING CRYSTAL FOR MOTES
 
-The crystal's affects transfer to the item, and its level sets the item's
-level and enhancement bonus. The crystal is consumed when the creation
-completes; it is not touched before then.
+Start on the wilderness side of the Kobold Caverns entrance. Type SURVEY
+to check your coordinates. Use MINE CRYSTAL at each spot.
 
-See Also:  CREATE CRAFTING ESSENCE
+  (-145, -164)  Fire motes from bloodstone, right at the entrance
+  (-145, -165)  Air motes from arcanite, one step south
+
+Wait one full round before moving. Success tells you which crystal you
+found and credits the motes to CRAFTMATERIALS. If you fail, try again.
+If you get the wrong element, move. Each spot has one crystal type.
+
+To find more spots, try SURVEY MAP CRYSTAL 15 in hills, mountains or
+deserts. The @ marks you. A comma marks a trace worth checking. Move
+there and type HARVEST. If crystal is listed, try MINE CRYSTAL. If the
+spot is depleted, try another. HELP MOTES lists every crystal and its yield.
+
+CRYSTALS FOR CRAFTING MOLDS
+
+To enchant gear, put a crystal item in your crafting kit with the mold.
+Look for these items in crafting shops or as loot. Mining gives you motes.
+CREATE or CRAFT MOLD transfers the crystal's effects and level to the gear.
+That level also sets the enhancement bonus on eligible items. The craft
+consumes the crystal only when it finishes.
+
+See also: MOTES SURVEY MINING HARVEST CREATE CRAFTING ESSENCE
 #0
 CRYSTAL-DWARF CRYSTAL-DWARVES RACE-CRYSTAL-DWARF RACE-CRYSTAL-DWARVES
 
@@ -16421,7 +16444,11 @@ brackets, plus the mote categories (herbs, crystal, water, stone, clay, salt).
 A star marks the grades your harvest tools and the richness of the spot
 guarantee. A material category such as minerals lists its materials.
 Name one material to start work. Mote categories directly start work,
-for example GATHER HERBS or MINE CRYSTAL. See MOTES for their yields.
+for example GATHER HERBS or MINE CRYSTAL.
+
+For air or fire motes, see HELP CRYSTAL for two spots outside Kobold
+Caverns. To find your own, use SURVEY MAP CRYSTAL 15, move to a marked
+spot and type MINE CRYSTAL. Each spot yields one crystal type.
 
 A harvest takes one full round. Nothing is credited until it completes;
 moving, damage, combat, or ACTIVITY CANCEL ends it without reward. The roll is
@@ -16448,8 +16475,8 @@ needs a minimum rank, shown when you are short. It yields less per round than a
 wilderness success, but it never fails once you meet its rank and has no grade
 limit.
 
-See Also: HARVEST-TOOLS GATHERING MOTES CRAFTING CRAFT-MATERIALS CRAFTSCORE
-          TALENTS ACTIVITY
+See also: HARVEST-TOOLS GATHERING MINING CRYSTAL SURVEY MOTES CRAFTING
+          CRAFT-MATERIALS CRAFTSCORE TALENTS ACTIVITY
 #0
 HARVEST-TOOLS
 
@@ -22410,13 +22437,20 @@ MINIMAL-WEAPON-PROFICIENCY
 #0
 MINING
 
-This crafting skill will affect what kind of metals you can
-acquire from harvesting.
+In the wilderness, type MINE to see what you can mine here.
+  MINE COPPER    Collect copper for crafting.
+  MINE SALT      Collect ice motes.
+  MINE CRYSTAL   Collect the type of mote found at this spot.
+Wait one full round for the result.
 
-You can increase this skill by mining and SUPPLYORDER jobs.
+For air and fire motes, try the wilderness entrance to Kobold Caverns.
+HELP CRYSTAL gives the coordinates. Elsewhere, use SURVEY MAP CRYSTAL 15
+to find deposits. Mine a different spot if you get the wrong element.
 
-See Also:  CRAFTING
-See Also:  SUPPLYORDER
+Mining earns skill experience. CRAFTSCORE shows your rank and
+CRAFTMATERIALS shows your materials and motes.
+
+See also: CRYSTAL SURVEY HARVEST HARVEST-TOOLS MOTES CRAFTING SUPPLYORDER
 #0
 MINOR-CREATION SPELL-MINOR-CREATION
 
@@ -37669,25 +37703,33 @@ SUPREME-SPELL-RESIST
 	n           MAGIC-RESISTANCE SPELL-PENETRATION
 	n
 #0
-SURVEY
+SURVEY SURVEY-MAP SURVEY-MAP-CRYSTAL
 
 Usage: survey
        survey resources
        survey map <resource> [radius]
        survey detail <resource>
 
-SURVEY shows your location and nearby zone entrances. It requires vision
-and only works in the wilderness.
+SURVEY shows your coordinates, terrain and nearby zone entrances. It
+requires vision and only works in the wilderness. SURVEY RESOURCES lists
+what you can harvest here.
 
-SURVEY RESOURCES lists what you can harvest here. To look for crystal,
-try SURVEY MAP CRYSTAL in hills, mountains or deserts. The @ marks you.
-A comma marks a trace. Move to a marked spot and use SURVEY DETAIL CRYSTAL
-or HARVEST to check it. Type MINE CRYSTAL to start mining.
+FINDING CRYSTAL
+  1. Try SURVEY MAP CRYSTAL 15 in hills, mountains or deserts. The radius
+     defaults to 7 and ranges from 3 to 15.
+  2. The @ marks you. Move to a comma (a trace) or a dot (a low deposit).
+     On this resource map, north is down and east is right. If there are
+     no marks nearby, try another area.
+  3. At a marked spot, type SURVEY DETAIL CRYSTAL and look for
+     "Harvestable: yes". You can also check that HARVEST lists crystal.
+  4. Type MINE CRYSTAL and wait one full round. A successful attempt tells
+     you which element the spot yields. HELP CRYSTAL gives example spots
+     for air and fire motes.
 
 A spot needs suitable terrain and at least a 10% resource level. Depletion
 can reduce your chance of success even where the resource is available.
 
-See also: HARVEST MOTES
+See also: CRYSTAL MINING HARVEST MOTES
 #0
 NATURE-SURVIVAL SURVIVAL
 

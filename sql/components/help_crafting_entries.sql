@@ -569,19 +569,21 @@ See Also: CRAFTING CRAFT-MOLD CREATE CHECKCRAFT CRAFT-MATERIALS ALCHEMY
 
 ('crafting-motes', 'Usage: motes
        motes <mote type>
-       craft motes <add|remove> <enhancement|quality|effectiveness|breakability|slot>
+       craft motes <add|remove> <property or slot>
 
-CRAFTMATERIALS shows your balances. MOTES lists the types. Type MOTES
-EARTH, for example, to see where to get earth motes and what they fund.
-Potion brewing, golem crafting and magical equipment bonuses spend motes.
+Type MOTES AIR or MOTES FIRE to see sources and uses. CRAFTMATERIALS
+shows your balances. Brewing, golem crafting and magical gear use motes.
 
-Type HARVEST in the wilderness to see local resources. For a direct yield,
-use HARVEST CLAY for earth, HARVEST WATER for water, GATHER HERBS for
-light or MINE SALT for ice. A stone resource also yields earth when the
-command does not target stone as a crafting material.
+AIR AND FIRE
+Type SURVEY outside Kobold Caverns to check your coordinates.
+  Fire   (-145, -164)  MINE CRYSTAL at the wilderness entrance.
+  Air    (-145, -165)  Go one step south, then MINE CRYSTAL again.
+Wait one full round at each spot. See HELP CRYSTAL for more on mining.
 
-MINE CRYSTAL gives motes based on the crystal found. You cannot choose
-the crystal by name. Try another location if you keep finding the same one.
+FINDING MOTES
+Use SURVEY MAP CRYSTAL 15 to find deposits and HARVEST to check your
+spot. Always type MINE CRYSTAL. The spot determines which crystal you
+find, so move if you want a different element.
 
   Air        arcanite
   Dark       nethermote, voidshards
@@ -590,16 +592,25 @@ the crystal by name. Try another location if you keep finding the same one.
   Light      dreamquartz
   Lightning  stormcrystal
 
-Harvesting crafting materials can award bonus motes. SALVAGE can also
-recover motes from eligible magical gear.
+For a direct yield, use HARVEST CLAY for earth, HARVEST WATER for water,
+GATHER HERBS for light or MINE SALT for ice. A stone resource also yields
+earth when the command does not target stone as a crafting material.
 
-For an equipment project, set the enhancement, instrument property, or
-numbered bonus slot first. CRAFT MOTES ADD reserves the required motes
-from your balance. CRAFT MOTES REMOVE returns that allocation. Use CRAFT
-SHOW and CRAFT CHECK to see what is still needed.
+A successful wilderness material harvest, such as HARVEST HEMP, has a
+20% chance to give bonus motes of any one random element. A natural 100
+always gives this bonus. SALVAGE can recover motes from magical gear.
 
-See Also: HARVEST SALVAGE CRAFT-MATERIALS CRAFT-BONUSES CRAFT-ENHANCEMENT
-          CRAFT-INSTRUMENT BREW CRAFT-GOLEM CRAFTING', 0, FALSE),
+TRADING AND USING MOTES
+To trade motes, use CRAFTMATERIALS UNSTORE 5 EARTH and GIVE BUNDLE <player>.
+The recipient uses CRAFTMATERIALS STORE BUNDLE. See HELP CRAFT-MATERIALS.
+
+For equipment, set the bonus first. Use CRAFT MOTES ADD with ENHANCEMENT,
+QUALITY, EFFECTIVENESS, BREAKABILITY or a slot number to reserve motes.
+For example, CRAFT MOTES ADD 1 funds slot 1. CRAFT MOTES REMOVE 1 returns
+those motes. Use CRAFT SHOW and CRAFT CHECK to see what you still need.
+
+See also: CRYSTAL SURVEY HARVEST SALVAGE CRAFT-MATERIALS CRAFT-BONUSES
+          CRAFT-ENHANCEMENT CRAFT-INSTRUMENT BREW CRAFT-GOLEM CRAFTING', 0, FALSE),
 
 ('create', 'The create command makes new gear from an authored mold, through a carried
 CRAFTING-KIT (CRAFT MOLD does the same from the crafting menu):
@@ -875,8 +886,13 @@ INSERT IGNORE INTO help_keywords (help_tag, keyword) VALUES
 ('crafting-kit', 'CRAFTINGKIT'),
 ('crafting-kit', 'KIT'),
 ('crafting-kit', 'REDESC'),
+('crafting-motes', 'AIR-MOTE'),
+('crafting-motes', 'AIR-MOTES'),
 ('crafting-motes', 'CRAFT-MOTES'),
 ('crafting-motes', 'CRAFTING-MOTES'),
+('crafting-motes', 'FIRE-MOTE'),
+('crafting-motes', 'FIRE-MOTES'),
+('crafting-motes', 'MOTE'),
 ('crafting-motes', 'MOTES'),
 ('create', 'CRAFT-MOLD'),
 ('create', 'CREATE'),
