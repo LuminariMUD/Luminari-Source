@@ -979,14 +979,13 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
       break;
 
     case '+':
-      if (!has_perk(d->character, PERK_MONK_SWEEPING_STRIKE))
+      if (!has_perk(vict, PERK_MONK_SWEEPING_STRIKE))
       {
-        send_to_char(d->character, "You don't have the sweeping strike perk!\r\n");
+        send_to_char(d->character, "%s must have the Sweeping Strike perk.\r\n",
+                     vict == d->character ? "You" : GET_NAME(vict));
+        return;
       }
-      else
-      {
-        TOGGLE_BIT_AR(PREFEDIT_GET_FLAGS, PRF_SWEEPING_STRIKE);
-      }
+      TOGGLE_BIT_AR(PREFEDIT_GET_FLAGS, PRF_SWEEPING_STRIKE);
       break;
 
     case 'f':
@@ -1195,14 +1194,13 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
 
     case 'i':
     case 'I':
-      if (!HAS_FEAT(d->character, FEAT_ELDRITCH_BLAST))
+      if (!HAS_FEAT(vict, FEAT_ELDRITCH_BLAST))
       {
-        send_to_char(d->character, "You need the Eldritch Blast feat to toggle autoblast.\r\n");
+        send_to_char(d->character, "%s must have the Eldritch Blast feat.\r\n",
+                     vict == d->character ? "You" : GET_NAME(vict));
+        return;
       }
-      else
-      {
-        TOGGLE_BIT_AR(PREFEDIT_GET_FLAGS, PRF_AUTOBLAST);
-      }
+      TOGGLE_BIT_AR(PREFEDIT_GET_FLAGS, PRF_AUTOBLAST);
       break;
 
     case 'j':
