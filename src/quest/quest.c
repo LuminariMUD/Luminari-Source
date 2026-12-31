@@ -1618,8 +1618,14 @@ static void quest_list(struct char_data *ch, struct char_data *qm, char argument
     send_to_char(ch, "Complete Details on Quest %" PRI_IDX " \tc%s\tn:\r\n%s", vnum, QST_DESC(rnum),
                  QST_INFO(rnum));
     if (QST_PREV(rnum) != NOTHING)
-      send_to_char(ch, "You have to have completed quest %s first.\r\n",
-                   QST_NAME(real_quest(QST_PREV(rnum))));
+    {
+      qst_rnum previous = real_quest(QST_PREV(rnum));
+
+      if (previous == NOTHING)
+        send_to_char(ch, "The prerequisite quest is missing. Please notify staff.\r\n");
+      else
+        send_to_char(ch, "You have to have completed quest %s first.\r\n", QST_NAME(previous));
+    }
     if (QST_TIME(rnum) != -1)
       send_to_char(ch, "There is a time limit of %d turn%s to complete the quest.\r\n",
                    QST_TIME(rnum), QST_TIME(rnum) == 1 ? "" : "s");
@@ -1631,7 +1637,7 @@ static void quest_list(struct char_data *ch, struct char_data *qm, char argument
 /* will drop the current quest index the player is pursuing */
 void quest_quit(struct char_data *ch, char argument[MAX_STRING_LENGTH])
 {
-  qst_rnum rnum;
+  qst_rnum rnum, previous;
   int index = -1;
 
   if (!*argument)
@@ -1659,7 +1665,8 @@ void quest_quit(struct char_data *ch, char argument[MAX_STRING_LENGTH])
     send_to_char(ch, "You are now no longer part of the quest.\r\n");
     save_char(ch, 0);
   }
-  else if (QST_PREV(rnum) != NOTHING && QST_TYPE(QST_PREV(rnum)) == AQ_DIALOGUE)
+  else if (QST_PREV(rnum) != NOTHING && (previous = real_quest(QST_PREV(rnum))) != NOTHING &&
+           QST_TYPE(previous) == AQ_DIALOGUE)
   {
     send_to_char(ch, "You cannot leave this quest. It must be completed.\r\n");
   }
@@ -1958,6 +1965,21 @@ static void quest_assign(struct char_data *ch, char *target, const char *argumen
     send_to_char(ch, "That quest could not be completed. Check the reward requirements.\r\n");
 }
 
+static void show_quest_link(struct char_data *ch, const char *label, qst_vnum vnum)
+{
+  qst_rnum linked;
+
+  if (vnum == NOTHING)
+  {
+    send_to_char(ch, "%s \tyNone.\tn\r\n", label);
+    return;
+  }
+
+  linked = real_quest(vnum);
+  send_to_char(ch, "%s [\ty%5" PRI_IDX "\tn] \tc%s\tn\r\n", label, vnum,
+               linked == NOTHING ? "(Missing quest)" : QST_DESC(linked));
+}
+
 /* allows staff to view detailed info about any quest in game */
 static void quest_stat(struct char_data *ch, char argument[MAX_STRING_LENGTH])
 {
@@ -2133,18 +2155,8 @@ static void quest_stat(struct char_data *ch, char argument[MAX_STRING_LENGTH])
                    QST_TIME(rnum), QST_TIME(rnum) == 1 ? "" : "s");
     else
       send_to_char(ch, "Limit : There is no time limit on this quest.\r\n");
-    send_to_char(ch, "Prior :");
-    if (QST_PREV(rnum) == NOTHING)
-      send_to_char(ch, " \tyNone.\tn\r\n");
-    else
-      send_to_char(ch, " [\ty%5" PRI_IDX "\tn] \tc%s\tn\r\n", QST_PREV(rnum),
-                   QST_DESC(real_quest(QST_PREV(rnum))));
-    send_to_char(ch, "Next  :");
-    if (QST_NEXT(rnum) == NOTHING)
-      send_to_char(ch, " \tyNone.\tn\r\n");
-    else
-      send_to_char(ch, " [\ty%5" PRI_IDX "\tn] \tc%s\tn\r\n", QST_NEXT(rnum),
-                   QST_DESC(real_quest(QST_NEXT(rnum))));
+    show_quest_link(ch, "Prior :", QST_PREV(rnum));
+    show_quest_link(ch, "Next  :", QST_NEXT(rnum));
   }
 }
 

@@ -16451,6 +16451,126 @@ static void end_defect_fixture(struct defect_fixture *f)
   end_gameplay_fixture(&f->game);
 }
 
+void Test_gameplay_quest_leave_only_blocks_a_resolved_dialogue_predecessor(CuTest *tc)
+{
+  struct defect_fixture f;
+  struct char_data *ch = &f.game.actor;
+  struct aq_data quests[2] = {0}, *saved_quests = aquest_table;
+  qst_rnum saved_count = total_quests;
+  bool blocked, left, missing;
+
+  begin_defect_fixture(&f);
+  aquest_table = quests;
+  total_quests = 2;
+  QST_NUM(0) = 10001;
+  QST_TYPE(0) = AQ_DIALOGUE;
+  QST_NUM(1) = 20007;
+  QST_PREV(1) = QST_NUM(0);
+  QST_QUANTITY(1) = 3;
+  set_quest(ch, 1, 0);
+
+  do_quest(ch, "leave 0", 0, 0);
+  blocked = GET_QUEST(ch, 0) == (int)QST_NUM(1) && GET_QUEST_COUNTER(ch, 0) == 3 &&
+            defect_output_has(&f, "You cannot leave this quest");
+
+  QST_TYPE(0) = AQ_CRAFT;
+  do_quest(ch, "leave 0", 0, 0);
+  left = GET_QUEST(ch, 0) == (int)NOTHING && GET_QUEST_COUNTER(ch, 0) == 0;
+
+  QST_PREV(1) = 10002;
+  set_quest(ch, 1, 0);
+  do_quest(ch, "leave 0", 0, 0);
+  missing = GET_QUEST(ch, 0) == (int)NOTHING;
+
+  aquest_table = saved_quests;
+  total_quests = saved_count;
+  end_defect_fixture(&f);
+  CuAssertTrue(tc, blocked);
+  CuAssertTrue(tc, left);
+  CuAssertTrue(tc, missing);
+}
+
+void Test_gameplay_quest_list_and_status_resolve_sparse_and_missing_links(CuTest *tc)
+{
+  struct defect_fixture f;
+  struct object_table_fixture objects;
+  struct char_data *ch = &f.game.actor, *qm = &f.game.victim, *saved_proto = mob_proto;
+  struct aq_data quests[3] = {0}, *saved_quests = aquest_table;
+  qst_rnum saved_count = total_quests;
+  bool created_commands = complete_cmd_info == NULL;
+  bool listed, missing_prerequisite, missing_prior, missing_next, unlinked;
+  int cmd;
+
+  begin_defect_fixture(&f);
+  begin_object_table(&objects, 1);
+  if (created_commands)
+    create_command_list();
+  cmd = find_command("quest");
+  GET_MOB_RNUM(qm) = 0;
+  mob_proto = qm;
+  aquest_table = quests;
+  total_quests = 3;
+  QST_NUM(0) = 10001;
+  QST_NAME(0) = CuMutableString("The meeting");
+  QST_DESC(0) = CuMutableString("Meet the guide");
+  QST_NUM(1) = 20007;
+  QST_MASTER(1) = GET_MOB_VNUM(qm);
+  QST_TYPE(1) = AQ_CRAFT;
+  QST_TIME(1) = 5;
+  QST_NAME(1) = CuMutableString("The gift");
+  QST_DESC(1) = CuMutableString("Make a gift");
+  QST_INFO(1) = CuMutableString("Carve a flute.\r\n");
+  QST_DONE(1) = CuMutableString("Well done.\r\n");
+  QST_PREREQ(1) = QST_OBJ(1) = NOTHING;
+  QST_FOLLOWER(1) = NOBODY;
+  QST_RACE(1) = RACE_UNDEFINED;
+  QST_NUM(2) = 30009;
+  QST_DESC(2) = CuMutableString("Return to the guide");
+  QST_PREV(1) = QST_NUM(0);
+  QST_NEXT(1) = QST_NUM(2);
+
+  questmaster(ch, qm, cmd, "list 1");
+  listed = defect_output_has(&f, "completed quest The meeting first");
+  reset_defect_output(&f);
+  QST_PREV(1) = 10002;
+  questmaster(ch, qm, cmd, "list 1");
+  missing_prerequisite = defect_output_has(&f, "Carve a flute") &&
+                         defect_output_has(&f, "prerequisite quest is missing") &&
+                         defect_output_has(&f, "time limit of 5 turns");
+
+  /* A broken link on either side must not hide the valid link on the other. */
+  GET_LEVEL(ch) = LVL_IMMORT;
+  reset_defect_output(&f);
+  do_quest(ch, "status 20007", 0, 0);
+  missing_prior = defect_output_has(&f, "Prior : [10002") &&
+                  defect_output_has(&f, "(Missing quest)") &&
+                  defect_output_has(&f, "Return to the guide");
+  reset_defect_output(&f);
+  QST_PREV(1) = QST_NUM(0);
+  QST_NEXT(1) = 30010;
+  do_quest(ch, "status 20007", 0, 0);
+  missing_next = defect_output_has(&f, "Next  : [30010") &&
+                 defect_output_has(&f, "(Missing quest)") &&
+                 defect_output_has(&f, "Meet the guide");
+  reset_defect_output(&f);
+  QST_PREV(1) = QST_NEXT(1) = NOTHING;
+  do_quest(ch, "status 20007", 0, 0);
+  unlinked = defect_output_has(&f, "Prior : None.") && defect_output_has(&f, "Next  : None.");
+
+  aquest_table = saved_quests;
+  total_quests = saved_count;
+  mob_proto = saved_proto;
+  if (created_commands)
+    free_command_list();
+  end_object_table(&objects);
+  end_defect_fixture(&f);
+  CuAssertTrue(tc, listed);
+  CuAssertTrue(tc, missing_prerequisite);
+  CuAssertTrue(tc, missing_prior);
+  CuAssertTrue(tc, missing_next);
+  CuAssertTrue(tc, unlinked);
+}
+
 /* Exercise both combat menus and confirm any changes the editor accepted. */
 static void edit_combat_preferences(struct descriptor_data *d, char *name)
 {
