@@ -16091,6 +16091,32 @@ static void end_defect_fixture(struct defect_fixture *f)
   end_gameplay_fixture(&f->game);
 }
 
+/* Exercise both combat menus and confirm any changes the editor accepted. */
+static void edit_combat_preferences(struct descriptor_data *d, char *name)
+{
+  do_oasis_prefedit(d->character, name, 0, 0);
+  prefedit_parse(d, CuMutableString("t"));
+  prefedit_parse(d, CuMutableString("+"));
+  prefedit_parse(d, CuMutableString("q"));
+  prefedit_parse(d, CuMutableString("m"));
+  prefedit_parse(d, CuMutableString("i"));
+  prefedit_parse(d, CuMutableString("q"));
+  prefedit_parse(d, CuMutableString("q"));
+  if (d->olc)
+    prefedit_parse(d, CuMutableString("y"));
+}
+
+static bool saved_combat_preferences_match(char *name, bool enabled)
+{
+  struct char_data *loaded = new_char();
+  bool matches = load_char(name, loaded) == 0 &&
+                 !!PRF_FLAGGED(loaded, PRF_SWEEPING_STRIKE) == enabled &&
+                 !!PRF_FLAGGED(loaded, PRF_AUTOBLAST) == enabled && !!BLASTING(loaded) == enabled;
+
+  free_char(loaded);
+  return matches;
+}
+
 /* Leave the implementor at the actual save prompt for another player. */
 static void edit_player_page_length(struct defect_fixture *staff, char *name)
 {
@@ -16138,6 +16164,8 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   char directory[PATH_MAX], filename[MAX_FILEPATH], name[32];
   bool protected_flags, protected_length, cancelled, rolled_back, retried, departed;
   bool retained_blast, pk_disabled, pvp_rollback, pvp_locked, target_demoted, editor_demoted;
+  bool combat_refused, combat_saved, combat_self;
+  char perk_notice[100], feat_notice[100];
   struct char_data *loaded;
   time_t confirmed;
 
@@ -16266,6 +16294,38 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   editor_demoted = editor->olc == NULL && defect_output_has(&staff, "Nothing saved");
   GET_LEVEL(editor->character) = LVL_IMPL;
 
+  /* A qualified editor cannot grant either option to a player who lacks it. */
+  BLASTING(player) = false;
+  add_char_perk(editor->character, PERK_MONK_SWEEPING_STRIKE, CLASS_MONK);
+  SET_FEAT(editor->character, FEAT_ELDRITCH_BLAST, 1);
+  reset_defect_output(&staff);
+  edit_combat_preferences(editor, name);
+  snprintf(perk_notice, sizeof(perk_notice), "%s must have the Sweeping Strike perk", name);
+  snprintf(feat_notice, sizeof(feat_notice), "%s must have the Eldritch Blast feat", name);
+  combat_refused = defect_output_has(&staff, perk_notice) &&
+                   defect_output_has(&staff, feat_notice) &&
+                   !defect_output_has(&staff, "Do you wish to save") &&
+                   !PRF_FLAGGED(player, PRF_SWEEPING_STRIKE) && !PRF_FLAGGED(player, PRF_AUTOBLAST);
+
+  /* Reverse the qualifications. The player can still turn both options off after losing them. */
+  remove_all_perks(editor->character);
+  SET_FEAT(editor->character, FEAT_ELDRITCH_BLAST, 0);
+  add_char_perk(player, PERK_MONK_SWEEPING_STRIKE, CLASS_MONK);
+  SET_FEAT(player, FEAT_ELDRITCH_BLAST, 1);
+  reset_defect_output(&staff);
+  edit_combat_preferences(editor, name);
+  combat_saved = PRF_FLAGGED(player, PRF_SWEEPING_STRIKE) && PRF_FLAGGED(player, PRF_AUTOBLAST) &&
+                 BLASTING(player) && !PRF_FLAGGED(editor->character, PRF_SWEEPING_STRIKE) &&
+                 !PRF_FLAGGED(editor->character, PRF_AUTOBLAST) &&
+                 saved_combat_preferences_match(name, true);
+  remove_all_perks(player);
+  SET_FEAT(player, FEAT_ELDRITCH_BLAST, 0);
+  char_to_room(player, 1);
+  edit_combat_preferences(&target, CuMutableString(""));
+  char_from_room(player);
+  combat_self = !PRF_FLAGGED(player, PRF_SWEEPING_STRIKE) && !PRF_FLAGGED(player, PRF_AUTOBLAST) &&
+                !BLASTING(player) && saved_combat_preferences_match(name, false);
+
   /* The player can leave before the implementor confirms the edit. */
   edit_player_page_length(&staff, name);
   editor->next = NULL;
@@ -16278,6 +16338,12 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   descriptor_list = saved_descriptors;
   player_table = saved_table;
   top_of_p_table = saved_top;
+  if (target.large_outbuf)
+  {
+    free(target.large_outbuf->text);
+    free(target.large_outbuf);
+    buf_largecount--;
+  }
   ProtocolDestroy(target.pProtocol);
   end_defect_fixture(&staff);
   unlink(filename);
@@ -16293,6 +16359,9 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   CuAssertTrue(tc, pvp_locked);
   CuAssertTrue(tc, target_demoted);
   CuAssertTrue(tc, editor_demoted);
+  CuAssertTrue(tc, combat_refused);
+  CuAssertTrue(tc, combat_saved);
+  CuAssertTrue(tc, combat_self);
   CuAssertTrue(tc, departed);
 }
 
