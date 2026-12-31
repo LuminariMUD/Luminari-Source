@@ -107,7 +107,7 @@ double calculate_current_resource_level(int resource_type, int x, int y)
     return cached->cached_values[resource_type];
   }
 
-  /* Cache miss - calculate all resource types for this grid position */
+  /* Terrain, weather and harvest history all belong to this exact tile. */
   for (i = 0; i < NUM_RESOURCE_TYPES; i++)
   {
     double base_value = get_base_resource_value(i, x, y);
@@ -885,157 +885,93 @@ const char *get_resource_color(double level)
 
 /* ===== RESOURCE CACHING SYSTEM ===== */
 
-/* Helper function to calculate cache key coordinates (snap to grid) */
-static void get_cache_coordinates(int x, int y, int *cache_x, int *cache_y)
+/* Locate the tile even if it has expired. Only reads require fresh values. */
+static struct resource_cache_node **cache_slot(int x, int y)
 {
-  *cache_x = (x / RESOURCE_CACHE_GRID_SIZE) * RESOURCE_CACHE_GRID_SIZE;
-  *cache_y = (y / RESOURCE_CACHE_GRID_SIZE) * RESOURCE_CACHE_GRID_SIZE;
+  struct resource_cache_node **slot = &resource_cache_tree;
+  bool split_x = true;
+
+  while (*slot)
+  {
+    struct resource_cache_node *node = *slot;
+
+    if (node->x == x && node->y == y)
+      break;
+    if (split_x ? x < node->x : y < node->y)
+      slot = &node->left;
+    else
+      slot = &node->right;
+    split_x = !split_x;
+  }
+  return slot;
 }
 
-/* Insert a cache node into the KD-tree */
-static struct resource_cache_node *
-cache_insert_node(struct resource_cache_node *node, struct resource_cache_node *new_node, int depth)
-{
-  if (node == NULL)
-    return new_node;
-
-  /* Alternate between x and y coordinates for splitting */
-  if (depth % 2 == 0)
-  {
-    if (new_node->x < node->x)
-      node->left = cache_insert_node(node->left, new_node, depth + 1);
-    else
-      node->right = cache_insert_node(node->right, new_node, depth + 1);
-  }
-  else
-  {
-    if (new_node->y < node->y)
-      node->left = cache_insert_node(node->left, new_node, depth + 1);
-    else
-      node->right = cache_insert_node(node->right, new_node, depth + 1);
-  }
-
-  return node;
-}
-
-/* Search for a cache node in the KD-tree */
-static struct resource_cache_node *cache_search_node(struct resource_cache_node *node, int x, int y,
-                                                     int depth)
-{
-  if (node == NULL)
-    return NULL;
-
-  if (node->x == x && node->y == y)
-  {
-    /* Check if cache is still valid */
-    time_t now = time(NULL);
-    if (now - node->cache_time <= RESOURCE_CACHE_LIFETIME)
-    {
-      return node;
-    }
-    else
-    {
-      /* Cache expired */
-      return NULL;
-    }
-  }
-
-  /* Alternate between x and y coordinates for searching */
-  if (depth % 2 == 0)
-  {
-    if (x < node->x)
-      return cache_search_node(node->left, x, y, depth + 1);
-    else
-      return cache_search_node(node->right, x, y, depth + 1);
-  }
-  else
-  {
-    if (y < node->y)
-      return cache_search_node(node->left, x, y, depth + 1);
-    else
-      return cache_search_node(node->right, x, y, depth + 1);
-  }
-}
-
-/* Find cached resource values for coordinates */
 struct resource_cache_node *cache_find_resource_values(int x, int y)
 {
-  int cache_x, cache_y;
-  get_cache_coordinates(x, y, &cache_x, &cache_y);
-  return cache_search_node(resource_cache_tree, cache_x, cache_y, 0);
+  struct resource_cache_node *node = *cache_slot(x, y);
+
+  if (node && time(NULL) - node->cache_time <= RESOURCE_CACHE_LIFETIME)
+    return node;
+  return NULL;
 }
 
-/* Store resource values in cache */
 void cache_store_resource_values(int x, int y, double values[NUM_RESOURCE_TYPES])
 {
-  int cache_x, cache_y;
-  int i;
-  struct resource_cache_node *existing_node;
-  struct resource_cache_node *new_node;
+  struct resource_cache_node **slot = cache_slot(x, y);
+  struct resource_cache_node *node = *slot;
 
-  get_cache_coordinates(x, y, &cache_x, &cache_y);
-
-  /* Check if we already have a cache entry for this grid position */
-  existing_node = cache_search_node(resource_cache_tree, cache_x, cache_y, 0);
-  if (existing_node != NULL)
+  if (!node)
   {
-    /* Update existing cache */
-    for (i = 0; i < NUM_RESOURCE_TYPES; i++)
+    if (resource_cache_count >= RESOURCE_CACHE_MAX_NODES)
     {
-      existing_node->cached_values[i] = values[i];
+      cache_cleanup_expired();
+      /* A full cache of live tiles would otherwise trigger a sweep on every miss. */
+      if (resource_cache_count >= RESOURCE_CACHE_MAX_NODES)
+        cache_clear_all();
+      slot = cache_slot(x, y);
     }
-    existing_node->cache_time = time(NULL);
-    return;
+    CREATE(node, struct resource_cache_node, 1);
+    node->x = x;
+    node->y = y;
+    *slot = node;
+    resource_cache_count++;
   }
-
-  /* Create new cache node */
-  CREATE(new_node, struct resource_cache_node, 1);
-  new_node->x = cache_x;
-  new_node->y = cache_y;
-  new_node->cache_time = time(NULL);
-  new_node->left = NULL;
-  new_node->right = NULL;
-
-  for (i = 0; i < NUM_RESOURCE_TYPES; i++)
-  {
-    new_node->cached_values[i] = values[i];
-  }
-
-  /* Insert into tree */
-  resource_cache_tree = cache_insert_node(resource_cache_tree, new_node, 0);
-  resource_cache_count++;
-
-  /* Clean up if we have too many cached nodes */
-  if (resource_cache_count > RESOURCE_CACHE_MAX_NODES)
-  {
-    cache_cleanup_expired();
-  }
+  memcpy(node->cached_values, values, sizeof(node->cached_values));
+  node->cache_time = time(NULL);
 }
 
-/* Clean up expired cache nodes */
-static void cache_cleanup_recursive(struct resource_cache_node **node, time_t now)
+/* Removing a parent changes the splitting axis for its children. Reinsert each
+ * surviving tile from the root so that searches still follow the right path. */
+static void cache_rebuild(struct resource_cache_node *node, time_t now)
 {
-  if (*node == NULL)
+  struct resource_cache_node *left, *right;
+
+  if (!node)
     return;
 
-  cache_cleanup_recursive(&((*node)->left), now);
-  cache_cleanup_recursive(&((*node)->right), now);
-
-  if (now - (*node)->cache_time > RESOURCE_CACHE_LIFETIME)
+  left = node->left;
+  right = node->right;
+  if (now - node->cache_time > RESOURCE_CACHE_LIFETIME)
   {
-    struct resource_cache_node *to_free = *node;
-    /* This is a simplified cleanup - in a full implementation,
-         * we'd need to properly rebalance the tree */
-    *node = NULL;
-    free(to_free);
+    free(node);
     resource_cache_count--;
   }
+  else
+  {
+    node->left = NULL;
+    node->right = NULL;
+    *cache_slot(node->x, node->y) = node;
+  }
+  cache_rebuild(left, now);
+  cache_rebuild(right, now);
 }
 
 void cache_cleanup_expired(void)
 {
-  time_t now = time(NULL);
-  cache_cleanup_recursive(&resource_cache_tree, now);
+  struct resource_cache_node *root = resource_cache_tree;
+
+  resource_cache_tree = NULL;
+  cache_rebuild(root, time(NULL));
 }
 
 /* Clear all cache nodes */
@@ -1355,19 +1291,17 @@ void show_debug_survey(struct char_data *ch)
 
   /* Cache statistics */
   {
-    int total_nodes, expired_nodes, cache_x, cache_y;
+    int total_nodes, expired_nodes;
     struct resource_cache_node *cached;
 
     cache_get_stats(&total_nodes, &expired_nodes);
-    get_cache_coordinates(x, y, &cache_x, &cache_y);
     cached = cache_find_resource_values(x, y);
 
     send_to_char(ch, "\r\nSpatial Cache Statistics:\r\n");
     send_to_char(ch, "  Total cached nodes: %d\r\n", total_nodes);
     send_to_char(ch, "  Expired nodes: %d\r\n", expired_nodes);
-    send_to_char(ch, "  Cache grid size: %d coordinates\r\n", RESOURCE_CACHE_GRID_SIZE);
     send_to_char(ch, "  Cache lifetime: %d seconds\r\n", RESOURCE_CACHE_LIFETIME);
-    send_to_char(ch, "  Current position cache grid: (%d, %d)\r\n", cache_x, cache_y);
+    send_to_char(ch, "  Cache tile: (%d, %d)\r\n", x, y);
     send_to_char(ch, "  Cache status: %s\r\n", cached ? "HIT" : "MISS");
   }
 }

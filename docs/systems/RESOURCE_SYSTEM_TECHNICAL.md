@@ -75,10 +75,15 @@ struct resource_config {
 
 ### **Spatial Cache Node**
 
+One entry holds all ten resource levels for the exact signed coordinates of a tile.
+A neighboring tile may have different terrain, weather or harvest history. Looking it
+up first cannot change this tile's level. After five minutes a read misses and the
+next calculation refreshes the existing entry in place.
+
 ```c
 struct resource_cache_node {
     int x, y;                                      /* Coordinates */
-    float cached_values[NUM_RESOURCE_TYPES];       /* Resource levels */
+    double cached_values[NUM_RESOURCE_TYPES];      /* Resource levels */
     time_t cache_time;                             /* Cache timestamp */
     struct resource_cache_node *left, *right;     /* KD-tree structure */
 };
@@ -122,7 +127,7 @@ float apply_harvest_regeneration(int resource_type, float base, struct resource_
 ```c
 /* Cache lookup and storage */
 struct resource_cache_node *cache_find_resource_values(int x, int y);
-void cache_store_resource_values(int x, int y, float values[NUM_RESOURCE_TYPES]);
+void cache_store_resource_values(int x, int y, double values[NUM_RESOURCE_TYPES]);
 
 /* Cache maintenance */
 void cache_cleanup_expired(void);
@@ -193,9 +198,8 @@ vegetation   |    0.573 |    0.573 |    1.032 |     4 | General plant life
 Spatial Cache Statistics:
   Total cached nodes: 15                     # Active cache entries
   Expired nodes: 3                          # Entries past lifetime
-  Cache grid size: 10 coordinates           # Grid resolution
   Cache lifetime: 300 seconds               # 5 minute expiration
-  Current position cache grid: (-20, -10)   # Grid coordinates for this location
+  Cache tile: (-15, -6)                     # Exact lookup coordinates
   Cache status: HIT                         # This lookup used cache
 ```
 
@@ -225,14 +229,14 @@ Spatial Cache Statistics:
 
 ### **Memory Usage**
 
-- **Cache Nodes:** ~100 bytes per cached grid position
-- **Maximum Memory:** ~100KB at 1000 cached nodes
-- **Cleanup Strategy:** Automatic expiration and size limits
+- **Cache Nodes:** 112 bytes per cached tile on 64-bit systems
+- **Maximum Memory:** About 110 KiB for 1,000 nodes, plus allocator overhead
+- **Cleanup Strategy:** Reinsert live nodes when removing expired entries so descendants remain searchable. If all 1,000 entries are live, the next new tile starts a fresh cache.
 
 ### **CPU Performance**
 
-- **Cache Hit:** O(log n) lookup in KD-tree
-- **Cache Miss:** O(1) Perlin noise calculation + O(log n) storage
+- **Cache Hit:** O(tree height) lookup in the KD-tree
+- **Cache Miss:** Calculate at the requested tile, then update or insert it in the tree
 - **Batch Calculation:** All 10 resource types calculated together
 
 ### **Scalability**

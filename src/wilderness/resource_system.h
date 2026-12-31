@@ -281,7 +281,6 @@ struct resource_cache_node
 /* Cache configuration */
 #define RESOURCE_CACHE_LIFETIME 300   /* Cache lifetime in seconds (5 minutes) */
 #define RESOURCE_CACHE_MAX_NODES 1000 /* Maximum cached nodes */
-#define RESOURCE_CACHE_GRID_SIZE 10   /* Cache every N coordinates */
 
 /* Resource abundance descriptions */
 struct resource_abundance

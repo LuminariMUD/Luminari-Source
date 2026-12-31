@@ -1496,8 +1496,7 @@ From `src/wilderness/resource_system.h`:
 
 /* Caching */
 #define RESOURCE_CACHE_LIFETIME 300    /* Cache lifetime in seconds */
-#define RESOURCE_CACHE_MAX_NODES 1000  /* Maximum cached nodes */
-#define RESOURCE_CACHE_GRID_SIZE 10    /* Cache every N coordinates */
+#define RESOURCE_CACHE_MAX_NODES 1000  /* Maximum cached tiles; each entry covers one tile */
 
 /* Quality tiers */
 #define RESOURCE_QUALITY_POOR 1

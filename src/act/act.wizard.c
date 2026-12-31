@@ -9982,7 +9982,7 @@ ACMD(do_resourceadmin)
         send_to_char(ch, "\r\nSpatial Cache (Phase 3):\r\n");
         send_to_char(ch, "  Total cached nodes: %d\r\n", total_nodes);
         send_to_char(ch, "  Expired nodes: %d\r\n", expired_nodes);
-        send_to_char(ch, "  Cache grid size: %d coordinates\r\n", RESOURCE_CACHE_GRID_SIZE);
+        send_to_char(ch, "  Cache resolution: one tile\r\n");
         send_to_char(ch, "  Cache lifetime: %d seconds\r\n", RESOURCE_CACHE_LIFETIME);
         send_to_char(ch, "  Max cache nodes: %d\r\n", RESOURCE_CACHE_MAX_NODES);
       }
@@ -10159,7 +10159,7 @@ ACMD(do_resourceadmin)
       send_to_char(ch, "Total cached nodes: %d\r\n", total_nodes);
       send_to_char(ch, "Expired nodes: %d\r\n", expired_nodes);
       send_to_char(ch, "Valid nodes: %d\r\n", total_nodes - expired_nodes);
-      send_to_char(ch, "Cache grid size: %d coordinates\r\n", RESOURCE_CACHE_GRID_SIZE);
+      send_to_char(ch, "Cache resolution: one tile\r\n");
       send_to_char(ch, "Cache lifetime: %d seconds\r\n", RESOURCE_CACHE_LIFETIME);
       send_to_char(ch, "Max cache nodes: %d\r\n", RESOURCE_CACHE_MAX_NODES);
       send_to_char(ch, "\r\nCommands:\r\n");
