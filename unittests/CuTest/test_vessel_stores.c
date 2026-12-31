@@ -33,7 +33,7 @@ void vessel_test_pfile_begin(CuTest *tc, struct vessel_test_stores *stores,
     CuAssertIntEquals(tc, 0, mkdir(pfile_dirs[i], 0700));
   }
   stores->index[0].name = GET_NAME(captain);
-  stores->index[0].id = 4251;
+  stores->index[0].id = GET_IDNUM(captain);
   stores->saved_table = player_table;
   stores->saved_top = top_of_p_table;
   player_table = stores->index;

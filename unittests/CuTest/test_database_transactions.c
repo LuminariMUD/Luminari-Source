@@ -626,7 +626,7 @@ static bool transactions_world_begin(CuTest *tc, struct transactions_world *w)
   IN_ROOM(&w->owner) = 0;
   GET_GOLD(&w->owner) = 1000000;
   w->player_index[0].name = GET_NAME(&w->owner);
-  w->player_index[0].id = 4313;
+  w->player_index[0].id = GET_IDNUM(&w->owner) = 4313;
   w->saved_player_table = player_table;
   w->saved_top_of_p_table = top_of_p_table;
   player_table = w->player_index;
@@ -1365,7 +1365,6 @@ void Test_leaving_without_a_save_drops_everything_and_keeps_no_object_save(CuTes
   descriptor.bufspace = sizeof(output) - 1;
   descriptor.pProtocol = ProtocolCreate();
   w.owner.desc = &descriptor;
-  GET_IDNUM(&w.owner) = 4313;
   w.room.people = &w.owner;
   character_list = &w.owner;
   extract_char(&w.owner);
@@ -1431,7 +1430,6 @@ void Test_leaving_without_a_save_writes_the_empty_save_again_and_tells_the_staff
   descriptor.bufspace = sizeof(output) - 1;
   descriptor.pProtocol = ProtocolCreate();
   w.owner.desc = &descriptor;
-  GET_IDNUM(&w.owner) = 4313;
 
   /* The connection goes as the first attempt deletes the last save's rows.
    * The second attempt empties the save. */
