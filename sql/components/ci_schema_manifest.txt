@@ -27,6 +27,7 @@ apply help_gear_spell_crafting.sql
 apply help_other_racial_innate_entries.sql
 skip help_gdb_binary_path.sql
 apply help_intermud3_entries.sql
+apply help_ki_strike_entries.sql
 apply help_kill_experience_falloff.sql
 apply help_map_shop_markers.sql
 apply help_nature_survival_entries.sql
@@ -72,6 +73,7 @@ skip verify_help_bardic_instrument_entries.sql
 skip verify_help_dg_damage_trigger.sql
 skip verify_help_duris_races_entries.sql
 skip verify_help_intermud3_entries.sql
+skip verify_help_ki_strike_entries.sql
 skip verify_help_rol_player_kits.sql
 skip verify_help_rol_object_trap_entries.sql
 skip verify_help_race_half_illithid_entries.sql

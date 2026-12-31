@@ -22810,6 +22810,9 @@ and his environment.  Monks suffer unique penalties if they wear
 armor, as doing so violates their rigid oath.  A monk wearing armor
 also loses his Wisdom and level-based Armor-Class bonuses and his
 additional unarmed attacks per round.
+
+Ki Strike adds +1 to hit and damage per rank on unarmed strikes and
+melee attacks with a Ki Focus weapon. See HELP KI-STRIKE.
 	n
 	m>Class Abilities:	n
 	n
@@ -22827,19 +22830,23 @@ each additional level	n
 #0
 KI-POINTS KI-STRIKE KISTRIKE MONK-ABILITIES WHOLESOME WHOLESOME-BODY
 
-Class  : Monk Martial Disciplines
-Usage  : ki
-         wholesome body
+Monk abilities
 
-Monks channel internal spiritual energy (Ki) to perform supernatural feats of discipline.
+Ki Strike is passive. Each rank adds +1 to hit and damage on unarmed
+strikes and melee attacks with a Ki Focus weapon. Monks gain a rank at
+levels 3, 6, 9, 12, 15 and 18. Ki Strike costs no ki.
 
-KEY MONK ABILITIES:
-- Ki Pool               : Spiritual energy pool spent on extra attacks, speed bursts, and defense.
-- Wholesomeness of Body : Expends Ki to heal your own wounds (up to Monk level x 2 HP).
-- Ki Strike             : Imbues unarmed strikes with magical, lawful, or adamantine properties.
-- Flurry of Blows       : Rapid series of extra unarmed attacks in a full attack action.
+Each attack uses its own weapon. If you wield a plain kama in one hand
+and a Ki Focus kama in the other, only the Ki Focus kama gets the bonus.
+Throwing a weapon does not carry the bonus.
 
-See also: MONK, KI, WHOLESOME-BODY, UNARMED-COMBAT
+Use ATTACKS PRIMARY and DAMAGE PRIMARY to check your main hand. Replace
+PRIMARY with OFFHAND to check your other hand.
+
+KIPOINTS lists your ki abilities and remaining uses. WHOLENESSOFBODY
+heals your wounds. Flurry of Blows grants extra attacks.
+
+See also: MONK, KI-DISCIPLINES, WHOLENESS-OF-BODY, MONK-UNARMED-COMBAT
 #0
 MONK-GLOVES MONKGLOVES
 

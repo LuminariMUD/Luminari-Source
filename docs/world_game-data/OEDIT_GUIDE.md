@@ -351,7 +351,7 @@ menu uses the same offset. Below is the complete list:
 | # | Flag Name | Code Constant | Description |
 | -- | -- | -- | -- |
 | 8 | Blessed | ITEM_BLESS | Cosmetic magical property granting blue glow when detected by magical senses (detect alignment, aura of good); no direct combat bonus |
-| 47 | Ki-Focus | ITEM_KI_FOCUS | Enables monks to use special abilities (Stunning Fist, Quivering Palm, Water Whip, Gong of Summit, Fist of Unbroken Air) as alternative to monk-specific weapons; acts as monk weapon substitute |
+| 47 | Ki-Focus | ITEM_KI_FOCUS | Allows Ki Strike on melee attacks with this weapon. The Ki Focus weapon special ability also qualifies. This flag also supports Stunning Fist, Quivering Palm, Water Whip, Gong of Summit and Fist of Unbroken Air. |
 | 50 | Masterwork | ITEM_MASTERWORK | Grants +1 enhancement bonus to attack rolls; only applies when weapon lacks existing magical enhancement (prevents stacking with magic bonuses) |
 | 52 | Seeking | ITEM_SEEKING | Ranged weapons only; completely bypasses all concealment penalties, negating 50-100% miss chance from concealment effects; no direct damage modification |
 | 53 | Adaptive | ITEM_ADAPTIVE | Ranged weapons only; applies full Strength modifier to damage rolls instead of limited amounts (composite bows normally cap STR bonus); uses complete STR bonus for damage |

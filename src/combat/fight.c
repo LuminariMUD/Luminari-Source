@@ -151,10 +151,6 @@ static struct obj_data *pair_two_hander(struct char_data *ch, int attack_type);
 static bool spare_hand_for_attack(struct char_data *ch, int attack_type);
 static void perform_group_gain(struct char_data *ch, int base, struct char_data *victim,
                                int64_t level_gap);
-static int compute_attack_bonus_full_with_weapon(struct char_data *ch, struct char_data *victim,
-                                                 int attack_type, bool display,
-                                                 struct obj_data *wielded,
-                                                 struct obj_data *projectile);
 static struct domain_entity_handle make_corpse(struct char_data *ch, bool animation_blocked);
 static void change_alignment(struct char_data *ch, struct char_data *victim);
 static void group_gain(struct char_data *ch, struct char_data *victim);
@@ -6306,6 +6302,50 @@ static bool can_process_weapon_damage_abilities(struct char_data *ch, struct obj
          (FIGHTING(ch) || is_ranged_weapon_attack(attack_type));
 }
 
+/* A missing weapon means a bare hand only for a hand attack. Spells, bombs
+ * and natural attacks can also have no wielded object. */
+static int ki_strike_bonus(struct char_data *ch, int attack_type, const struct obj_data *wielded)
+{
+  int ranks;
+
+  if (IS_NPC(ch) || IS_WILDSHAPED(ch) || IS_MORPHED(ch))
+    return 0;
+
+  ranks = HAS_FEAT(ch, FEAT_KI_STRIKE);
+  if (!ranks || affected_by_spell(ch, SKILL_DRHRT_CLAWS))
+    return 0;
+
+  switch (attack_type)
+  {
+  case ATTACK_TYPE_UNARMED:
+    return ranks;
+  case ATTACK_TYPE_PRIMARY:
+  case ATTACK_TYPE_PRIMARY_SNEAK:
+  case ATTACK_TYPE_OFFHAND:
+  case ATTACK_TYPE_OFFHAND_SNEAK:
+  case ATTACK_TYPE_THIRD:
+  case ATTACK_TYPE_FOURTH:
+    /* Shield attacks use the offhand roll without an offhand weapon. */
+    if (!wielded && attack_type == ATTACK_TYPE_OFFHAND && GET_EQ(ch, WEAR_SHIELD))
+      return 0;
+    if (!wielded)
+      return ranks;
+    break;
+  case ATTACK_TYPE_TWOHAND:
+    break;
+  default:
+    return 0;
+  }
+
+  /* Ki Focus can be an item flag or a weapon special ability. */
+  if (!wielded || GET_OBJ_TYPE(wielded) != ITEM_WEAPON || is_launcher_weapon(wielded))
+    return 0;
+  if (OBJ_FLAGGED(wielded, ITEM_KI_FOCUS) ||
+      obj_has_special_ability(wielded, WEAPON_SPECAB_KI_FOCUS))
+    return ranks;
+  return 0;
+}
+
 /* #define MODE_NORMAL_HIT       0
    #define MODE_DISPLAY_PRIMARY  2
    #define MODE_DISPLAY_OFFHAND  3
@@ -6323,9 +6363,10 @@ static bool can_process_weapon_damage_abilities(struct char_data *ch, struct obj
 static int compute_damage_bonus_with_projectile(struct char_data *ch, struct char_data *vict,
                                                 struct obj_data *wielded,
                                                 struct obj_data *projectile, int w_type, int mod,
-                                                int mode, int attack_type)
+                                                int mode, int attack_type, int strike_type)
 {
-  int dambonus = mod;
+  const struct obj_data *strike_weapon = wielded;
+  int dambonus = mod, ki_bonus;
   bool display_mode = FALSE;
   int str_bonus = GET_STR_BONUS(ch);
   char strength[200];
@@ -6340,6 +6381,10 @@ static int compute_damage_bonus_with_projectile(struct char_data *ch, struct cha
     wielded = NULL;
   else if (!wielded)
     wielded = get_wielded(ch, attack_type);
+
+  /* A two-handed damage calculation can select a different weapon. Keep
+   * the original strike in that case, including a genuinely empty hand. */
+  ki_bonus = ki_strike_bonus(ch, strike_type, strike_type == attack_type ? wielded : strike_weapon);
 
   if (!projectile && is_launcher_attack(attack_type))
     projectile = find_compatible_launcher_ammo(ch, wielded);
@@ -7486,12 +7531,11 @@ static int compute_damage_bonus_with_projectile(struct char_data *ch, struct cha
     dambonus += 4;
   }
 
-  /* temporary filler for ki-strike until we get it working right */
-  if (!IS_NPC(ch) && HAS_FEAT(ch, FEAT_KI_STRIKE))
+  if (ki_bonus)
   {
     if (display_mode)
-      send_to_char(ch, "Ki Strike bonus: \tR%d\tn\r\n", HAS_FEAT(ch, FEAT_KI_STRIKE));
-    dambonus += HAS_FEAT(ch, FEAT_KI_STRIKE);
+      send_to_char(ch, "Ki Strike bonus: \tR%d\tn\r\n", ki_bonus);
+    dambonus += ki_bonus;
   }
 
   /* precise strike mechanic for duelist */
@@ -7587,7 +7631,7 @@ int compute_damage_bonus(struct char_data *ch, struct char_data *vict, struct ob
                          int w_type, int mod, int mode, int attack_type)
 {
   return compute_damage_bonus_with_projectile(ch, vict, wielded, NULL, w_type, mod, mode,
-                                              attack_type);
+                                              attack_type, attack_type);
 }
 
 /* when unarmed, this is how we handle weapon dice */
@@ -8456,6 +8500,7 @@ static int compute_hit_damage_with_projectile(struct char_data *ch, struct char_
 {
   int dam = 0, damage_holder = 0, base_weapon_damage = 0;
   int loop = 1;
+  const int strike_type = attack_type;
 
   /* redundancy necessary due to sometimes arriving here without going through
    * hit()*/
@@ -8488,7 +8533,7 @@ static int compute_hit_damage_with_projectile(struct char_data *ch, struct char_
 
     /* add any modifers to melee damage: strength, circumstance penalty, fatigue, size, etc etc */
     dam += compute_damage_bonus_with_projectile(ch, victim, wielded, projectile, w_type, NO_MOD,
-                                                mode, attack_type);
+                                                mode, attack_type, strike_type);
 
     /* calculate bonus to damage based on target position */
     switch (GET_POS(victim))
@@ -9089,7 +9134,7 @@ static int compute_hit_damage_with_projectile(struct char_data *ch, struct char_
     dam = compute_dam_dice(ch, ch, wielded, mode, attack_type);
     /* modifiers to melee damage */
     dam += compute_damage_bonus_with_projectile(ch, ch, wielded, projectile, TYPE_UNDEFINED_WTYPE,
-                                                NO_MOD, mode, attack_type);
+                                                NO_MOD, mode, attack_type, strike_type);
   }
 
   /* Hunter's Precision: reroll damage and keep the higher result */
@@ -10017,44 +10062,39 @@ struct obj_data *test_get_wielded(struct char_data *ch, int attack_type)
 }
 #endif
 
-int compute_attack_bonus(struct char_data *ch,     /* Attacker */
-                         struct char_data *victim, /* Defender */
-                         int attack_type)
+enum attack_bonus_mode
 {
-  return compute_attack_bonus_full_with_weapon(ch, victim, attack_type, false, NULL, NULL);
-}
+  ATTACK_BONUS_NORMAL,
+  ATTACK_BONUS_BREAKDOWN,
+  ATTACK_BONUS_TOUCH,
+  ATTACK_BONUS_RESOLVED_HIT
+};
 
-/* Calculate ch's attack bonus when attacking victim, for the type of attack given.
- * Valid attack_type(s) are:
- *   ATTACK_TYPE_PRIMARY : Primary hand attack.
- *   ATTACK_TYPE_OFFHAND : Offhand attack.
- *   ATTACK_TYPE_RANGED  : Ranged attack.
- *   ATTACK_TYPE_UNARMED : Unarmed attack.
- *   ATTACK_TYPE_TWOHAND : Two-handed weapon attack.
- *   ATTACK_TYPE_BOMB_TOSS     : Alchemist - tossing bombs
- *   ATTACK_TYPE_PRIMARY_SNEAK : impromptu sneak attack, primary hand
- *   ATTACK_TYPE_OFFHAND_SNEAK : impromptu sneak attack, offhand  */
-static int compute_attack_bonus_full_with_weapon(
-    struct char_data *ch,     /* Attacker */
-    struct char_data *victim, /* Defender */
-    int attack_type,          /* Type of attack  */
-    bool display,             /* whether to show info on the attack bonus breakdown */
-    struct obj_data *wielded, struct obj_data *projectile)
+static int compute_attack_bonus_full_with_weapon(struct char_data *ch, struct char_data *victim,
+                                                 int attack_type, enum attack_bonus_mode mode,
+                                                 struct obj_data *wielded,
+                                                 struct obj_data *projectile)
 {
   int i = 0;
   int bonuses[NUM_BONUS_TYPES];
+  int ki_bonus;
+  bool display = mode == ATTACK_BONUS_BREAKDOWN;
   int calc_bab = BAB(ch); /* Start with base attack bonus */
   struct char_data *k = NULL;
 
-  /* redundancy necessary due to sometimes arriving here without going through
-   * hit()*/
-  if (attack_type == ATTACK_TYPE_UNARMED || attack_type == ATTACK_TYPE_ELDRITCH_BLAST)
-    wielded = NULL;
-  else if (!wielded)
+  /* resolve_hit already selected the attacking weapon, including a thrown
+   * projectile or an empty hand. Other callers supply only the attack type. */
+  if (mode != ATTACK_BONUS_RESOLVED_HIT)
     wielded = get_wielded(ch, attack_type);
-
   if (!projectile && is_launcher_attack(attack_type))
     projectile = find_compatible_launcher_ammo(ch, wielded);
+
+  /* A touch spell may roll as PRIMARY or UNARMED. Natural attacks use
+   * unarmed roll modifiers too. Preserve the actual delivery for Ki Strike. */
+  ki_bonus = mode == ATTACK_BONUS_TOUCH ? 0 : ki_strike_bonus(ch, attack_type, wielded);
+  if (mode == ATTACK_BONUS_RESOLVED_HIT && !wielded && !is_ranged_weapon_attack(attack_type) &&
+      attack_type != ATTACK_TYPE_TWOHAND)
+    attack_type = ATTACK_TYPE_UNARMED;
 
   /* Initialize bonuses to 0 */
   for (i = 0; i < NUM_BONUS_TYPES; i++)
@@ -10925,12 +10965,11 @@ static int compute_attack_bonus_full_with_weapon(
                    MIN(6, 1 + MAX(0, (CLASS_LEVEL(ch, CLASS_PALADIN) - 5) / 3)), "Divine Bond");
   }
 
-  /* temporary filler for ki-strike until we get it working right */
-  if (!IS_NPC(ch) && HAS_FEAT(ch, FEAT_KI_STRIKE))
+  if (ki_bonus)
   {
-    bonuses[BONUS_TYPE_UNDEFINED] += HAS_FEAT(ch, FEAT_KI_STRIKE);
+    bonuses[BONUS_TYPE_UNDEFINED] += ki_bonus;
     if (display)
-      send_to_char(ch, " 1: %-50s\r\n", "Ki Strike");
+      send_to_char(ch, "%2d: %-50s\r\n", ki_bonus, "Ki Strike");
   }
 
   /* favored enemy - Needs work */
@@ -11314,10 +11353,17 @@ static int compute_attack_bonus_full_with_weapon(
   return (MIN(maximum_bab, calc_bab));
 }
 
+int compute_attack_bonus(struct char_data *ch, struct char_data *victim, int attack_type)
+{
+  return compute_attack_bonus_full(ch, victim, attack_type, false);
+}
+
 int compute_attack_bonus_full(struct char_data *ch, struct char_data *victim, int attack_type,
                               bool display)
 {
-  return compute_attack_bonus_full_with_weapon(ch, victim, attack_type, display, NULL, NULL);
+  enum attack_bonus_mode mode = display ? ATTACK_BONUS_BREAKDOWN : ATTACK_BONUS_NORMAL;
+
+  return compute_attack_bonus_full_with_weapon(ch, victim, attack_type, mode, NULL, NULL);
 }
 
 /* compute a combat maneuver bonus (attack) value */
@@ -11581,7 +11627,8 @@ int attack_roll(struct char_data *ch,                      /* Attacker */
     }
   }
 
-  int attack_bonus = compute_attack_bonus(ch, victim, attack_type);
+  int attack_bonus = compute_attack_bonus_full_with_weapon(
+      ch, victim, attack_type, is_touch ? ATTACK_BONUS_TOUCH : ATTACK_BONUS_NORMAL, NULL, NULL);
   int victim_ac = compute_armor_class(ch, victim, is_touch, MODE_ARMOR_CLASS_NORMAL);
 
   /* Perfect Deflection: negate one incoming ranged/bomb attack and reflect force damage */
@@ -11662,7 +11709,8 @@ int attack_roll_with_critical(struct char_data *ch,     /* Attacker */
 {
   //  struct obj_data *wielded = get_wielded(ch, attack_type);
 
-  int attack_bonus = compute_attack_bonus(ch, victim, attack_type);
+  int attack_bonus = compute_attack_bonus_full_with_weapon(
+      ch, victim, attack_type, is_touch ? ATTACK_BONUS_TOUCH : ATTACK_BONUS_NORMAL, NULL, NULL);
   int victim_ac = compute_armor_class(ch, victim, is_touch, MODE_ARMOR_CLASS_NORMAL);
 
   int diceroll = d20(ch);
@@ -13885,7 +13933,8 @@ int test_compute_projectile_attack_bonus(struct char_data *ch, struct char_data 
                                          struct obj_data *wielded, struct obj_data *projectile,
                                          int attack_type)
 {
-  return compute_attack_bonus_full_with_weapon(ch, victim, attack_type, false, wielded, projectile);
+  return compute_attack_bonus_full_with_weapon(ch, victim, attack_type, ATTACK_BONUS_RESOLVED_HIT,
+                                               wielded, projectile);
 }
 
 int test_compute_projectile_damage_bonus(struct char_data *ch, struct char_data *victim,
@@ -13893,7 +13942,7 @@ int test_compute_projectile_damage_bonus(struct char_data *ch, struct char_data 
                                          int attack_type)
 {
   return compute_damage_bonus_with_projectile(ch, victim, wielded, projectile, TYPE_HIT, NO_MOD,
-                                              MODE_NORMAL_HIT, attack_type);
+                                              MODE_NORMAL_HIT, attack_type, attack_type);
 }
 
 bool test_projectile_attack_context_was_invalidated(struct char_data *ch, struct char_data *victim,
@@ -14482,41 +14531,8 @@ static int resolve_hit(struct char_data *ch, struct char_data *victim, int type,
    * attack rolls: 1 = stumble, 20 = hit, also check for threat-range for criticals */
   victim_ac = compute_armor_class(ch, victim, FALSE, MODE_ARMOR_CLASS_NORMAL);
 
-  switch (attack_type)
-  {
-  case ATTACK_TYPE_OFFHAND: /*fallthrough*/ /* secondary or 'off' hand */
-  case ATTACK_TYPE_OFFHAND_SNEAK:           /* impromptu */
-    if (!wielded)
-    {
-      calc_bab += compute_attack_bonus(ch, victim, ATTACK_TYPE_UNARMED);
-    }
-    else
-    {
-      calc_bab += compute_attack_bonus(ch, victim, attack_type);
-    }
-    break;
-
-  case ATTACK_TYPE_RANGED: /* ranged weapon */
-  case ATTACK_TYPE_THROWN: /* thrown weapon */
-    calc_bab +=
-        compute_attack_bonus_full_with_weapon(ch, victim, attack_type, false, wielded, missile);
-    break;
-
-  case ATTACK_TYPE_TWOHAND: /* two handed weapon */
-    calc_bab += compute_attack_bonus(ch, victim, attack_type);
-    break;
-
-  case ATTACK_TYPE_PRIMARY: /* primary hand and default */ /*fallthrough*/
-  case ATTACK_TYPE_PRIMARY_SNEAK: /* impromptu */          /*fallthrough*/
-  default:
-    if (!wielded)
-      calc_bab += compute_attack_bonus(ch, victim, ATTACK_TYPE_UNARMED);
-    else
-    {
-      calc_bab += compute_attack_bonus(ch, victim, attack_type);
-    }
-    break;
-  }
+  calc_bab += compute_attack_bonus_full_with_weapon(ch, victim, attack_type,
+                                                    ATTACK_BONUS_RESOLVED_HIT, wielded, missile);
 
   if (type == TYPE_ATTACK_OF_OPPORTUNITY)
   {

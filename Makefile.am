@@ -1069,6 +1069,7 @@ EXTRA_DIST = \
 	lib/world/vessel_harbor/700.zon \
 	sql/components/character_rename_transactional_schema.sql \
 	sql/components/help_arcane_mark_entries.sql \
+	sql/components/help_ki_strike_entries.sql \
 	sql/components/help_nature_survival_entries.sql \
 	sql/components/help_buff_sequence_entry.sql \
 	sql/components/help_counterspell_readiness.sql \
@@ -1103,6 +1104,7 @@ EXTRA_DIST = \
 	sql/components/ci_schema_manifest.txt \
 	sql/components/test_vessels_integrity.sql \
 	sql/components/verify_help_arcane_mark_entries.sql \
+	sql/components/verify_help_ki_strike_entries.sql \
 	sql/components/verify_help_dg_damage_trigger.sql \
 	sql/components/verify_help_duris_races_entries.sql \
 	sql/components/verify_help_rol_player_kits.sql \
