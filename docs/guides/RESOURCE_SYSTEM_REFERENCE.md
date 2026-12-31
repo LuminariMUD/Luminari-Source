@@ -9,7 +9,7 @@
 ### **Basic Resource Discovery**
 
 ```
-survey resources              # Show all resource percentages at current location
+survey resources              # List what can be harvested at the current location
 survey detail <resource>      # Detailed info about specific resource
 survey terrain               # Environmental factors affecting resources
 ```
@@ -42,7 +42,7 @@ survey detail minerals      # Detailed mineral information
 | `+` | 35-54% | Light yellow | Moderate |
 | `.` | 15-34% | Red | Poor |
 | `,` | 3-14% | Dark | Trace |
-| space | 0-2% | - | None |
+| space | - | - | Unsuitable terrain, a base level below 10%, or nearly depleted |
 | `@` | - | White | Your Position |
 
 ---
@@ -53,13 +53,13 @@ survey detail minerals      # Detailed mineral information
 
 - **High:** Vegetation (60-80%), Wood (50-70%), Herbs (30-50%)
 - **Medium:** Game (30-50%), Water (20-40%)
-- **Low:** Minerals (10-20%), Stone (10-20%), Crystal (2-8%)
+- **Low:** Minerals (10-20%), Stone (10-20%)
 
 ### **Mountain Areas**
 
-- **High:** Stone (50-70%), Minerals (40-60%), Crystal (5-15%)
+- **High:** Stone (50-70%), Minerals (40-60%)
 - **Medium:** Water (20-40%), Vegetation (20-40%)
-- **Low:** Herbs (10-20%), Wood (10-20%), Game (10-20%)
+- **Low:** Herbs (10-20%), Wood (10-20%), Game (10-20%), Crystal (7-12%)
 
 ### **Plains/Fields**
 
@@ -69,9 +69,13 @@ survey detail minerals      # Detailed mineral information
 
 ### **Desert Areas**
 
-- **High:** Crystal (10-20%), Minerals (30-50%)
+- **High:** Minerals (30-50%)
 - **Medium:** Stone (20-30%)
-- **Low:** Vegetation (5-15%), Water (5-15%), Wood (0-10%)
+- **Low:** Vegetation (5-15%), Water (5-15%), Wood (0-10%), Crystal (7-11%)
+
+A resource needs suitable terrain and a base level of at least 10% before it
+can be harvested. See
+[Wilderness Harvesting](../systems/WILDERNESS_HARVESTING.md).
 
 ---
 

@@ -800,7 +800,7 @@ int get_modified_sector_type(zone_rnum zone, int x, int y)
 
   elev = get_elevation(NOISE_MATERIAL_PLANE_ELEV, x, y);
   temp = get_temperature(NOISE_MATERIAL_PLANE_ELEV, x, y);
-  mois = get_moisture(NOISE_MATERIAL_PLANE_ELEV, x, y);
+  mois = get_moisture(NOISE_MATERIAL_PLANE_MOISTURE, x, y);
 
   sector_type = get_sector_type(elev, temp, mois);
 

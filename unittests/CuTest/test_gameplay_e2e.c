@@ -14734,6 +14734,7 @@ void Test_wilderness_crystal_survey_respects_terrain_and_harvest_floor(CuTest *t
   SET_BIT_AR(f.game.zones[0].zone_flags, ZONE_WILDERNESS);
   init_perlin(NOISE_MATERIAL_PLANE_ELEV, NOISE_MATERIAL_PLANE_ELEV_SEED);
   init_perlin(NOISE_MATERIAL_PLANE_ELEV_DIST, NOISE_MATERIAL_PLANE_ELEV_DIST_SEED);
+  init_perlin(NOISE_MATERIAL_PLANE_MOISTURE, NOISE_MATERIAL_PLANE_MOISTURE_SEED);
   cache_clear_all();
 
   /* The whole radius fits in a single cache cell. Only the player marker should remain. */
@@ -14776,6 +14777,61 @@ void Test_wilderness_crystal_survey_respects_terrain_and_harvest_floor(CuTest *t
   CuAssert(tc, "survey must match harvest on unsuitable terrain and either side of 10%", matches);
   CuAssertStrEquals(tc, "traces", get_abundance_description(0.099));
   CuAssertStrEquals(tc, "depleted", get_abundance_description(0.0));
+}
+
+/* Players choose a spot by the terrain its room shows, so harvesting must classify it alike. */
+void Test_wilderness_crystal_harvest_uses_the_terrain_the_room_shows(CuTest *tc)
+{
+  struct restoration_command_fixture f;
+  struct char_data *ch;
+  char *saved_name, *saved_description;
+  bool saved_mysql = mysql_available, shown, surveyed, available;
+  int x, y, mismatches = 0;
+
+  begin_restoration_command_fixture(tc, &f, LUMINARI_IO_DRIVER_SELECT);
+  ch = &f.game.actor;
+  mysql_available = false;
+  SET_BIT_AR(f.game.zones[0].zone_flags, ZONE_WILDERNESS);
+  init_perlin(NOISE_MATERIAL_PLANE_ELEV, NOISE_MATERIAL_PLANE_ELEV_SEED);
+  init_perlin(NOISE_MATERIAL_PLANE_ELEV_DIST, NOISE_MATERIAL_PLANE_ELEV_DIST_SEED);
+  init_perlin(NOISE_MATERIAL_PLANE_MOISTURE, NOISE_MATERIAL_PLANE_MOISTURE_SEED);
+  init_perlin(NOISE_CRYSTAL, NOISE_CRYSTAL_SEED);
+  cache_clear_all();
+  /* Room assignment frees the previous strings, which the fixture does not own. */
+  saved_name = f.game.rooms[0].name;
+  saved_description = f.game.rooms[0].description;
+  f.game.rooms[0].name = f.game.rooms[0].description = NULL;
+
+  for (x = -1000; x <= 1000; x += 20)
+  {
+    for (y = -1000; y <= 1000; y += 20)
+    {
+      assign_wilderness_room(0, x, y);
+      if (f.game.rooms[0].sector_type != get_modified_sector_type(0, x, y))
+        mismatches++;
+    }
+  }
+
+  /* A dry lowland desert with a natural crystal deposit. */
+  assign_wilderness_room(0, -80, -60);
+  reset_harvest_fixture_output(&f.descriptor, NULL);
+  do_survey(ch, "", 0, 0);
+  shown = strstr(f.descriptor.output, "Terrain Type: Desert") != NULL;
+  reset_harvest_fixture_output(&f.descriptor, NULL);
+  do_survey(ch, "resources", 0, 0);
+  surveyed = strstr(f.descriptor.output, "Terrain: Desert") != NULL &&
+             strstr(f.descriptor.output, "crystal") != NULL;
+  available = wilderness_harvest_available(ch, RESOURCE_CRYSTAL, false);
+
+  f.game.rooms[0].name = saved_name;
+  f.game.rooms[0].description = saved_description;
+  cache_clear_all();
+  mysql_available = saved_mysql;
+  end_restoration_command_fixture(&f);
+  CuAssertIntEquals(tc, 0, mismatches);
+  CuAssert(tc, "the room must show desert", shown);
+  CuAssert(tc, "the resource survey must agree and list the deposit", surveyed);
+  CuAssert(tc, "crystal must be harvestable in the desert the room shows", available);
 }
 
 void Test_wilderness_harvest_quality_maps_to_usable_rewards_without_duplicate_storage(CuTest *tc)

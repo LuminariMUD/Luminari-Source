@@ -601,9 +601,9 @@ Resources are distributed using sophisticated algorithms that consider multiple 
 **Terrain-Based Distribution:**
 
 - **Forest Areas**: High vegetation (60-80%), wood (50-70%), herbs (30-50%)
-- **Mountain Areas**: High stone (50-70%), minerals (40-60%), crystal (5-15%)
+- **Mountain Areas**: High stone (50-70%), minerals (40-60%), some crystal (7-12%)
 - **Plains/Fields**: High vegetation (50-70%), game (40-60%)
-- **Desert Areas**: High crystal (10-20%), minerals (30-50%), low water (5-15%)
+- **Desert Areas**: High minerals (30-50%), some crystal (7-11%), low water (5-15%)
 
 **Environmental Factors:**
 
@@ -617,7 +617,7 @@ Resources are distributed using sophisticated algorithms that consider multiple 
 **Basic Resource Discovery:**
 
 ```
-survey resources              # Show all resource percentages at current location
+survey resources              # List what can be harvested at the current location
 survey detail <resource>      # Detailed info about specific resource
 survey terrain               # Environmental factors affecting resources
 ```
@@ -690,7 +690,7 @@ both in `src/wilderness/resource_system.c`.
 | `+` | 35-54% | `\ty` light yellow | Moderate |
 | `.` | 15-34% | `\tR` red | Poor |
 | `,` | 3-14% | `\tr` dark red | Trace |
-| ` ` | below 3% | `\tL` dark grey | None |
+| ` ` | below 3% | `\tL` dark grey | None, unsuitable terrain, or a base level below 10% |
 | `@` | - | `\tW` white | Your position |
 
 Two details matter when reading a map:
