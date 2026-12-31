@@ -7922,7 +7922,8 @@ static void end_object_table(struct object_table_fixture *f)
   }
   free(obj_proto);
   free(obj_index);
-  remove_from_save_list(f->zone.number, SL_OBJ);
+  if (in_save_list(f->zone.number, SL_OBJ))
+    remove_from_save_list(f->zone.number, SL_OBJ);
   obj_proto = f->saved_proto;
   obj_index = f->saved_index;
   top_of_objt = f->saved_top;
@@ -14251,13 +14252,17 @@ void Test_gameplay_quest_assign_completes_the_active_slot_and_saves_the_next_ste
   struct player_special_data staff_data = {0};
   struct char_data *staff = &f.actor, *player = new_char(), *loaded = new_char();
   struct char_data *saved_characters = character_list;
-  struct aq_data quests[3] = {0}, *saved_quests = aquest_table;
+  struct aq_data quests[2] = {0}, *saved_quests = aquest_table;
   qst_rnum saved_count = total_quests;
   struct player_index_element entry = {0}, *saved_table = player_table;
   int saved_top = top_of_p_table;
   char temporary_directory[] = "/tmp/luminari-quest-assign-XXXXXX";
   char directory[PATH_MAX], filename[MAX_FILEPATH];
-  bool refused, advanced, persisted, once;
+  const char *enabled = getenv("LUMINARI_TEST_MYSQL_ENABLE");
+  struct object_table_fixture objects;
+  MYSQL *database = NULL, *saved_conn = conn;
+  bool saved_available = mysql_available;
+  bool refused, advanced, persisted, once, item_saved = true;
 
   begin_gameplay_fixture(&f);
   REMOVE_BIT_AR(MOB_FLAGS(staff), MOB_ISNPC);
@@ -14276,7 +14281,7 @@ void Test_gameplay_quest_assign_completes_the_active_slot_and_saves_the_next_ste
   player_table = &entry;
   top_of_p_table = 0;
   aquest_table = quests;
-  total_quests = 3;
+  total_quests = 2;
   quests[0].vnum = 701;
   quests[0].type = AQ_AUTOCRAFT;
   quests[0].done = CuMutableString("Delivered.");
@@ -14289,29 +14294,80 @@ void Test_gameplay_quest_assign_completes_the_active_slot_and_saves_the_next_ste
   quests[1].vnum = 702;
   quests[1].info = CuMutableString("Next step.");
   QST_QUANTITY(1) = 2;
-  quests[2].vnum = 703;
+  /* Older chains could insert a second copy of an already active stage. */
   clear_quest(player, 0);
   set_quest(player, 0, 1);
-  set_quest(player, 2, 2);
+  set_quest(player, 0, 2);
 
   CuAssertPtrNotNull(tc, getcwd(directory, sizeof(directory)));
   enter_player_fixture(tc, temporary_directory);
   CuAssertTrue(tc, get_filename(filename, sizeof(filename), PLR_FILE, entry.name));
   do_quest(staff, "assign Zquest 701", 0, 0);
   GET_LEVEL(staff) = LVL_IMMORT;
+  SET_BIT_AR(MOB_FLAGS(staff), MOB_ISNPC);
+  do_quest(staff, "assign Zquest 701", 0, 0);
+  REMOVE_BIT_AR(MOB_FLAGS(staff), MOB_ISNPC);
   do_quest(staff, "view Zquest 701", 0, 0);
+  do_quest(staff, "assign Zquest 4294967997", 0, 0);
   do_quest(staff, "assign Zquest 701junk", 0, 0);
   do_quest(staff, "assign Zquest 701 702", 0, 0);
-  refused = GET_QUEST_COUNTER(player, 1) == 3 && GET_NUM_QUESTS(player) == 0;
+  refused = GET_QUEST_COUNTER(player, 1) == 3 && GET_QUEST_COUNTER(player, 2) == 3 &&
+            GET_NUM_QUESTS(player) == 0;
+
+  /* The quest history lives in the player file, but an item reward has its own save. */
+  if (enabled != NULL && !strcmp(enabled, "1"))
+  {
+    database = open_keeper_test_database();
+    CuAssertPtrNotNull(tc, database);
+    CuAssertIntEquals(tc, 0,
+                      mysql_query(database, "CREATE TEMPORARY TABLE player_data "
+                                            "(name VARCHAR(30), obj_save_header TEXT)"));
+    CuAssertIntEquals(tc, 0,
+                      mysql_query(database, "INSERT INTO player_data VALUES ('Zquest', '')"));
+    CuAssertIntEquals(tc, 0,
+                      mysql_query(database, "CREATE TEMPORARY TABLE player_save_objs ("
+                                            "idnum INT AUTO_INCREMENT PRIMARY KEY, "
+                                            "name VARCHAR(30), serialized_obj TEXT, "
+                                            "creation_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"));
+    CuAssertIntEquals(tc, 0, mkdir("plrobjs", 0700));
+    CuAssertIntEquals(tc, 0, mkdir("plrobjs/U-Z", 0700));
+    conn = database;
+    mysql_available = true;
+    begin_object_table(&objects, 1);
+    obj_proto[0].name = strdup("token");
+    obj_proto[0].short_description = strdup("a reward token");
+    quests[0].obj_reward = obj_index[0].vnum;
+  }
+
   do_quest(staff, "assign Zquest 701", 0, 0);
   advanced = GET_QUEST(player, 0) == (int)NOTHING && GET_QUEST(player, 1) == 702 &&
-             GET_QUEST_COUNTER(player, 1) == 2 && GET_QUEST(player, 2) == 703;
+             GET_QUEST_COUNTER(player, 1) == 2 && GET_QUEST(player, 2) == (int)NOTHING;
   do_quest(staff, "assign Zquest 701", 0, 0);
   once = GET_QUESTPOINTS(player) == 17 && GET_NUM_QUESTS(player) == 1 && is_complete(player, 701);
   persisted = load_char(entry.name, loaded) == 0 && GET_QUESTPOINTS(loaded) == 17 &&
               is_complete(loaded, 701) && GET_QUEST(loaded, 1) == 702 &&
-              GET_QUEST_COUNTER(loaded, 1) == 2;
+              GET_QUEST_COUNTER(loaded, 1) == 2 && GET_QUEST(loaded, 2) == (int)NOTHING;
   unlink(filename);
+  if (database != NULL)
+  {
+    /* Reload from MariaDB alone, before any periodic inventory save. */
+    CuAssertTrue(tc, get_filename(filename, sizeof(filename), CRASH_FILE, entry.name));
+    unlink(filename);
+    Crash_load(loaded);
+    item_saved = loaded->carrying != NULL &&
+                 GET_OBJ_VNUM(loaded->carrying) == quests[0].obj_reward &&
+                 loaded->carrying->next_content == NULL;
+    while (player->carrying != NULL)
+      extract_obj(player->carrying);
+    while (loaded->carrying != NULL)
+      extract_obj(loaded->carrying);
+    end_object_table(&objects);
+    conn = saved_conn;
+    mysql_available = saved_available;
+    mysql_close(database);
+    rmdir("plrobjs/U-Z");
+    rmdir("plrobjs");
+  }
   CuAssertIntEquals(tc, 0, leave_player_fixture(directory, temporary_directory));
   player_table = saved_table;
   top_of_p_table = saved_top;
@@ -14326,6 +14382,7 @@ void Test_gameplay_quest_assign_completes_the_active_slot_and_saves_the_next_ste
   CuAssertTrue(tc, advanced);
   CuAssertTrue(tc, once);
   CuAssertTrue(tc, persisted);
+  CuAssertTrue(tc, item_saved);
 }
 
 void Test_gameplay_quest_assign_respects_reward_gates_and_full_logs(CuTest *tc)

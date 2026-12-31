@@ -730,7 +730,7 @@ static bool finish_quest(struct char_data *ch, qst_rnum rnum, int index,
 {
   qst_vnum vnum = QST_NUM(rnum);
   struct obj_data *new_obj = NULL;
-  int happy_qp = 0, happy_gold = 0, awarded = 0;
+  int i, happy_qp = 0, happy_gold = 0, awarded = 0;
   struct descriptor_data *pt = NULL;
   struct char_data *mob = NULL;
   struct domain_entity_handle pet_handle = {0};
@@ -938,8 +938,10 @@ static bool finish_quest(struct char_data *ch, qst_rnum rnum, int index,
   if (!IS_SET(QST_FLAGS(rnum), AQ_REPEATABLE) || !is_complete(ch, vnum))
     add_completed_quest(ch, vnum);
 
-  /* clear the quest data from ch, clean slate */
-  clear_quest(ch, index);
+  /* Older chains could leave duplicate slots. Retire every copy after reward checks pass. */
+  for (i = 0; i < MAX_CURRENT_QUESTS; i++)
+    if (GET_QUEST(ch, i) == (int)vnum)
+      clear_quest(ch, i);
 
   /* does this quest have a next step built in? */
   if ((real_quest(QST_NEXT(rnum)) != NOTHING) && (QST_NEXT(rnum) != vnum) &&
@@ -955,12 +957,13 @@ static bool finish_quest(struct char_data *ch, qst_rnum rnum, int index,
    * A follower's load trigger can extract either participant, so report the result first. */
   if (assigned_by != NULL)
   {
-    bool saved = save_char_checked(ch, 0);
+    /* The player file holds history, but item rewards are in the inventory snapshot. */
+    bool saved = save_char_checked(ch, 0) && (new_obj == NULL || Crash_crashsave(ch));
 
     log("Quest Log : %s completed quest #%" PRI_IDX " for %s%s", GET_NAME(assigned_by), vnum,
         GET_NAME(ch), saved ? "" : " (save failed)");
     send_to_char(assigned_by, "Completed quest #%" PRI_IDX " for %s.%s\r\n", vnum, GET_NAME(ch),
-                 saved ? "" : " The character save failed. Save the player before logout.");
+                 saved ? "" : " The save failed. Save the player before logout.");
   }
   else if (race_converted)
     save_char(ch, 0);

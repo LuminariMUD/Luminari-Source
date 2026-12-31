@@ -232,8 +232,10 @@ the normal reward checks. A failed check leaves the player's quest log
 unchanged. Pending and previously completed quests are refused.
 
 An active quest uses its current slot. A grant without an active quest requires
-a free slot. An existing next stage keeps its progress. The command records the
-grant in the server log and warns staff if saving the character fails.
+a free slot. Completion clears any duplicate slots for that quest and keeps
+progress on an existing next stage. The command logs the grant, saves the
+character and, for an item reward, saves the inventory. If either save fails,
+staff should save the player again before logout.
 
 ## Known Format Limitation
 
