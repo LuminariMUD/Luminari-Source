@@ -12872,9 +12872,11 @@ void Test_gameplay_prefedit_sound_keeps_capability_and_rolls_back_failed_save(Cu
   do_oasis_prefedit(&fixture.actor, "", 0, 0);
   copied = IS_SET_AR(OLC_PREFS(&descriptor)->edited.pref_flags, PRF_SCREEN_READER) &&
            IS_SET_AR(OLC_PREFS(&descriptor)->edited.pref_flags, PRF_SOUND);
-  OLC_MODE(&descriptor) = PREFEDIT_TOGGLE_MENU;
+  prefedit_parse(&descriptor, CuMutableString("t"));
+  prefedit_parse(&descriptor, CuMutableString("o"));
   prefedit_parse(&descriptor, CuMutableString("r"));
-  capability_retained = !descriptor.pProtocol->bMSP &&
+  capability_retained = descriptor.pProtocol->bGMCP && !descriptor.pProtocol->bMSP &&
+                        strstr(descriptor.output, "Your client") != NULL &&
                         !IS_SET_AR(OLC_PREFS(&descriptor)->edited.pref_flags, PRF_SOUND);
   OLC_MODE(&descriptor) = PREFEDIT_CONFIRM_SAVE;
   CuAssertPtrNotNull(tc, getcwd(directory, sizeof(directory)));
@@ -16097,10 +16099,71 @@ static bool saved_player_preferences_match(char *name, int page_length)
   return matches;
 }
 
+static bool client_protocols_match(const protocol_t *client, bool enabled)
+{
+  return client->bGMCP == enabled && client->bMSDP == enabled && client->bCHARSET == enabled &&
+         client->bMSP == enabled && client->pVariables[eMSDP_256_COLORS]->ValueInt == enabled &&
+         client->pVariables[eMSDP_ANSI_COLORS]->ValueInt == enabled &&
+         client->pVariables[eMSDP_MXP]->ValueInt == enabled &&
+         client->pVariables[eMSDP_UTF_8]->ValueInt == enabled;
+}
+
+/** Staff may change the character's sound preference, never either client's protocols. */
+static bool staff_protocol_settings_stay_local(struct defect_fixture *staff,
+                                               struct char_data *player)
+{
+  struct descriptor_data *d = &staff->descriptor, reconnect = {0};
+  protocol_t *editor = d->pProtocol, *target = player->desc->pProtocol;
+  struct char_data *loaded = new_char();
+  bool unchanged = true, restored;
+  int save, i;
+
+  editor->pVariables[eMSDP_ANSI_COLORS]->ValueInt = 0;
+  target->bGMCP = target->bMSDP = target->bCHARSET = target->bMSP = true;
+  target->pVariables[eMSDP_256_COLORS]->ValueInt = 1;
+  target->pVariables[eMSDP_MXP]->ValueInt = 1;
+  target->pVariables[eMSDP_UTF_8]->ValueInt = 1;
+  for (save = 0; save <= 1; save++)
+  {
+    reset_defect_output(staff);
+    do_oasis_prefedit(d->character, GET_NAME(player), 0, 0);
+    prefedit_parse(d, CuMutableString("t"));
+    unchanged = unchanged && !defect_output_has(staff, "256 Color") &&
+                !defect_output_has(staff, "MSP client capability") &&
+                defect_output_has(staff, "Sound");
+    for (i = 0; i < 7; i++)
+    {
+      char key[] = {(char)((save ? 'J' : 'j') + i), '\0'};
+
+      prefedit_parse(d, key);
+    }
+    unchanged = unchanged && !OLC_VAL(d) && defect_output_has(staff, "your own preferences") &&
+                client_protocols_match(editor, false) && client_protocols_match(target, true);
+    prefedit_parse(d, CuMutableString("r"));
+    prefedit_parse(d, CuMutableString("q"));
+    prefedit_parse(d, CuMutableString("q"));
+    prefedit_parse(d, CuMutableString(save ? "y" : "n"));
+    unchanged = unchanged && !d->olc && !!PRF_FLAGGED(player, PRF_SOUND) == save &&
+                client_protocols_match(editor, false) && client_protocols_match(target, true);
+  }
+
+  reconnect.pProtocol = ProtocolCreate();
+  loaded->desc = &reconnect;
+  restored = load_char(GET_NAME(player), loaded) == 0 && PRF_FLAGGED(loaded, PRF_SOUND) &&
+             !reconnect.pProtocol->bMSP && reconnect.pProtocol->bGMCP &&
+             reconnect.pProtocol->pVariables[eMSDP_256_COLORS]->ValueInt == 1 &&
+             reconnect.pProtocol->pVariables[eMSDP_UTF_8]->ValueInt;
+  loaded->desc = NULL;
+  ProtocolDestroy(reconnect.pProtocol);
+  free_char(loaded);
+  return unchanged && restored;
+}
+
 /** Direct commands must survive a staff save, cancellation and a failed write. */
 void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTest *tc)
 {
   struct defect_fixture staff;
+  bool protocols_local;
   struct descriptor_data *editor = &staff.descriptor, target = {0};
   struct descriptor_data *saved_descriptors = descriptor_list;
   struct char_data *player = new_char(), *saved_characters = character_list;
@@ -16137,7 +16200,7 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   descriptor_list = editor;
   GET_PAGE_LENGTH(player) = 22;
   SET_BIT_AR(PRF_FLAGS(player), PRF_SCREEN_READER);
-  SET_BIT_AR(PRF_FLAGS(player), PRF_SOUND);
+  protocols_local = staff_protocol_settings_stay_local(&staff, player);
 
   edit_player_page_length(&staff, name);
   do_screenreader(player, "off", 0, 0);
@@ -16254,6 +16317,7 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   end_defect_fixture(&staff);
   unlink(filename);
   CuAssertIntEquals(tc, 0, leave_player_fixture(directory, temporary_directory));
+  CuAssertTrue(tc, protocols_local);
   CuAssertTrue(tc, protected_flags);
   CuAssertTrue(tc, protected_length);
   CuAssertTrue(tc, cancelled);
