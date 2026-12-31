@@ -1109,6 +1109,25 @@ You can specify, at the end of the swallow command, the word 'alchemical', if
 desired.  This will change the bonus types from enhancement to alchemical,
 at a cost of halving the bonuses offered.
 #0
+ALCHEMY CRAFT-ALCHEMY
+
+Alchemy is the crafting skill used for BREW, DISENCHANT, and AUGMENT.
+It has its own base rank in CRAFTSCORE. Alchemist class levels grant
+class abilities and extracts. The crafting rank comes from Alchemy XP.
+
+You can brew or disenchant at rank 0. Brewing uses a skill roll and
+awards XP on successes and failed rolls. DISENCHANT can yield an
+essence even at rank 0. Success consumes the item. On failure the item
+has a 50% chance to survive in the kit. Either outcome grants XP. An
+APPRENTICE contract can also advance Alchemy. Rank 1 takes 1,000 XP
+and unlocks CRAFT IMBUE when you have a magical essence.
+
+Use TALENTS ALCHEMY to see Alchemy talents. Insightful Alchemy adds
+Alchemy XP to the activities and training that award it.
+
+See Also: CRAFTING CRAFTSCORE BREW DISENCHANT ESSENCE AUGMENT CRAFT-IMBUE
+          TALENTS APPRENTICE CLASS-ALCHEMIST
+#0
 ALIASES
 
 	n
@@ -4331,6 +4350,35 @@ a rush. Relax, enjoy, learn, and do not forget to breathe.
 
 See also:
 #31
+BREW BREW-POTION BREWING
+
+Usage: brew <spell> [spell] [spell]
+Example: brew 'cure light wounds'
+
+Use quotes around spell names that contain spaces. You can combine up
+to three spells in one potion. Spells that deal direct damage are
+ineligible. BREW checks spell access and available slots. An
+Alchemist's eligibility also depends on the spell's wizard level,
+capped at one-third of Alchemist level, rounded down with a minimum
+of 1. Artificer Item Creation can emulate eligible spells without
+spell slots.
+
+Each recipe needs gold and motes. The spell's school determines the
+mote type. The command reports missing resources and, when it starts,
+the cost, difficulty, and time. Two spells multiply the cost by 1.5
+and three by 2. The highest circle and extra spells raise the DC.
+
+You can brew at Alchemy rank 0. The roll adds your base Alchemy
+rank, any applicable Artificer skill bonus, and +2 beside an alchemy
+lab (see CRAFTING-STATIONS). A successful brew
+spends the resources, makes the potion, and earns Alchemy XP.
+A normal single-spell first-circle success gives 20 XP. Failed
+rolls still award XP and can cost gold or motes. A natural 20 on
+a successful roll makes two potions. Moving, taking damage, entering
+combat, or cancelling interrupts the work.
+
+See Also: ALCHEMY MOTES HARVEST CRAFTSCORE CRAFTING ACTIVITY CLASS-ARTIFICER
+#0
 BRIEF
 
 Usage: brief
@@ -8035,35 +8083,6 @@ project. Your roll still determines whether it succeeds.
 
 See Also: CRAFTING CRAFT-SHOW CRAFT-RESET CRAFTING-TOOLS ACTIVITY
 #0
-CRAFT-IMBUE GEAR-SPELLS IMBUE
-
-Usage: craft imbue list
-       craft imbue <carried item> <spell name>
-
-You need base Alchemy rank 1 and one magical essence in your inventory.
-See ALCHEMY for ways to earn the first rank. You can extract an
-essence with DISENCHANT even at rank 0.
-You can also use an essence another crafter gives you.
-
-The item must have all three gear-spell slots empty. A defensive recipe
-uses gear wearable on the body, arms, legs, or head. An offensive recipe
-uses a wieldable weapon. CRAFT IMBUE LIST shows the recipes and their
-triggers. All crafters can use first-circle recipes. A level in Artificer
-also opens second-circle recipes.
-
-Stand out of combat with a free hand. Work takes at least 12 seconds.
-Moving, combat, damage, losing either item, disconnecting, or ACTIVITY
-CANCEL interrupts it before the essence is spent. A completed imbue
-stays on that copy after trade and reload.
-
-Each eligible roll has a 1% chance to cast the spell at level 5.
-Defensive gear rolls every five seconds while worn in an eligible
-slot and targets the wearer. An offensive weapon rolls after a
-successful hit and targets the surviving opponent. No-magic and
-anti-magic rooms suppress both triggers.
-
-See Also: CRAFTING ALCHEMY CRAFTSCORE ESSENCE DISENCHANT ACTIVITY
-#0
 CRAFT-ENHANCEMENT
 
 Usage: craft enhancement <modifier>
@@ -8099,6 +8118,69 @@ visible text must still include the exact material and variant. For example:
 Use @@n to end a color. Any remaining color resets at the end of the text.
 Type two at-signs for a literal at-sign.
 #0
+CRAFT-GOLEM GOLEM-CRAFTING
+
+Usage: craft golem
+       craft golem type <wood|stone|iron>
+       craft golem size <small|medium|large|huge>
+       craft golem show
+       craft golem start
+       craft golem reset
+
+Choose a type and size, then use SHOW to see the requirements. You
+need the Construct feat for that type, the listed materials and motes,
+and room for a controlled golem. The work uses Arcana. A failed
+ritual can consume its resources. Use CRAFT GOLEM with no
+arguments for its command help.
+
+CRAFT GOLEM ANIMATE <corpse> is a separate bone-golem path. See
+BONE-GOLEM for its requirements. To repair or dismantle a crafted
+golem, see GOLEM-MAINTENANCE.
+
+See Also: CRAFTING CRAFT-MATERIALS MOTES GOLEM-MAINTENANCE BONE-GOLEM ACTIVITY
+#0
+CRAFT-IMBUE GEAR-SPELLS IMBUE
+
+Usage: craft imbue list
+       craft imbue <carried item> <spell name>
+
+You need base Alchemy rank 1 and one magical essence in your inventory.
+See ALCHEMY for ways to earn the first rank. You can extract an
+essence with DISENCHANT even at rank 0.
+You can also use an essence another crafter gives you.
+
+The item must have all three gear-spell slots empty. A defensive recipe
+uses gear wearable on the body, arms, legs, or head. An offensive recipe
+uses a wieldable weapon. CRAFT IMBUE LIST shows the recipes and their
+triggers. All crafters can use first-circle recipes. A level in Artificer
+also opens second-circle recipes.
+
+Stand out of combat with a free hand. Work takes at least 12 seconds.
+Moving, combat, damage, losing either item, disconnecting, or ACTIVITY
+CANCEL interrupts it before the essence is spent. A completed imbue
+stays on that copy after trade and reload.
+
+Each eligible roll has a 1% chance to cast the spell at level 5.
+Defensive gear rolls every five seconds while worn in an eligible
+slot and targets the wearer. An offensive weapon rolls after a
+successful hit and targets the surviving opponent. No-magic and
+anti-magic rooms suppress both triggers.
+
+See Also: CRAFTING ALCHEMY CRAFTSCORE ESSENCE DISENCHANT ACTIVITY
+#0
+CRAFT-INSTRUMENT
+
+Usage: craft itemtype instrument
+       craft instrument <quality|effectiveness|breakability> <amount>
+       craft motes add <quality|effectiveness|breakability>
+
+Choose the instrument's specific type and variant, then add its materials
+and descriptions as for an equipment project. The three instrument
+properties are optional. CRAFT SHOW shows the values and mote
+requirements, and CRAFT CHECK lists any remaining blockers.
+
+See Also: CRAFTING CRAFT-VARIANT CRAFT-MOTES CRAFT-CHECK INSTRUMENTS
+#0
 CRAFT-ITEMTYPE
 
 Usage: craft itemtype <weapon|armor|instrument|misc>
@@ -8111,6 +8193,16 @@ ITEMTYPE does not accept GOLEM. Golem work uses the separate CRAFT GOLEM or
 NEWCRAFT GOLEM workflow.
 
 See Also: CRAFTING GOLEM-MAINTENANCE BONE-GOLEM
+#0
+CRAFT-LEVELADJUST
+
+Usage: craft leveladjust <-5 to 5>
+
+Adjust an equipment project's item level relative to the recipe's
+calculated level. The adjustment also changes the project difficulty.
+Use CRAFT SHOW to inspect both values and CRAFT CHECK before starting.
+
+See Also: CRAFTING CRAFT-SHOW CRAFT-CHECK
 #0
 CRAFT-MATERIALS CRAFTMATERIALS WILDERNESS-MAT WILDERNESS-MATERIALS WILDERNESSMAT
 
@@ -8420,7 +8512,7 @@ SHOW and CRAFT CHECK to see what is still needed.
 See Also: HARVEST SALVAGE CRAFT-MATERIALS CRAFT-BONUSES CRAFT-ENHANCEMENT
           CRAFT-INSTRUMENT BREW CRAFT-GOLEM CRAFTING
 #0
-CRAFT-TOOLS CRAFTING-TOOLS CRAFTING-MATERIAL CRAFTING-RECIPES-MATERIALS CRAFTING-SKILLS ENHANCEMENT ENHANCEMENT-BONUS ENHANCEMENTS MATERIALS RESOURCE RESOURCES TOOLS
+CRAFT-TOOLS CRAFTING-MATERIAL CRAFTING-RECIPES-MATERIALS CRAFTING-SKILLS CRAFTING-TOOLS ENHANCEMENT ENHANCEMENT-BONUS ENHANCEMENTS MATERIALS RESOURCE RESOURCES TOOLS
 
 Topic: Crafting Materials, Tools, and Skills
 
@@ -24198,20 +24290,6 @@ Enter choice :
 
 See also: LIMITS, WEAPONS
 #31
-OEDIT-WEAPON-SPELLS OEDIT-GEAR-SPELLS
-
-Choose F (Weapon Spells) in OEDIT to author up to three spell rows. Choose the
-row, then enter a registered spell ID, positive caster level, chance from
-1 to 50 percent, and trigger. Trigger 0 rolls every five seconds and targets
-the wearer, including during combat. Trigger 1 rolls when the weapon hits a
-surviving target in the same room. The rows are checked in their listed order.
-
-At the spell ID prompt, enter -1 to clear only the selected row. Q cancels
-an in-progress row edit. From the spell rows, enter 0 to return to the item
-menu, then quit and confirm the save to publish the changes.
-
-See Also: OEDIT-MENU CRAFT-IMBUE
-#31
 MIN-LEVEL MINIMUM-LEVEL OEDIT-MIN-LEVEL
 
 M) Min Level   : 	c0	n
@@ -24429,6 +24507,20 @@ DRINKCON
 FOUNTAIN
    	RHELP FOUNTAIN	n
    
+#31
+OEDIT-GEAR-SPELLS OEDIT-WEAPON-SPELLS
+
+Choose F (Weapon Spells) in OEDIT to author up to three spell rows. Choose the
+row, then enter a registered spell ID, positive caster level, chance from
+1 to 50 percent, and trigger. Trigger 0 rolls every five seconds and targets
+the wearer, including during combat. Trigger 1 rolls when the weapon hits a
+surviving target in the same room. The rows are checked in their listed order.
+
+At the spell ID prompt, enter -1 to clear only the selected row. Q cancels
+an in-progress row edit. From the spell rows, enter 0 to return to the item
+menu, then quit and confirm the save to publish the changes.
+
+See Also: OEDIT-MENU CRAFT-IMBUE
 #31
 OEDIT-WEAR-FLAGS WEAR-FLAG WEAR-FLAGS WIELD-FLAG
 
@@ -30677,6 +30769,20 @@ Gain +1 to hit, damage, and armor class in or near water, and +5 to the
 Fishing crafting skill.
 
 See also: SAIL, BACKGROUND-ARCHTYPES
+#0
+SALVAGE
+
+Usage: salvage <carried item>
+
+You need the Salvage feat or the Scavenger talent. Salvage dismantles
+an eligible item for gold and may recover stored crafting materials
+and motes. An ammo pouch or quiver is destroyed with its contents.
+If the full reward will not fit, salvage leaves the item intact.
+
+Check CRAFTMATERIALS for the recovered resources. To turn magic gear
+into a physical essence or earn Alchemy XP, see DISENCHANT.
+
+See Also: CRAFTING CRAFT-MATERIALS MOTES DISENCHANT TALENTS
 #0
 SALVATION
 
@@ -37795,6 +37901,34 @@ everyone they are fighting.
 
 See also:  INNATE
 #0
+CRAFTING-TALENTS TALENT-POINTS TALENTS
+
+Usage: talents
+       talents <category>
+       talents available
+       talents all
+       talents info <number or name>
+       talents learn <number>
+
+Each base rank earned in a crafting or harvesting skill gives one
+crafting talent point. All the skills contribute to the same pool.
+See CRAFTSCORE for your points and XP, and APPRENTICE for paid skill
+training.
+
+TALENTS lists categories. For example, TALENTS ALCHEMY shows the
+Alchemy talents, their numbers, ranks, and next costs. TALENTS
+AVAILABLE shows choices you can afford. Use TALENTS INFO to inspect
+a choice and TALENTS LEARN with its displayed number to buy one
+rank. Each rank costs talent points and gold on hand, and later
+ranks cost more.
+
+Talents can improve checks, time, yield, or XP for specific work.
+They are separate from the base ranks recipes use. For example,
+Insightful Alchemy increases Alchemy XP. It does not directly grant
+the Alchemy rank needed by CRAFT IMBUE.
+
+See Also: CRAFTSCORE CRAFTING APPRENTICE HARVEST ALCHEMY
+#0
 TAME TAMING
 
 Usage:  tame <intended mount>
@@ -44594,138 +44728,4 @@ The 'list' shows all currently unlocked zones.
 
 See also: ZLOCK
 #31
-ALCHEMY CRAFT-ALCHEMY
-
-Alchemy is the crafting skill used for BREW, DISENCHANT, and AUGMENT.
-It has its own base rank in CRAFTSCORE. Alchemist class levels grant
-class abilities and extracts. The crafting rank comes from Alchemy XP.
-
-You can brew or disenchant at rank 0. Brewing uses a skill roll and
-awards XP on successes and failed rolls. DISENCHANT can yield an
-essence even at rank 0. Success consumes the item. On failure the item
-has a 50% chance to survive in the kit. Either outcome grants XP. An
-APPRENTICE contract can also advance Alchemy. Rank 1 takes 1,000 XP
-and unlocks CRAFT IMBUE when you have a magical essence.
-
-Use TALENTS ALCHEMY to see Alchemy talents. Insightful Alchemy adds
-Alchemy XP to the activities and training that award it.
-
-See Also: CRAFTING CRAFTSCORE BREW DISENCHANT ESSENCE AUGMENT CRAFT-IMBUE
-          TALENTS APPRENTICE CLASS-ALCHEMIST
-#0
-BREW BREW-POTION BREWING
-
-Usage: brew <spell> [spell] [spell]
-Example: brew 'cure light wounds'
-
-Use quotes around spell names that contain spaces. You can combine up
-to three spells in one potion. Spells that deal direct damage are
-ineligible. BREW checks spell access and available slots. An
-Alchemist's eligibility also depends on the spell's wizard level,
-capped at one-third of Alchemist level, rounded down with a minimum
-of 1. Artificer Item Creation can emulate eligible spells without
-spell slots.
-
-Each recipe needs gold and motes. The spell's school determines the
-mote type. The command reports missing resources and, when it starts,
-the cost, difficulty, and time. Two spells multiply the cost by 1.5
-and three by 2. The highest circle and extra spells raise the DC.
-
-You can brew at Alchemy rank 0. The roll adds your base Alchemy
-rank, any applicable Artificer skill bonus, and +2 beside an alchemy
-lab (see CRAFTING-STATIONS). A successful brew
-spends the resources, makes the potion, and earns Alchemy XP.
-A normal single-spell first-circle success gives 20 XP. Failed
-rolls still award XP and can cost gold or motes. A natural 20 on
-a successful roll makes two potions. Moving, taking damage, entering
-combat, or cancelling interrupts the work.
-
-See Also: ALCHEMY MOTES HARVEST CRAFTSCORE CRAFTING ACTIVITY CLASS-ARTIFICER
-#0
-CRAFT-GOLEM GOLEM-CRAFTING
-
-Usage: craft golem
-       craft golem type <wood|stone|iron>
-       craft golem size <small|medium|large|huge>
-       craft golem show
-       craft golem start
-       craft golem reset
-
-Choose a type and size, then use SHOW to see the requirements. You
-need the Construct feat for that type, the listed materials and motes,
-and room for a controlled golem. The work uses Arcana. A failed
-ritual can consume its resources. Use CRAFT GOLEM with no
-arguments for its command help.
-
-CRAFT GOLEM ANIMATE <corpse> is a separate bone-golem path. See
-BONE-GOLEM for its requirements. To repair or dismantle a crafted
-golem, see GOLEM-MAINTENANCE.
-
-See Also: CRAFTING CRAFT-MATERIALS MOTES GOLEM-MAINTENANCE BONE-GOLEM ACTIVITY
-#0
-CRAFT-INSTRUMENT
-
-Usage: craft itemtype instrument
-       craft instrument <quality|effectiveness|breakability> <amount>
-       craft motes add <quality|effectiveness|breakability>
-
-Choose the instrument's specific type and variant, then add its materials
-and descriptions as for an equipment project. The three instrument
-properties are optional. CRAFT SHOW shows the values and mote
-requirements, and CRAFT CHECK lists any remaining blockers.
-
-See Also: CRAFTING CRAFT-VARIANT CRAFT-MOTES CRAFT-CHECK INSTRUMENTS
-#0
-CRAFT-LEVELADJUST
-
-Usage: craft leveladjust <-5 to 5>
-
-Adjust an equipment project's item level relative to the recipe's
-calculated level. The adjustment also changes the project difficulty.
-Use CRAFT SHOW to inspect both values and CRAFT CHECK before starting.
-
-See Also: CRAFTING CRAFT-SHOW CRAFT-CHECK
-#0
-SALVAGE
-
-Usage: salvage <carried item>
-
-You need the Salvage feat or the Scavenger talent. Salvage dismantles
-an eligible item for gold and may recover stored crafting materials
-and motes. An ammo pouch or quiver is destroyed with its contents.
-If the full reward will not fit, salvage leaves the item intact.
-
-Check CRAFTMATERIALS for the recovered resources. To turn magic gear
-into a physical essence or earn Alchemy XP, see DISENCHANT.
-
-See Also: CRAFTING CRAFT-MATERIALS MOTES DISENCHANT TALENTS
-#0
-CRAFTING-TALENTS TALENT-POINTS TALENTS
-
-Usage: talents
-       talents <category>
-       talents available
-       talents all
-       talents info <number or name>
-       talents learn <number>
-
-Each base rank earned in a crafting or harvesting skill gives one
-crafting talent point. All the skills contribute to the same pool.
-See CRAFTSCORE for your points and XP, and APPRENTICE for paid skill
-training.
-
-TALENTS lists categories. For example, TALENTS ALCHEMY shows the
-Alchemy talents, their numbers, ranks, and next costs. TALENTS
-AVAILABLE shows choices you can afford. Use TALENTS INFO to inspect
-a choice and TALENTS LEARN with its displayed number to buy one
-rank. Each rank costs talent points and gold on hand, and later
-ranks cost more.
-
-Talents can improve checks, time, yield, or XP for specific work.
-They are separate from the base ranks recipes use. For example,
-Insightful Alchemy increases Alchemy XP. It does not directly grant
-the Alchemy rank needed by CRAFT IMBUE.
-
-See Also: CRAFTSCORE CRAFTING APPRENTICE HARVEST ALCHEMY
-#0
 $~
