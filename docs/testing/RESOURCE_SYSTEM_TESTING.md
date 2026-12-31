@@ -93,24 +93,22 @@ Resource Map: vegetation (radius: 10)
 
 **Objective:** Verify spatial caching improves performance and works correctly
 
+Run `CUTEST_FILTER=wilderness_cache ./cutest` to check expiry, cleanup, capacity
+and both lookup orders for two neighboring crystal deposits.
+
 **Steps:**
 
-1. First visit to location: `resourceadmin debug`
-   - Note cache status should show "MISS"
-2. Immediate second visit: `resourceadmin debug`
-   - Note cache status should show "HIT"
-3. Check cache statistics: `resourceadmin cache`
-4. Move around nearby area (within 10 coordinates) and return
-5. Run `resourceadmin debug` again - should still show cache HIT
-6. Test cache management: `resourceadmin cache clear`
-7. Verify next access shows cache MISS again
+1. Run `resourceadmin cache clear` followed by `resourceadmin debug` to check for a MISS.
+2. Run `resourceadmin here` to calculate and cache the tile, then check for a HIT with `resourceadmin debug`.
+3. Query another tile with `resourceadmin coords` and verify that `resourceadmin cache` counts both tiles.
+4. After more than five minutes, query the first tile again. Run `resourceadmin cache cleanup` and check that the refreshed entry remains available.
+5. Run `resourceadmin cache clear` and verify the count returns to zero.
 
 **Expected Results:**
 
-- First access shows cache MISS, subsequent accesses show cache HIT
-- Cache statistics increase with more locations visited
-- Resource values identical between cached accesses
-- Cache clear command resets cache to 0 nodes
+- Repeated visits within five minutes reuse the same values.
+- Neighboring tiles have independent entries, including on either side of zero.
+- Cleanup drops expired entries and retains live ones.
 
 **Performance Indicators:**
 
@@ -191,8 +189,8 @@ Resource Map: vegetation (radius: 10)
 
 4. **Cache not showing HIT status**
 
-   - **Cause:** Coordinates not aligned to cache grid or cache expired
-   - **Solution:** Cache uses 10x10 grid, wait for cache expiration, check cache settings
+   - **Cause:** Tile has not been calculated, or its cache entry expired or was cleared
+   - **Solution:** Run `resourceadmin here` and recheck the same tile with `resourceadmin debug`
 
 ### **Debug Information**
 
@@ -200,7 +198,7 @@ Use `resourceadmin debug` to see detailed information:
 
 - Raw Perlin noise values (should be -1.0 to 1.0 range)
 - Normalized resource values (should be 0.0 to 1.0 range)
-- Cache grid coordinates and hit/miss status
+- Tile coordinates and hit/miss status
 - Environmental modifiers and calculations
 
 ---

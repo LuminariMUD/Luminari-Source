@@ -14643,6 +14643,120 @@ static void reset_harvest_fixture_output(struct descriptor_data *descriptor, MYS
   descriptor->bufspace = descriptor->large_outbuf ? LARGE_BUFSIZE - 1 : SMALL_BUFSIZE - 1;
 }
 
+void Test_wilderness_cache_refreshes_an_expired_tile_in_place(CuTest *tc)
+{
+  struct gameplay_fixture f;
+  struct resource_cache_node *entry;
+  double levels[NUM_RESOURCE_TYPES] = {0};
+  bool missed, refreshed = true;
+  int i, total, expired;
+
+  begin_gameplay_fixture(&f);
+  cache_clear_all();
+  cache_store_resource_values(0, 0, levels);
+  entry = resource_cache_tree;
+  entry->cache_time -= RESOURCE_CACHE_LIFETIME + 1;
+  missed = cache_find_resource_values(0, 0) == NULL;
+  for (i = 0; i < 5; i++)
+  {
+    double value = calculate_current_resource_level(RESOURCE_CRYSTAL, 0, 0);
+
+    refreshed = refreshed && value > 0.0 && cache_find_resource_values(0, 0) == entry;
+  }
+  cache_get_stats(&total, &expired);
+  cache_clear_all();
+  end_gameplay_fixture(&f);
+
+  CuAssertTrue(tc, missed);
+  CuAssertTrue(tc, refreshed);
+  CuAssertIntEquals(tc, 1, total);
+  CuAssertIntEquals(tc, 0, expired);
+}
+
+void Test_wilderness_cache_cleanup_keeps_live_descendants_searchable(CuTest *tc)
+{
+  static const int tiles[][2] = {{-20, 10}, {20, 10}, {-10, -10}, {-30, 20}, {10, 30}};
+  double levels[NUM_RESOURCE_TYPES] = {0};
+  int total, expired;
+  size_t i;
+
+  cache_clear_all();
+  cache_store_resource_values(0, 0, levels);
+  for (i = 0; i < sizeof(tiles) / sizeof(tiles[0]); i++)
+  {
+    levels[RESOURCE_WOOD] = (double)(i + 1) / 10.0;
+    cache_store_resource_values(tiles[i][0], tiles[i][1], levels);
+  }
+  resource_cache_tree->cache_time -= RESOURCE_CACHE_LIFETIME + 1;
+  cache_cleanup_expired();
+
+  cache_get_stats(&total, &expired);
+  CuAssertIntEquals(tc, 5, total);
+  CuAssertIntEquals(tc, total, resource_cache_count);
+  CuAssertIntEquals(tc, 0, expired);
+  CuAssertPtrEquals(tc, NULL, cache_find_resource_values(0, 0));
+  for (i = 0; i < sizeof(tiles) / sizeof(tiles[0]); i++)
+  {
+    struct resource_cache_node *entry = cache_find_resource_values(tiles[i][0], tiles[i][1]);
+
+    CuAssertPtrNotNull(tc, entry);
+    CuAssertDblEquals(tc, (double)(i + 1) / 10.0, entry->cached_values[RESOURCE_WOOD], 0.0);
+  }
+  cache_clear_all();
+}
+
+void Test_wilderness_cache_makes_room_at_capacity(CuTest *tc)
+{
+  double levels[NUM_RESOURCE_TYPES] = {0};
+  int i, total, expired;
+
+  cache_clear_all();
+  for (i = 0; i < RESOURCE_CACHE_MAX_NODES; i++)
+    cache_store_resource_values(i % 32, i / 32, levels);
+  CuAssertIntEquals(tc, RESOURCE_CACHE_MAX_NODES, resource_cache_count);
+
+  resource_cache_tree->cache_time -= RESOURCE_CACHE_LIFETIME + 1;
+  cache_store_resource_values(-1, 0, levels);
+  CuAssertIntEquals(tc, RESOURCE_CACHE_MAX_NODES, resource_cache_count);
+  CuAssertPtrEquals(tc, NULL, cache_find_resource_values(0, 0));
+  CuAssertPtrNotNull(tc, cache_find_resource_values(-1, 0));
+
+  cache_store_resource_values(0, 0, levels);
+  cache_get_stats(&total, &expired);
+  CuAssertTrue(tc, total <= RESOURCE_CACHE_MAX_NODES);
+  CuAssertIntEquals(tc, total, resource_cache_count);
+  CuAssertPtrNotNull(tc, cache_find_resource_values(0, 0));
+  cache_clear_all();
+}
+
+void Test_wilderness_cache_preserves_crystal_availability_in_either_query_order(CuTest *tc)
+{
+  struct gameplay_fixture f;
+  double low_first, high_second, high_first, low_second;
+
+  begin_gameplay_fixture(&f);
+  f.zones[0].number = WILD_ZONE_VNUM;
+  SET_BIT_AR(f.zones[0].zone_flags, ZONE_WILDERNESS);
+  init_perlin(NOISE_MATERIAL_PLANE_ELEV, NOISE_MATERIAL_PLANE_ELEV_SEED);
+  init_perlin(NOISE_MATERIAL_PLANE_ELEV_DIST, NOISE_MATERIAL_PLANE_ELEV_DIST_SEED);
+  init_perlin(NOISE_MATERIAL_PLANE_MOISTURE, NOISE_MATERIAL_PLANE_MOISTURE_SEED);
+  init_perlin(NOISE_CRYSTAL, NOISE_CRYSTAL_SEED);
+
+  /* Two mineable terrains in the same former cache cell straddle the harvest floor. */
+  cache_clear_all();
+  low_first = calculate_current_resource_level(RESOURCE_CRYSTAL, -189, -589);
+  high_second = calculate_current_resource_level(RESOURCE_CRYSTAL, -181, -584);
+  cache_clear_all();
+  high_first = calculate_current_resource_level(RESOURCE_CRYSTAL, -181, -584);
+  low_second = calculate_current_resource_level(RESOURCE_CRYSTAL, -189, -589);
+  cache_clear_all();
+  end_gameplay_fixture(&f);
+
+  CuAssertTrue(tc, low_first < 0.1 && high_first >= 0.1);
+  CuAssertDblEquals(tc, low_first, low_second, 0.0);
+  CuAssertDblEquals(tc, high_first, high_second, 0.0);
+}
+
 /* Use production noise and the real command path. A synthetic abundant cache entry would
  * hide both an unreachable harvest floor and a subtype locked behind a higher level. */
 void Test_wilderness_crystal_deposits_yield_every_advertised_mote(CuTest *tc)
@@ -14725,7 +14839,7 @@ void Test_wilderness_crystal_survey_respects_terrain_and_harvest_floor(CuTest *t
   struct char_data *ch;
   double levels[NUM_RESOURCE_TYPES] = {0};
   bool saved_mysql = mysql_available, matches = true, blank_map;
-  int x;
+  int x, y;
   size_t i;
 
   begin_restoration_command_fixture(tc, &f, LUMINARI_IO_DRIVER_SELECT);
@@ -14737,9 +14851,11 @@ void Test_wilderness_crystal_survey_respects_terrain_and_harvest_floor(CuTest *t
   init_perlin(NOISE_MATERIAL_PLANE_MOISTURE, NOISE_MATERIAL_PLANE_MOISTURE_SEED);
   cache_clear_all();
 
-  /* The whole radius fits in a single cache cell. Only the player marker should remain. */
+  /* Seed every tile in the survey. Only the player marker should remain. */
   levels[RESOURCE_CRYSTAL] = 0.099;
-  cache_store_resource_values(0, 0, levels);
+  for (x = -3; x <= 3; x++)
+    for (y = -3; y <= 3; y++)
+      cache_store_resource_values(x, y, levels);
   do_survey(ch, "map crystal 3", 0, 0);
   blank_map = strstr(f.descriptor.output, "        \r\n") != NULL &&
               strstr(f.descriptor.output, "You cannot harvest crystal here.") != NULL;
