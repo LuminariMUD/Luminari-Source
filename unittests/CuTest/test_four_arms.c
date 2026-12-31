@@ -2323,7 +2323,7 @@ void TestArmCountRepeatedSavesKeepGear(CuTest *tc)
   fixture_name = fixture.ch.player.name;
   fixture.ch.player.name = name;
   index[0].name = name;
-  index[0].id = 4248;
+  index[0].id = GET_IDNUM(&fixture.ch) = 4248;
   player_table = index;
   top_of_p_table = 0;
   GET_PFILEPOS(&fixture.ch) = 0;

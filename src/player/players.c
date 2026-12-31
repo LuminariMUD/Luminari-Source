@@ -471,8 +471,11 @@ long get_ptable_by_name(const char *name)
 {
   int i;
 
+  if (!player_table || !name || !*name)
+    return -1;
+
   for (i = 0; i <= top_of_p_table; i++)
-    if (!str_cmp(player_table[i].name, name))
+    if (player_table[i].name && !str_cmp(player_table[i].name, name))
       return (i);
 
   return (-1);
@@ -2599,11 +2602,22 @@ bool save_char_checked(struct char_data *ch, int mode)
   gettimeofday(&start_time, NULL);
   PERF_PROF_ENTER_SAMPLED(pr_save_char_checked_, "save.character");
 
-  if (IS_NPC(ch) || GET_PFILEPOS(ch) < 0)
+  if (!ch || IS_NPC(ch) || GET_PFILEPOS(ch) < 0)
   {
     PERF_PROF_EXIT(pr_save_char_checked_);
     return FALSE;
   }
+
+  /* A failed save must leave the old file intact. Deletions compact the index, so
+   * validate the name and player ID before trusting a cached file position. */
+  id = (int)get_ptable_by_name(GET_NAME(ch));
+  if (id < 0 || player_table[id].id != GET_IDNUM(ch))
+  {
+    log("SYSERR: save_char: No matching player index entry for player ID %ld", GET_IDNUM(ch));
+    PERF_PROF_EXIT(pr_save_char_checked_);
+    return FALSE;
+  }
+  GET_PFILEPOS(ch) = id;
 
   save_epoch = (int64_t)time(NULL);
   if (save_epoch <= 0)
@@ -4247,12 +4261,6 @@ save_char_restore:
   /* end char_to_store code */
 
   if (!save_ok)
-  {
-    PERF_PROF_EXIT(pr_save_char_checked_);
-    return FALSE;
-  }
-
-  if ((id = (int)get_ptable_by_name(GET_NAME(ch))) < 0)
   {
     PERF_PROF_EXIT(pr_save_char_checked_);
     return FALSE;

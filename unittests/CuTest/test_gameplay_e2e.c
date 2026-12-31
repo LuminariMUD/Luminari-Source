@@ -12499,8 +12499,11 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   char directory[PATH_MAX], filename[MAX_FILEPATH], name[32];
   char failure_directory[] = "/tmp/luminari-output-save-XXXXXX";
   char on[] = "on", off[] = "off";
-  int result, legacy_result;
+  int result, legacy_result, failure_start;
   FILE *legacy_file;
+  unsigned char *before, *after;
+  size_t before_size, after_size;
+  bool unchanged, rolled_back, shifted;
   bool restored_reader, restored_sound, retained_map, failure_restored, legacy_defaults;
   bool player_defaults, staff_defaults, defaults_muted, prefedit_restored_prompt;
 
@@ -12527,11 +12530,32 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   CuAssertTrue(tc, get_filename(filename, sizeof(filename), PLR_FILE, name));
   do_screenreader(source, on, 0, 0);
   do_sound(source, on, 0, 0);
+
+  /* Losing the entry or reusing its name must not replace the saved file. */
+  CuAssertIntEquals(tc, DURABLE_FILE_READ,
+                    read_durable_file(filename, MAX_STRING_LENGTH, &before, &before_size));
+  top_of_p_table = -1;
+  do_screenreader(source, off, 0, 0);
+  top_of_p_table = 0;
+  index[0].id++;
+  do_sound(source, off, 0, 0);
+  index[0].id--;
+  rolled_back = PRF_FLAGGED(source, PRF_SCREEN_READER) && PRF_FLAGGED(source, PRF_SOUND) &&
+                strstr(descriptor.output, "Unable to save screen-reader mode") &&
+                strstr(descriptor.output, "Unable to save sound");
+  unchanged = read_durable_file(filename, before_size, &after, &after_size) == DURABLE_FILE_READ &&
+              before_size == after_size && memcmp(before, after, before_size) == 0;
+  free(before);
+  free(after);
   result = load_char(name, loaded);
   restored_reader = PRF_FLAGGED(loaded, PRF_SCREEN_READER);
   restored_sound = PRF_FLAGGED(loaded, PRF_SOUND);
   retained_map = PRF_FLAGGED(loaded, PRF_AUTOMAP) && PRF_FLAGGED(loaded, PRF_DISPHP);
   free_char(loaded);
+
+  /* Removing an earlier character shifts this player's index while they are online. */
+  GET_PFILEPOS(source) = 1;
+  shifted = save_char_checked(source, 0) && GET_PFILEPOS(source) == 0;
 
   /* Staff start with the three staff flags clear. A mortal reset must remove them. */
   descriptor.pProtocol->bMSP = true;
@@ -12568,10 +12592,11 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   SET_BIT_AR(PRF_FLAGS(source), PRF_SOUND);
   CuAssertPtrNotNull(tc, mkdtemp(failure_directory));
   CuAssertIntEquals(tc, 0, chdir(failure_directory));
+  failure_start = descriptor.bufptr;
   do_screenreader(source, off, 0, 0);
   do_sound(source, off, 0, 0);
   failure_restored = PRF_FLAGGED(source, PRF_SCREEN_READER) && PRF_FLAGGED(source, PRF_SOUND) &&
-                     strstr(descriptor.output, "previous setting remains") != NULL;
+                     strstr(descriptor.output + failure_start, "previous setting remains") != NULL;
   CuAssertIntEquals(tc, 0, chdir(directory));
   rmdir(failure_directory);
   source->desc = NULL;
@@ -12586,6 +12611,9 @@ void Test_gameplay_output_preferences_persist_and_failed_changes_roll_back(CuTes
   player_table = saved_table;
   top_of_p_table = saved_top;
   CuAssertIntEquals(tc, 0, result);
+  CuAssertTrue(tc, unchanged);
+  CuAssertTrue(tc, rolled_back);
+  CuAssertTrue(tc, shifted);
   CuAssertTrue(tc, restored_reader);
   CuAssertTrue(tc, restored_sound);
   CuAssertTrue(tc, retained_map);
@@ -12872,9 +12900,11 @@ void Test_gameplay_prefedit_sound_keeps_capability_and_rolls_back_failed_save(Cu
   do_oasis_prefedit(&fixture.actor, "", 0, 0);
   copied = IS_SET_AR(OLC_PREFS(&descriptor)->edited.pref_flags, PRF_SCREEN_READER) &&
            IS_SET_AR(OLC_PREFS(&descriptor)->edited.pref_flags, PRF_SOUND);
-  OLC_MODE(&descriptor) = PREFEDIT_TOGGLE_MENU;
+  prefedit_parse(&descriptor, CuMutableString("t"));
+  prefedit_parse(&descriptor, CuMutableString("o"));
   prefedit_parse(&descriptor, CuMutableString("r"));
-  capability_retained = !descriptor.pProtocol->bMSP &&
+  capability_retained = descriptor.pProtocol->bGMCP && !descriptor.pProtocol->bMSP &&
+                        strstr(descriptor.output, "Your client") != NULL &&
                         !IS_SET_AR(OLC_PREFS(&descriptor)->edited.pref_flags, PRF_SOUND);
   OLC_MODE(&descriptor) = PREFEDIT_CONFIRM_SAVE;
   CuAssertPtrNotNull(tc, getcwd(directory, sizeof(directory)));
@@ -16179,6 +16209,32 @@ static void end_defect_fixture(struct defect_fixture *f)
   end_gameplay_fixture(&f->game);
 }
 
+/* Exercise both combat menus and confirm any changes the editor accepted. */
+static void edit_combat_preferences(struct descriptor_data *d, char *name)
+{
+  do_oasis_prefedit(d->character, name, 0, 0);
+  prefedit_parse(d, CuMutableString("t"));
+  prefedit_parse(d, CuMutableString("+"));
+  prefedit_parse(d, CuMutableString("q"));
+  prefedit_parse(d, CuMutableString("m"));
+  prefedit_parse(d, CuMutableString("i"));
+  prefedit_parse(d, CuMutableString("q"));
+  prefedit_parse(d, CuMutableString("q"));
+  if (d->olc)
+    prefedit_parse(d, CuMutableString("y"));
+}
+
+static bool saved_combat_preferences_match(char *name, bool enabled)
+{
+  struct char_data *loaded = new_char();
+  bool matches = load_char(name, loaded) == 0 &&
+                 !!PRF_FLAGGED(loaded, PRF_SWEEPING_STRIKE) == enabled &&
+                 !!PRF_FLAGGED(loaded, PRF_AUTOBLAST) == enabled && !!BLASTING(loaded) == enabled;
+
+  free_char(loaded);
+  return matches;
+}
+
 /* Leave the implementor at the actual save prompt for another player. */
 static void edit_player_page_length(struct defect_fixture *staff, char *name)
 {
@@ -16213,10 +16269,71 @@ static bool saved_player_preferences_match(char *name, int page_length)
   return matches;
 }
 
+static bool client_protocols_match(const protocol_t *client, bool enabled)
+{
+  return client->bGMCP == enabled && client->bMSDP == enabled && client->bCHARSET == enabled &&
+         client->bMSP == enabled && client->pVariables[eMSDP_256_COLORS]->ValueInt == enabled &&
+         client->pVariables[eMSDP_ANSI_COLORS]->ValueInt == enabled &&
+         client->pVariables[eMSDP_MXP]->ValueInt == enabled &&
+         client->pVariables[eMSDP_UTF_8]->ValueInt == enabled;
+}
+
+/** Staff may change the character's sound preference, never either client's protocols. */
+static bool staff_protocol_settings_stay_local(struct defect_fixture *staff,
+                                               struct char_data *player)
+{
+  struct descriptor_data *d = &staff->descriptor, reconnect = {0};
+  protocol_t *editor = d->pProtocol, *target = player->desc->pProtocol;
+  struct char_data *loaded = new_char();
+  bool unchanged = true, restored;
+  int save, i;
+
+  editor->pVariables[eMSDP_ANSI_COLORS]->ValueInt = 0;
+  target->bGMCP = target->bMSDP = target->bCHARSET = target->bMSP = true;
+  target->pVariables[eMSDP_256_COLORS]->ValueInt = 1;
+  target->pVariables[eMSDP_MXP]->ValueInt = 1;
+  target->pVariables[eMSDP_UTF_8]->ValueInt = 1;
+  for (save = 0; save <= 1; save++)
+  {
+    reset_defect_output(staff);
+    do_oasis_prefedit(d->character, GET_NAME(player), 0, 0);
+    prefedit_parse(d, CuMutableString("t"));
+    unchanged = unchanged && !defect_output_has(staff, "256 Color") &&
+                !defect_output_has(staff, "MSP client capability") &&
+                defect_output_has(staff, "Sound");
+    for (i = 0; i < 7; i++)
+    {
+      char key[] = {(char)((save ? 'J' : 'j') + i), '\0'};
+
+      prefedit_parse(d, key);
+    }
+    unchanged = unchanged && !OLC_VAL(d) && defect_output_has(staff, "your own preferences") &&
+                client_protocols_match(editor, false) && client_protocols_match(target, true);
+    prefedit_parse(d, CuMutableString("r"));
+    prefedit_parse(d, CuMutableString("q"));
+    prefedit_parse(d, CuMutableString("q"));
+    prefedit_parse(d, CuMutableString(save ? "y" : "n"));
+    unchanged = unchanged && !d->olc && !!PRF_FLAGGED(player, PRF_SOUND) == save &&
+                client_protocols_match(editor, false) && client_protocols_match(target, true);
+  }
+
+  reconnect.pProtocol = ProtocolCreate();
+  loaded->desc = &reconnect;
+  restored = load_char(GET_NAME(player), loaded) == 0 && PRF_FLAGGED(loaded, PRF_SOUND) &&
+             !reconnect.pProtocol->bMSP && reconnect.pProtocol->bGMCP &&
+             reconnect.pProtocol->pVariables[eMSDP_256_COLORS]->ValueInt == 1 &&
+             reconnect.pProtocol->pVariables[eMSDP_UTF_8]->ValueInt;
+  loaded->desc = NULL;
+  ProtocolDestroy(reconnect.pProtocol);
+  free_char(loaded);
+  return unchanged && restored;
+}
+
 /** Direct commands must survive a staff save, cancellation and a failed write. */
 void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTest *tc)
 {
   struct defect_fixture staff;
+  bool protocols_local;
   struct descriptor_data *editor = &staff.descriptor, target = {0};
   struct descriptor_data *saved_descriptors = descriptor_list;
   struct char_data *player = new_char(), *saved_characters = character_list;
@@ -16226,6 +16343,8 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   char directory[PATH_MAX], filename[MAX_FILEPATH], name[32];
   bool protected_flags, protected_length, cancelled, rolled_back, retried, departed;
   bool retained_blast, pk_disabled, pvp_rollback, pvp_locked, target_demoted, editor_demoted;
+  bool combat_refused, combat_saved, combat_self;
+  char perk_notice[100], feat_notice[100];
   struct char_data *loaded;
   time_t confirmed;
 
@@ -16253,7 +16372,7 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   descriptor_list = editor;
   GET_PAGE_LENGTH(player) = 22;
   SET_BIT_AR(PRF_FLAGS(player), PRF_SCREEN_READER);
-  SET_BIT_AR(PRF_FLAGS(player), PRF_SOUND);
+  protocols_local = staff_protocol_settings_stay_local(&staff, player);
 
   edit_player_page_length(&staff, name);
   do_screenreader(player, "off", 0, 0);
@@ -16354,6 +16473,38 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   editor_demoted = editor->olc == NULL && defect_output_has(&staff, "Nothing saved");
   GET_LEVEL(editor->character) = LVL_IMPL;
 
+  /* A qualified editor cannot grant either option to a player who lacks it. */
+  BLASTING(player) = false;
+  add_char_perk(editor->character, PERK_MONK_SWEEPING_STRIKE, CLASS_MONK);
+  SET_FEAT(editor->character, FEAT_ELDRITCH_BLAST, 1);
+  reset_defect_output(&staff);
+  edit_combat_preferences(editor, name);
+  snprintf(perk_notice, sizeof(perk_notice), "%s must have the Sweeping Strike perk", name);
+  snprintf(feat_notice, sizeof(feat_notice), "%s must have the Eldritch Blast feat", name);
+  combat_refused = defect_output_has(&staff, perk_notice) &&
+                   defect_output_has(&staff, feat_notice) &&
+                   !defect_output_has(&staff, "Do you wish to save") &&
+                   !PRF_FLAGGED(player, PRF_SWEEPING_STRIKE) && !PRF_FLAGGED(player, PRF_AUTOBLAST);
+
+  /* Reverse the qualifications. The player can still turn both options off after losing them. */
+  remove_all_perks(editor->character);
+  SET_FEAT(editor->character, FEAT_ELDRITCH_BLAST, 0);
+  add_char_perk(player, PERK_MONK_SWEEPING_STRIKE, CLASS_MONK);
+  SET_FEAT(player, FEAT_ELDRITCH_BLAST, 1);
+  reset_defect_output(&staff);
+  edit_combat_preferences(editor, name);
+  combat_saved = PRF_FLAGGED(player, PRF_SWEEPING_STRIKE) && PRF_FLAGGED(player, PRF_AUTOBLAST) &&
+                 BLASTING(player) && !PRF_FLAGGED(editor->character, PRF_SWEEPING_STRIKE) &&
+                 !PRF_FLAGGED(editor->character, PRF_AUTOBLAST) &&
+                 saved_combat_preferences_match(name, true);
+  remove_all_perks(player);
+  SET_FEAT(player, FEAT_ELDRITCH_BLAST, 0);
+  char_to_room(player, 1);
+  edit_combat_preferences(&target, CuMutableString(""));
+  char_from_room(player);
+  combat_self = !PRF_FLAGGED(player, PRF_SWEEPING_STRIKE) && !PRF_FLAGGED(player, PRF_AUTOBLAST) &&
+                !BLASTING(player) && saved_combat_preferences_match(name, false);
+
   /* The player can leave before the implementor confirms the edit. */
   edit_player_page_length(&staff, name);
   editor->next = NULL;
@@ -16366,10 +16517,17 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   descriptor_list = saved_descriptors;
   player_table = saved_table;
   top_of_p_table = saved_top;
+  if (target.large_outbuf)
+  {
+    free(target.large_outbuf->text);
+    free(target.large_outbuf);
+    buf_largecount--;
+  }
   ProtocolDestroy(target.pProtocol);
   end_defect_fixture(&staff);
   unlink(filename);
   CuAssertIntEquals(tc, 0, leave_player_fixture(directory, temporary_directory));
+  CuAssertTrue(tc, protocols_local);
   CuAssertTrue(tc, protected_flags);
   CuAssertTrue(tc, protected_length);
   CuAssertTrue(tc, cancelled);
@@ -16381,6 +16539,9 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
   CuAssertTrue(tc, pvp_locked);
   CuAssertTrue(tc, target_demoted);
   CuAssertTrue(tc, editor_demoted);
+  CuAssertTrue(tc, combat_refused);
+  CuAssertTrue(tc, combat_saved);
+  CuAssertTrue(tc, combat_self);
   CuAssertTrue(tc, departed);
 }
 
