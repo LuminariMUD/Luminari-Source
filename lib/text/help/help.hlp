@@ -26792,6 +26792,12 @@ then #01, etc?
 When you qedit <vnum> to create a new quest (or edit an existing one), you will 
 see the menu in 	RHELP QEDIT-MENU	n
 
+Staff can use QUEST ASSIGN <player> <quest vnum> to give a visible player
+completion credit and the normal rewards. Use the VNum column in QUEST LIST.
+An active quest uses its own slot, even when the log is full. Otherwise the
+player needs a free slot. Staff cannot grant a quest that is already in the
+player's history or waiting for completion.
+
 Homeland-Quest-System (hlqedit)
 
 The hl-quest system is different then autoquest (qedit) in that it
@@ -37511,6 +37517,12 @@ artisan points per item, plus gold and bonus experience set by the materials
 and your skill when you COMPLETE it. Artisan points are tracked in
 CRAFTSCORE. Rank increases from skill XP award crafting talent points.
 A taken offer's slot opens again an hour later.
+
+If you have a quest to complete a supply order, collect your pay with
+SUPPLYORDER COMPLETE or SUPPLYORDER FINISH. Each paid order counts once,
+regardless of the number of items you made. Check QUEST PROGRESS for active
+quests and QUEST HISTORY for completed quests. QUEST LIST still shows
+completed quests with Yes in the Done column.
 
 Each item takes its materials only when every group can pay for it, and
 COMPLETE needs exactly the ordered quantity. A quality contract accepts only

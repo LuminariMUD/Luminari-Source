@@ -8142,8 +8142,9 @@ void complete_supply_order(struct char_data *ch)
       gold_reward, bonus_exp, artisan_points);
   send_to_char(ch, "You now have \tC%d total artisan points\tn.\r\n", GET_ARTISAN_EXP(ch));
 
-  // Clear the supply order
+  /* Only a paid turn-in counts. Cancellation and failed crafting also reset orders. */
   reset_supply_order(ch);
+  autoquest_trigger_check(ch, NULL, NULL, 0, AQ_AUTOCRAFT);
 
   send_to_char(ch, "You are now free to request a new supply order.\r\n");
 }

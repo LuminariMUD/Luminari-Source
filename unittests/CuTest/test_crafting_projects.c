@@ -32,6 +32,7 @@
 #include "../../src/net/protocol.h"
 #include "../../src/obj/shop.h"
 #include "../../src/obj/treasure.h"
+#include "../../src/quest/quest.h"
 #include "../../src/wilderness/resource_system.h"
 #include "../../src/wilderness/harvest.h"
 
@@ -1435,6 +1436,81 @@ void Test_supply_order_completion_needs_the_exact_quantity(CuTest *tc)
 
   CuAssertTrue(tc, refused);
   CuAssertTrue(tc, unpaid);
+}
+
+/* A quest counts whole orders handed in, even when each order contains several items. */
+void Test_supply_order_quest_counts_each_paid_turn_in_once(CuTest *tc)
+{
+  struct craft_project_fixture f;
+  struct char_data *ch = &f.ch;
+  struct aq_data quest = {0}, *saved_quests = aquest_table;
+  qst_rnum saved_count = total_quests;
+  unsigned long saved_pulse = pulse;
+  enum domain_event_status runtime;
+  int i;
+  bool unchanged, ready, first, pending, completed;
+
+  craft_project_begin(&f);
+  craft_project_start_events();
+  runtime = domain_event_runtime_init();
+  GET_PFILEPOS(ch) = -1;
+  for (i = 0; i < MAX_CURRENT_QUESTS; i++)
+    clear_quest(ch, i);
+  aquest_table = &quest;
+  total_quests = 1;
+  quest.vnum = 701;
+  quest.type = AQ_AUTOCRAFT;
+  quest.done = CuMutableString("Thanks for the supplies.");
+  quest.follower_reward = NOBODY;
+  quest.race_reward = RACE_UNDEFINED;
+  quest.obj_reward = quest.next_quest = NOTHING;
+  QST_QUANTITY(0) = 2;
+  QST_TIME(0) = -1;
+  QST_POINTS(0) = 17;
+  set_quest(ch, 0, 1);
+
+  craft_project_add_quartermaster(&f);
+  craft_project_hold_supply_order(ch);
+  newcraft_supplyorder(ch, "complete");
+  newcraft_supplyorder(ch, "abandon");
+  unchanged = GET_QUEST_COUNTER(ch, 1) == 2 && !player_has_supply_order(ch);
+
+  /* Finish the third sword on the activity timer. The order still needs a turn-in. */
+  craft_project_ready_long_sword(ch);
+  craft_project_hold_supply_order(ch);
+  GET_NSUPPLY_NUM_MADE(ch) = 2;
+  newcraft_supplyorder(ch, "start");
+  craft_project_advance_seconds(GET_CRAFT(ch).craft_duration);
+  ready = num_supply_order_requisitions_to_go(ch) == 0 && GET_QUEST_COUNTER(ch, 1) == 2;
+  do_newcraft(ch, "complete", 0, SCMD_NEWCRAFT_SUPPLYORDER);
+  do_newcraft(ch, "complete", 0, SCMD_NEWCRAFT_SUPPLYORDER);
+  first = GET_ARTISAN_EXP(ch) == 30 && GET_QUEST_COUNTER(ch, 1) == 1 &&
+          !char_has_mud_event(ch, eQUEST_COMPLETE);
+
+  craft_project_hold_supply_order(ch);
+  GET_NSUPPLY_NUM_MADE(ch) = 3;
+  do_newcraft(ch, "finish", 0, SCMD_NEWCRAFT_SUPPLYORDER);
+  pending = char_has_mud_event(ch, eQUEST_COMPLETE) != NULL;
+  craft_project_advance_seconds(1);
+  completed = GET_ARTISAN_EXP(ch) == 60 && GET_QUESTPOINTS(ch) == 17 &&
+              GET_QUEST(ch, 1) == (int)NOTHING && GET_NUM_QUESTS(ch) == 1 &&
+              is_complete(ch, quest.vnum);
+
+  clear_char_event_list(ch);
+  domain_event_runtime_shutdown();
+  event_free_all();
+  pulse = saved_pulse;
+  free(f.specials.saved.completed_quests);
+  aquest_table = saved_quests;
+  total_quests = saved_count;
+  craft_project_end(&f);
+
+  CuAssertIntEquals(tc, DOMAIN_EVENT_OK, runtime);
+  CuAssertTrue(tc, unchanged);
+  CuAssertTrue(tc, ready);
+  CuAssertTrue(tc, first);
+  CuAssertTrue(tc, pending);
+  CuAssertTrue(tc, completed);
 }
 
 void Test_supply_order_consumes_every_group_or_none(CuTest *tc)
