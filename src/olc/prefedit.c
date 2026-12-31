@@ -496,43 +496,50 @@ static void prefedit_disp_toggles_menu(struct descriptor_data *d)
                CCCYN(d->character, C_NRM), CCYEL(d->character, C_NRM),
                ONOFF(PREFEDIT_FLAGGED(PRF_AUTOCON)), CCCYN(d->character, C_NRM));
 
-  /* The bottom section of the toggles menu */
+  if (vict->desc == d)
+  {
+    send_to_char(
+        d->character,
+        "\r\n"
+        "%sYour client protocols (J-P apply immediately, even if you cancel)\r\n"
+        "%sJ%s) 256 Color    %s[%s%3s%s]      %sM%s) MXP      %s[%s%3s%s]\r\n"
+        "%sK%s) ANSI         %s[%s%3s%s]      %sN%s) MSDP     %s[%s%3s%s]\r\n"
+        "%sL%s) Charset      %s[%s%3s%s]      %sO%s) GMCP     %s[%s%3s%s]\r\n"
+        "%sP%s) UTF-8        %s[%s%3s%s]\r\n",
+        CBWHT(d->character, C_NRM),
+        /* Line 12 - 256 and mxp */
+        CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM), CCCYN(d->character, C_NRM),
+        CCYEL(d->character, C_NRM),
+        (d->pProtocol->pVariables[eMSDP_256_COLORS]->ValueInt == 1 ? "ON" : "OFF"),
+        CCCYN(d->character, C_NRM), CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM),
+        CCCYN(d->character, C_NRM), CCYEL(d->character, C_NRM),
+        ONOFF(d->pProtocol->pVariables[eMSDP_MXP]->ValueInt), CCCYN(d->character, C_NRM),
+        /* Line 13 - ansi and msdp */
+        CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM), CCCYN(d->character, C_NRM),
+        CCYEL(d->character, C_NRM), ONOFF(d->pProtocol->pVariables[eMSDP_ANSI_COLORS]->ValueInt),
+        CCCYN(d->character, C_NRM), CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM),
+        CCCYN(d->character, C_NRM), CCYEL(d->character, C_NRM), ONOFF(d->pProtocol->bMSDP),
+        CCCYN(d->character, C_NRM),
+        /* Line 14 - charset and GMCP */
+        CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM), CCCYN(d->character, C_NRM),
+        CCYEL(d->character, C_NRM), ONOFF(d->pProtocol->bCHARSET), CCCYN(d->character, C_NRM),
+        CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM), CCCYN(d->character, C_NRM),
+        CCYEL(d->character, C_NRM), ONOFF(d->pProtocol->bGMCP), CCCYN(d->character, C_NRM),
+        /* Line 15 - utf-8 */
+        CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM), CCCYN(d->character, C_NRM),
+        CCYEL(d->character, C_NRM), ONOFF(d->pProtocol->pVariables[eMSDP_UTF_8]->ValueInt),
+        CCCYN(d->character, C_NRM));
+    send_to_char(d->character, "MSP client capability: %s.\r\n",
+                 d->pProtocol->bMSP ? "available" : "unavailable");
+  }
+  else
+    send_to_char(d->character, "\r\nOnly %s can change their own client protocols (J-P).\r\n",
+                 GET_NAME(vict));
+
   send_to_char(
-      d->character,
-      "\r\n"
-      "%sProtocol Settings:\r\n"
-      "%sJ%s) 256 Color    %s[%s%3s%s]      %sM%s) MXP      %s[%s%3s%s]\r\n"
-      "%sK%s) ANSI         %s[%s%3s%s]      %sN%s) MSDP     %s[%s%3s%s]\r\n"
-      "%sL%s) Charset      %s[%s%3s%s]      %sO%s) GMCP     %s[%s%3s%s]\r\n"
-      "%sP%s) UTF-8        %s[%s%3s%s]      %sR%s) Sound    %s[%s%3s%s]\r\n"
-      "\r\n",
-      CBWHT(d->character, C_NRM),
-      /* Line 12 - 256 and mxp */
+      d->character, "%sR%s) Sound        %s[%s%3s%s] (character preference, requires MSP)\r\n",
       CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM), CCCYN(d->character, C_NRM),
-      CCYEL(d->character, C_NRM),
-      (d->pProtocol->pVariables[eMSDP_256_COLORS]->ValueInt == 1 ? "ON" : "OFF"),
-      CCCYN(d->character, C_NRM), CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM),
-      CCCYN(d->character, C_NRM), CCYEL(d->character, C_NRM),
-      ONOFF(d->pProtocol->pVariables[eMSDP_MXP]->ValueInt), CCCYN(d->character, C_NRM),
-      /* Line 13 - ansi and msdp */
-      CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM), CCCYN(d->character, C_NRM),
-      CCYEL(d->character, C_NRM), ONOFF(d->pProtocol->pVariables[eMSDP_ANSI_COLORS]->ValueInt),
-      CCCYN(d->character, C_NRM), CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM),
-      CCCYN(d->character, C_NRM), CCYEL(d->character, C_NRM), ONOFF(d->pProtocol->bMSDP),
-      CCCYN(d->character, C_NRM),
-      /* Line 14 - charset and GMCP */
-      CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM), CCCYN(d->character, C_NRM),
-      CCYEL(d->character, C_NRM), ONOFF(d->pProtocol->bCHARSET), CCCYN(d->character, C_NRM),
-      CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM), CCCYN(d->character, C_NRM),
-      CCYEL(d->character, C_NRM), ONOFF(d->pProtocol->bGMCP), CCCYN(d->character, C_NRM),
-      /* Line 15 - utf-8 and msp */
-      CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM), CCCYN(d->character, C_NRM),
-      CCYEL(d->character, C_NRM), ONOFF(d->pProtocol->pVariables[eMSDP_UTF_8]->ValueInt),
-      CCCYN(d->character, C_NRM), CBYEL(d->character, C_NRM), CCNRM(d->character, C_NRM),
-      CCCYN(d->character, C_NRM), CCYEL(d->character, C_NRM), ONOFF(PREFEDIT_FLAGGED(PRF_SOUND)),
-      CCCYN(d->character, C_NRM));
-  send_to_char(d->character, "MSP client capability: %s. Sound requires both opt-in and MSP.\r\n",
-               d->pProtocol->bMSP ? "available" : "unavailable");
+      CCYEL(d->character, C_NRM), ONOFF(PREFEDIT_FLAGGED(PRF_SOUND)), CCCYN(d->character, C_NRM));
 
   /* Finishing Off */
   send_to_char(d->character, "%sQ%s) Quit toggle preferences...\r\n", CBYEL(d->character, C_NRM),
@@ -904,6 +911,11 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
     break;
 
   case PREFEDIT_TOGGLE_MENU:
+    if (vict->desc != d && LOWER(*arg) >= 'j' && LOWER(*arg) <= 'p')
+    {
+      send_to_char(d->character, "J-P are available only when editing your own preferences.\r\n");
+      return;
+    }
     switch (*arg)
     {
     case 'q':

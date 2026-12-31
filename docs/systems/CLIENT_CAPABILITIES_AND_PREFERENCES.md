@@ -175,10 +175,15 @@ to the PvP flag also requires the server to still allow PvP. A failed write
 restores the previous settings, timer and blasting state. The editor stays at
 the confirmation prompt for retry or cancellation.
 
-Prefedit also exposes some protocol toggles (session capabilities) directly on the descriptor. Today, only some are persisted in the pfile:
+In Toggle Preferences, keys J through P control your own client. They take
+effect immediately and remain in effect if you cancel the character draft.
+When staff edit another player, PREFEDIT hides these controls and rejects the
+keys without changing either connection. Sound (R) remains a character
+preference. It takes effect on save and requires the client's negotiated MSP
+capability to play sounds.
 
-- Persisted: `UTF8` (eMSDP_UTF_8), `XTrm` (eMSDP_256_COLORS), and `GMCP`.
-- Not persisted (re-detected each connection): ANSI flag, MSDP, MXP, CHARSET, MSP.
+A player save reads `UTF8`, `XTrm` (256 colors) and `GMCP` from that player's
+descriptor. Each connection negotiates ANSI, MSDP, MXP, CHARSET and MSP anew.
 
 Save-time of these persisted fields:
 
@@ -228,7 +233,6 @@ This is enforced in the color helpers, which check PRF flags before using protoc
 
 - **New character color default**: `init_char()` enables color PRFs if the connecting client supports colors. This happens once at creation; players can later change color level in `prefedit`.
 - **Recommended flags prompt**: New players may accept a batch of PRF toggles; this is intentional and one-time.
-- **Non-persisted protocol toggles**: ANSI/MSDP/MXP/CHARSET/MSP toggles in `prefedit` don't persist today - next connection will re-detect them. This can surprise users expecting those to "stick."
 - **Login cleanup**: `PRF_BUILDWALK` is cleared on login for safety.
 
 ### Files involved
@@ -266,6 +270,9 @@ This is enforced in the color helpers, which check PRF flags before using protoc
 - Toggle protocol settings in `prefedit`:
   - Confirm UTF-8, 256-color, GMCP persist across relogs.
   - Confirm ANSI/MSDP/MXP/CHARSET/MSP revert to negotiated state after reconnect.
+- With two different clients, have staff try J through P on another player,
+  then toggle Sound. Cancel once and save once. Verify both clients keep their
+  protocol settings and only the saved Sound choice survives a reload.
 - Verify that color output disappears if PRF color is off even when client supports colors (effective behavior rule).
 
 ### Notes
