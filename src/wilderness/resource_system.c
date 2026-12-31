@@ -56,7 +56,8 @@ struct resource_config resource_configs[NUM_RESOURCE_TYPES] = {
      "Harvestable timber and lumber"},
     {NOISE_STONE, 0.5, 0.005, 0.95, 5, false, false, ABILITY_HARVEST_MINING, "stone",
      "Building stone and quarry materials"},
-    {NOISE_CRYSTAL, 0.1, 0.001, 0.99, 50, false, false, ABILITY_HARVEST_MINING, "crystal",
+    /* Only the richer geological formations should clear the 10% harvest floor. */
+    {NOISE_CRYSTAL, 0.17, 0.001, 0.99, 50, false, false, ABILITY_HARVEST_MINING, "crystal",
      "Rare magical crystal formations"},
     {NOISE_MINERALS, 0.3, 0.02, 0.8, 15, false, true, ABILITY_HARVEST_MINING, "clay",
      "Clay deposits for pottery and crafting"},
@@ -82,7 +83,7 @@ static struct resource_abundance abundance_levels[] = {
     {0.4, "moderate", "Moderate resource levels are present"},
     {0.2, "scarce", "Resources are somewhat scarce"},
     {0.1, "very scarce", "Very few resources remain"},
-    {0.0, "depleted", "Resources have been exhausted"}};
+    {0.0, "traces", "Only traces remain"}};
 
 /* ===== CORE RESOURCE CALCULATION FUNCTIONS ===== */
 
@@ -763,6 +764,10 @@ int determine_resource_quality(int resource_type, int x __attribute__((unused)),
 const char *get_abundance_description(double level)
 {
   int i;
+
+  /* Depletion can reduce an eligible deposit below 10% without exhausting it. */
+  if (level <= 0.0)
+    return "depleted";
   for (i = 0; (size_t)i < sizeof(abundance_levels) / sizeof(struct resource_abundance); i++)
   {
     if (level >= abundance_levels[i].min_level)
@@ -1120,10 +1125,9 @@ void shutdown_resource_system(void)
 
 void show_resource_survey(struct char_data *ch)
 {
-  int x, y, i;
+  int x, y, i, terrain_type, listed = 0;
   double resource_level;
   zone_rnum zrnum;
-  int terrain_type;
 
   if (!ch || IN_ROOM(ch) == NOWHERE)
   {
@@ -1149,17 +1153,32 @@ void show_resource_survey(struct char_data *ch)
   send_to_char(ch, "Terrain: %s | Elevation: %d\r\n", sector_types[terrain_type],
                get_modified_elevation(x, y));
 
-  /* Show all resources with meaningful levels */
   send_to_char(ch, "Available Resources:\r\n");
   for (i = 0; i < NUM_RESOURCE_TYPES; i++)
   {
+    double depletion_level, effective_level, harvest_modifier;
+
     resource_level = calculate_current_resource_level(i, x, y);
-    if (resource_level > 0.05)
-    { /* Only show resources with meaningful levels */
-      send_to_char(ch, "  \tG%-12s\tn: %s\r\n", resource_names[i],
-                   get_abundance_description(resource_level));
+    if (!resource_is_harvestable(i, terrain_type, resource_level))
+      continue;
+
+    listed++;
+    depletion_level = get_resource_depletion_level(IN_ROOM(ch), i);
+    effective_level = resource_level * depletion_level;
+    send_to_char(ch, "  \tG%-12s\tn: %s", resource_names[i],
+                 get_abundance_description(effective_level));
+    if (depletion_level < 1.0)
+    {
+      harvest_modifier = get_harvest_success_modifier(IN_ROOM(ch), i);
+      send_to_char(ch, " \tc[\tn%s\tc - %.0f%% harvest efficiency\tn]",
+                   get_depletion_level_name(depletion_level), harvest_modifier * 100);
     }
+    else
+      send_to_char(ch, " \tG[pristine condition]\tn");
+    send_to_char(ch, "\r\n");
   }
+  if (!listed)
+    send_to_char(ch, "  Nothing can be harvested here right now.\r\n");
 }
 
 void show_terrain_survey(struct char_data *ch)
@@ -1356,7 +1375,7 @@ void show_debug_survey(struct char_data *ch)
 void show_resource_map(struct char_data *ch, int resource_type, int radius)
 {
   int center_x, center_y, x, y, map_x, map_y;
-  double resource_level;
+  double resource_level, base_level, depletion_level;
   char symbol;
   const char *color;
   zone_rnum zrnum;
@@ -1411,17 +1430,20 @@ void show_resource_map(struct char_data *ch, int resource_type, int radius)
       }
       else
       {
-        double base_level = calculate_current_resource_level(resource_type, x, y);
-        /* Get depletion level directly by coordinates - much more accurate! */
-        zone_rnum inner_zrnum = world[IN_ROOM(ch)].zone;
-        int zone_vnum_id = zone_table[inner_zrnum].number;
-        double depletion_level =
-            get_resource_depletion_level_by_coords(x, y, zone_vnum_id, resource_type);
-        resource_level = base_level * depletion_level;
+        char symbol_str[20];
+        int terrain = get_modified_sector_type(zrnum, x, y);
 
+        base_level = calculate_current_resource_level(resource_type, x, y);
+        if (!resource_is_harvestable(resource_type, terrain, base_level))
+        {
+          strlcat(line_buffer, " ", sizeof(line_buffer));
+          continue;
+        }
+        depletion_level =
+            get_resource_depletion_level_by_coords(x, y, zone_table[zrnum].number, resource_type);
+        resource_level = base_level * depletion_level;
         symbol = get_resource_map_symbol_with_coords(resource_level, x, y);
         color = get_resource_color(resource_level);
-        char symbol_str[20];
         snprintf(symbol_str, sizeof(symbol_str), "%s%c\tn", color, symbol);
         strlcat(line_buffer, symbol_str, sizeof(line_buffer));
       }
@@ -1434,8 +1456,14 @@ void show_resource_map(struct char_data *ch, int resource_type, int radius)
   send_to_char(ch, "Current location (\tW@\tn): (%d, %d)\r\n", center_x, center_y);
 
   /* Show resource level at current location - with depletion adjustment */
-  double base_level = calculate_current_resource_level(resource_type, center_x, center_y);
-  double depletion_level = get_resource_depletion_level(IN_ROOM(ch), resource_type);
+  base_level = calculate_current_resource_level(resource_type, center_x, center_y);
+  if (!resource_is_harvestable(resource_type, get_modified_sector_type(zrnum, center_x, center_y),
+                               base_level))
+  {
+    send_to_char(ch, "You cannot harvest %s here.\r\n", resource_names[resource_type]);
+    return;
+  }
+  depletion_level = get_resource_depletion_level(IN_ROOM(ch), resource_type);
   resource_level = base_level * depletion_level;
 
   send_to_char(ch, "Current %s level: %s (%.1f%% effective, %.1f%% base)\r\n",
@@ -1445,7 +1473,7 @@ void show_resource_map(struct char_data *ch, int resource_type, int radius)
 
 void show_resource_detail(struct char_data *ch, int resource_type)
 {
-  int x, y;
+  int x, y, terrain_type;
   double resource_level;
   zone_rnum zrnum;
 
@@ -1470,7 +1498,7 @@ void show_resource_detail(struct char_data *ch, int resource_type)
   x = world[IN_ROOM(ch)].coords[0];
   y = world[IN_ROOM(ch)].coords[1];
 
-  int terrain_type = get_modified_sector_type(world[IN_ROOM(ch)].zone, x, y);
+  terrain_type = get_modified_sector_type(zrnum, x, y);
 
   send_to_char(ch, "Detailed Resource Analysis: %s\r\n", resource_names[resource_type]);
   send_to_char(ch, "==========================================\r\n");
@@ -1482,6 +1510,8 @@ void show_resource_detail(struct char_data *ch, int resource_type)
   send_to_char(ch, "\r\nResource Level: %s (%.2f%%)\r\n", get_abundance_description(resource_level),
                resource_level * 100.0);
 
+  send_to_char(ch, "Harvestable: %s\r\n",
+               resource_is_harvestable(resource_type, terrain_type, resource_level) ? "yes" : "no");
   send_to_char(ch, "Description: %s\r\n", resource_configs[resource_type].description);
   send_to_char(ch, "Harvest Skill: %s\r\n",
                ability_names[resource_configs[resource_type].harvest_skill]);
@@ -1667,16 +1697,21 @@ bool is_wilderness_only_material(int category __attribute__((unused)),
 /* Material harvesting functions */
 int determine_harvested_material_subtype(int resource_type, int x, int y, double level)
 {
-  /* Use coordinates and level to determine subtype */
-  /* Higher quality/rare areas produce better materials */
   int subtype_count = get_max_subtypes_for_category(resource_type);
   if (subtype_count <= 0)
     return 0;
 
-  /* Simple algorithm: use noise to determine subtype */
-  /* High quality areas (level > 0.7) have chance for rare materials */
-  unsigned int seed = x * 31 + y * 17 + resource_type;
-  srand(seed);
+  /* A crystal's element belongs to the spot. Crystal deposits are scarce even at
+   * their richest, so use the full table independently of abundance and harvest rolls. */
+  if (resource_type == RESOURCE_CRYSTAL)
+  {
+    uint32_t hash = (uint32_t)x * 2654435761U ^ (uint32_t)y * 2246822519U;
+
+    hash ^= hash >> 16;
+    return (int)(hash % NUM_CRYSTAL_SUBTYPES);
+  }
+
+  srand((unsigned int)(x * 31 + y * 17 + resource_type));
 
   if (level > 0.8)
   {
@@ -1909,6 +1944,13 @@ ACMD(do_wilderness_gather)
 ACMD(do_wilderness_mine)
 {
   wilderness_harvest_command(ch, argument, WILDERNESS_CMD_MINE);
+}
+
+/* Surveys and harvesting share the same site requirements. Depletion affects the
+ * attempt separately and must not roll a random failure while inspecting a spot. */
+bool resource_is_harvestable(int resource_type, int sector_type, double level)
+{
+  return level >= 0.1 && can_harvest_resource_in_terrain(resource_type, sector_type);
 }
 
 /* Check if a resource type can be harvested in the current terrain */

@@ -9597,7 +9597,6 @@ ACMD(do_survey)
   room_rnum nr, to_room;
   room_vnum first, last;
   int j, x, y, i;
-  double resource_level;
   struct room_data *target_room = NULL;
   char arg[MAX_INPUT_LENGTH];
 
@@ -9712,47 +9711,8 @@ ACMD(do_survey)
   }
   else if (is_abbrev(arg, "resources"))
   {
-    /* Resource survey - main new functionality */
     send_to_char(ch, "You carefully examine the area for natural resources...\r\n\r\n");
-
-    send_to_char(ch, "Resource Survey for (\tC%d\tn, \tC%d\tn):\r\n", x, y);
-    send_to_char(ch, "=====================================\r\n");
-
-    /* Show current terrain context */
-    send_to_char(ch, "Terrain: %s | Elevation: %d\r\n\r\n", sector_types[SECT(IN_ROOM(ch))],
-                 get_elevation(NOISE_MATERIAL_PLANE_ELEV, x, y));
-
-    /* Show resource levels with depletion information */
-    send_to_char(ch, "Available Resources:\r\n");
-    for (i = 0; i < NUM_RESOURCE_TYPES; i++)
-    {
-      resource_level = calculate_current_resource_level(i, x, y);
-      if (resource_level > 0.05)
-      { /* Only show resources with meaningful levels */
-        double depletion_level = get_resource_depletion_level(IN_ROOM(ch), i);
-        double effective_level =
-            resource_level * depletion_level; /* Calculate true available amount */
-        double harvest_modifier = get_harvest_success_modifier(IN_ROOM(ch), i);
-
-        send_to_char(
-            ch, "  \tG%-12s\tn: %s", resource_names[i],
-            get_abundance_description(effective_level)); /* Use effective level, not base level */
-
-        /* Add depletion status - Phase 6 enhancement */
-        if (depletion_level < 1.0)
-        {
-          send_to_char(ch, " \tc[\tn%s\tc - %.0f%% harvest efficiency\tn]",
-                       get_depletion_level_name(depletion_level), harvest_modifier * 100);
-        }
-        else
-        {
-          send_to_char(ch, " \tG[pristine condition]\tn");
-        }
-        send_to_char(ch, "\r\n");
-      }
-    }
-
-    /* Phase 6: Add conservation tip */
+    show_resource_survey(ch);
     send_to_char(
         ch, "\r\n\tcTip:\tn Sustainable harvesting practices improve your conservation score\r\n");
     send_to_char(ch, "and help maintain resource availability for future use.\r\n");

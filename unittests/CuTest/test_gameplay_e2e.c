@@ -14643,6 +14643,197 @@ static void reset_harvest_fixture_output(struct descriptor_data *descriptor, MYS
   descriptor->bufspace = descriptor->large_outbuf ? LARGE_BUFSIZE - 1 : SMALL_BUFSIZE - 1;
 }
 
+/* Use production noise and the real command path. A synthetic abundant cache entry would
+ * hide both an unreachable harvest floor and a subtype locked behind a higher level. */
+void Test_wilderness_crystal_deposits_yield_every_advertised_mote(CuTest *tc)
+{
+  static const int motes[NUM_CRYSTAL_SUBTYPES] = {
+      CRAFTING_MOTE_AIR,   CRAFTING_MOTE_DARK, CRAFTING_MOTE_FIRE, CRAFTING_MOTE_DARK,
+      CRAFTING_MOTE_LIGHT, CRAFTING_MOTE_FIRE, CRAFTING_MOTE_ICE,  CRAFTING_MOTE_LIGHTNING};
+  struct restoration_command_fixture f;
+  struct char_data *ch;
+  struct primary_activity_snapshot snapshot;
+  bool saved_mysql = mysql_available, seen[NUM_CRYSTAL_SUBTYPES] = {false};
+  bool listed = true, delivered = true;
+  int x, y, subtype, before, found = 0;
+  double level;
+
+  begin_restoration_command_fixture(tc, &f, LUMINARI_IO_DRIVER_SELECT);
+  ch = &f.game.actor;
+  mysql_available = false;
+  SET_BIT_AR(f.game.zones[0].zone_flags, ZONE_WILDERNESS);
+  init_perlin(NOISE_MATERIAL_PLANE_ELEV, NOISE_MATERIAL_PLANE_ELEV_SEED);
+  init_perlin(NOISE_MATERIAL_PLANE_ELEV_DIST, NOISE_MATERIAL_PLANE_ELEV_DIST_SEED);
+  init_perlin(NOISE_MATERIAL_PLANE_MOISTURE, NOISE_MATERIAL_PLANE_MOISTURE_SEED);
+  init_perlin(NOISE_CRYSTAL, NOISE_CRYSTAL_SEED);
+  cache_clear_all();
+
+  for (x = -800; x <= 800 && found < NUM_CRYSTAL_SUBTYPES; x += 31)
+  {
+    for (y = -800; y <= 800 && found < NUM_CRYSTAL_SUBTYPES; y += 31)
+    {
+      char survey[] = "survey resources", mine[] = "mine crystal";
+
+      f.game.rooms[0].coords[0] = x;
+      f.game.rooms[0].coords[1] = y;
+      if (!wilderness_harvest_available(ch, RESOURCE_CRYSTAL, false))
+        continue;
+      level = calculate_current_resource_level(RESOURCE_CRYSTAL, x, y);
+      subtype = determine_harvested_material_subtype(RESOURCE_CRYSTAL, x, y, level);
+      if (subtype < 0 || subtype >= NUM_CRYSTAL_SUBTYPES || seen[subtype])
+        continue;
+      seen[subtype] = true;
+      found++;
+      reset_harvest_fixture_output(&f.descriptor, NULL);
+      command_interpreter(ch, survey);
+      listed = listed && strstr(f.descriptor.output, "crystal") != NULL;
+      reset_harvest_fixture_output(&f.descriptor, NULL);
+      do_harvest(ch, "", 0, 0);
+      listed = listed && strstr(f.descriptor.output, "harvest crystal") != NULL;
+      reset_harvest_fixture_output(&f.descriptor, NULL);
+      before = GET_CRAFT_MOTES(ch, motes[subtype]);
+      command_interpreter(ch, mine);
+      delivered = delivered && primary_activity_snapshot(ch, &snapshot) &&
+                  GET_CRAFT_MOTES(ch, motes[subtype]) == before;
+      circle_srandom(14); /* First d100 is 99, enough to pass even on a very scarce spot. */
+      pulse += (unsigned long)PULSE_VIOLENCE;
+      event_test_advance();
+      delivered =
+          delivered && !primary_activity_snapshot(ch, &snapshot) &&
+          GET_CRAFT_MOTES(ch, motes[subtype]) > before &&
+          strstr(f.descriptor.output, get_material_subtype_name(RESOURCE_CRYSTAL, subtype)) != NULL;
+    }
+  }
+
+  cache_clear_all();
+  mysql_available = saved_mysql;
+  end_restoration_command_fixture(&f);
+  CuAssertIntEquals(tc, NUM_CRYSTAL_SUBTYPES, found);
+  CuAssert(tc, "survey and harvest must both list crystal", listed);
+  CuAssert(tc, "mine crystal must pay the matching mote after one round", delivered);
+}
+
+void Test_wilderness_crystal_survey_respects_terrain_and_harvest_floor(CuTest *tc)
+{
+  static const struct
+  {
+    bool suitable;
+    double level;
+    bool expected;
+  } cases[] = {{true, 0.099, false}, {true, 0.1, true}, {false, 0.45, false}};
+  struct restoration_command_fixture f;
+  struct char_data *ch;
+  double levels[NUM_RESOURCE_TYPES] = {0};
+  bool saved_mysql = mysql_available, matches = true, blank_map;
+  int x;
+  size_t i;
+
+  begin_restoration_command_fixture(tc, &f, LUMINARI_IO_DRIVER_SELECT);
+  ch = &f.game.actor;
+  mysql_available = false;
+  SET_BIT_AR(f.game.zones[0].zone_flags, ZONE_WILDERNESS);
+  init_perlin(NOISE_MATERIAL_PLANE_ELEV, NOISE_MATERIAL_PLANE_ELEV_SEED);
+  init_perlin(NOISE_MATERIAL_PLANE_ELEV_DIST, NOISE_MATERIAL_PLANE_ELEV_DIST_SEED);
+  init_perlin(NOISE_MATERIAL_PLANE_MOISTURE, NOISE_MATERIAL_PLANE_MOISTURE_SEED);
+  cache_clear_all();
+
+  /* The whole radius fits in a single cache cell. Only the player marker should remain. */
+  levels[RESOURCE_CRYSTAL] = 0.099;
+  cache_store_resource_values(0, 0, levels);
+  do_survey(ch, "map crystal 3", 0, 0);
+  blank_map = strstr(f.descriptor.output, "        \r\n") != NULL &&
+              strstr(f.descriptor.output, "You cannot harvest crystal here.") != NULL;
+
+  for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+  {
+    bool expected = cases[i].expected;
+
+    for (x = -800; x <= 800; x += 10)
+    {
+      int sector = get_modified_sector_type(0, x, 0);
+      if ((can_harvest_resource_in_terrain(RESOURCE_CRYSTAL, sector) != 0) == cases[i].suitable)
+        break;
+    }
+    f.game.rooms[0].coords[0] = x;
+    levels[RESOURCE_CRYSTAL] = cases[i].level;
+    cache_store_resource_values(x, 0, levels);
+    matches = matches && x <= 800 &&
+              wilderness_harvest_available(ch, RESOURCE_CRYSTAL, false) == expected;
+    reset_harvest_fixture_output(&f.descriptor, NULL);
+    do_survey(ch, "resources", 0, 0);
+    matches = matches && (strstr(f.descriptor.output, "crystal") != NULL) == expected;
+    reset_harvest_fixture_output(&f.descriptor, NULL);
+    do_harvest(ch, "", 0, 0);
+    matches = matches && (strstr(f.descriptor.output, "harvest crystal") != NULL) == expected;
+    reset_harvest_fixture_output(&f.descriptor, NULL);
+    do_survey(ch, "detail crystal", 0, 0);
+    matches = matches && strstr(f.descriptor.output,
+                                expected ? "Harvestable: yes" : "Harvestable: no") != NULL;
+  }
+  cache_clear_all();
+  mysql_available = saved_mysql;
+  end_restoration_command_fixture(&f);
+  CuAssert(tc, "the map must hide sub-threshold traces", blank_map);
+  CuAssert(tc, "survey must match harvest on unsuitable terrain and either side of 10%", matches);
+  CuAssertStrEquals(tc, "traces", get_abundance_description(0.099));
+  CuAssertStrEquals(tc, "depleted", get_abundance_description(0.0));
+}
+
+/* Players choose a spot by the terrain its room shows, so harvesting must classify it alike. */
+void Test_wilderness_crystal_harvest_uses_the_terrain_the_room_shows(CuTest *tc)
+{
+  struct restoration_command_fixture f;
+  struct char_data *ch;
+  char *saved_name, *saved_description;
+  bool saved_mysql = mysql_available, shown, surveyed, available;
+  int x, y, mismatches = 0;
+
+  begin_restoration_command_fixture(tc, &f, LUMINARI_IO_DRIVER_SELECT);
+  ch = &f.game.actor;
+  mysql_available = false;
+  SET_BIT_AR(f.game.zones[0].zone_flags, ZONE_WILDERNESS);
+  init_perlin(NOISE_MATERIAL_PLANE_ELEV, NOISE_MATERIAL_PLANE_ELEV_SEED);
+  init_perlin(NOISE_MATERIAL_PLANE_ELEV_DIST, NOISE_MATERIAL_PLANE_ELEV_DIST_SEED);
+  init_perlin(NOISE_MATERIAL_PLANE_MOISTURE, NOISE_MATERIAL_PLANE_MOISTURE_SEED);
+  init_perlin(NOISE_CRYSTAL, NOISE_CRYSTAL_SEED);
+  cache_clear_all();
+  /* Room assignment frees the previous strings, which the fixture does not own. */
+  saved_name = f.game.rooms[0].name;
+  saved_description = f.game.rooms[0].description;
+  f.game.rooms[0].name = f.game.rooms[0].description = NULL;
+
+  for (x = -1000; x <= 1000; x += 20)
+  {
+    for (y = -1000; y <= 1000; y += 20)
+    {
+      assign_wilderness_room(0, x, y);
+      if (f.game.rooms[0].sector_type != get_modified_sector_type(0, x, y))
+        mismatches++;
+    }
+  }
+
+  /* A dry lowland desert with a natural crystal deposit. */
+  assign_wilderness_room(0, -80, -60);
+  reset_harvest_fixture_output(&f.descriptor, NULL);
+  do_survey(ch, "", 0, 0);
+  shown = strstr(f.descriptor.output, "Terrain Type: Desert") != NULL;
+  reset_harvest_fixture_output(&f.descriptor, NULL);
+  do_survey(ch, "resources", 0, 0);
+  surveyed = strstr(f.descriptor.output, "Terrain: Desert") != NULL &&
+             strstr(f.descriptor.output, "crystal") != NULL;
+  available = wilderness_harvest_available(ch, RESOURCE_CRYSTAL, false);
+
+  f.game.rooms[0].name = saved_name;
+  f.game.rooms[0].description = saved_description;
+  cache_clear_all();
+  mysql_available = saved_mysql;
+  end_restoration_command_fixture(&f);
+  CuAssertIntEquals(tc, 0, mismatches);
+  CuAssert(tc, "the room must show desert", shown);
+  CuAssert(tc, "the resource survey must agree and list the deposit", surveyed);
+  CuAssert(tc, "crystal must be harvestable in the desert the room shows", available);
+}
+
 void Test_wilderness_harvest_quality_maps_to_usable_rewards_without_duplicate_storage(CuTest *tc)
 {
   struct char_data actor = {0};

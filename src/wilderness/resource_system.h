@@ -402,6 +402,7 @@ void do_wilderness_mine(struct char_data *ch, const char *argument, int cmd, int
 
 /* Phase 5: Harvesting Support Functions */
 int can_harvest_resource_in_terrain(int resource_type, int sector_type);
+bool resource_is_harvestable(int resource_type, int sector_type, double level);
 int get_harvest_difficulty(int resource_type, double resource_level);
 int calculate_harvest_quality(struct char_data *ch, int resource_type, int success_roll,
                               int skill_level);

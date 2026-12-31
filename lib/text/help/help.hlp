@@ -8397,8 +8397,9 @@ use HARVEST CLAY for earth, HARVEST WATER for water, GATHER HERBS for
 light or MINE SALT for ice. A stone resource also yields earth when the
 command does not target stone as a crafting material.
 
-MINE CRYSTAL gives motes based on the crystal found. You cannot choose
-the crystal by name. Try another location if you keep finding the same one.
+Use SURVEY MAP CRYSTAL to find deposits. At a marked spot, check HARVEST
+and type MINE CRYSTAL. Each spot yields one crystal type. Move to a
+different spot to look for a different element.
 
   Air        arcanite
   Dark       nethermote, voidshards
@@ -8407,8 +8408,9 @@ the crystal by name. Try another location if you keep finding the same one.
   Light      dreamquartz
   Lightning  stormcrystal
 
-Harvesting crafting materials can award bonus motes. SALVAGE can also
-recover motes from eligible magical gear.
+A successful wilderness material harvest, such as HARVEST HEMP, has a
+20% chance to give bonus motes of any one random element. A natural 100
+always gives this bonus. SALVAGE can recover motes from magical gear.
 
 For an equipment project, set the enhancement, instrument property, or
 numbered bonus slot first. CRAFT MOTES ADD reserves the required motes
@@ -37551,9 +37553,23 @@ SUPREME-SPELL-RESIST
 #0
 SURVEY
 
-   The survey command allows one to identify the location of entrances to the
-zones that are attached to the wilderness.  This command only works in the
-wilderness and requires vision.
+Usage: survey
+       survey resources
+       survey map <resource> [radius]
+       survey detail <resource>
+
+SURVEY shows your location and nearby zone entrances. It requires vision
+and only works in the wilderness.
+
+SURVEY RESOURCES lists what you can harvest here. To look for crystal,
+try SURVEY MAP CRYSTAL in hills, mountains or deserts. The @ marks you.
+A comma marks a trace. Move to a marked spot and use SURVEY DETAIL CRYSTAL
+or HARVEST to check it. Type MINE CRYSTAL to start mining.
+
+A spot needs suitable terrain and at least a 10% resource level. Depletion
+can reduce your chance of success even where the resource is available.
+
+See also: HARVEST MOTES
 #0
 NATURE-SURVIVAL SURVIVAL
 
