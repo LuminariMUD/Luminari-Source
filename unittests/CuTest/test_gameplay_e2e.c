@@ -14244,6 +14244,191 @@ void Test_gameplay_quest_rewards_report_applied_amounts_with_one_happy_hour_bonu
   CuAssertTrue(tc, penalty_reported);
 }
 
+/* Drive the command parser as staff with a visible, separate player. */
+void Test_gameplay_quest_assign_completes_the_active_slot_and_saves_the_next_step(CuTest *tc)
+{
+  struct gameplay_fixture f;
+  struct player_special_data staff_data = {0};
+  struct char_data *staff = &f.actor, *player = new_char(), *loaded = new_char();
+  struct char_data *saved_characters = character_list;
+  struct aq_data quests[3] = {0}, *saved_quests = aquest_table;
+  qst_rnum saved_count = total_quests;
+  struct player_index_element entry = {0}, *saved_table = player_table;
+  int saved_top = top_of_p_table;
+  char temporary_directory[] = "/tmp/luminari-quest-assign-XXXXXX";
+  char directory[PATH_MAX], filename[MAX_FILEPATH];
+  bool refused, advanced, persisted, once;
+
+  begin_gameplay_fixture(&f);
+  REMOVE_BIT_AR(MOB_FLAGS(staff), MOB_ISNPC);
+  staff->player_specials = &staff_data;
+  staff->player.name = CuMutableString("Queststaff");
+  f.rooms[0].light = 1;
+  character_list = player;
+  player->player.name = strdup("Zquest");
+  IN_ROOM(player) = 0;
+  GET_LEVEL(player) = 10;
+  GET_PFILEPOS(player) = 0;
+  GET_IDNUM(player) = 4248;
+  entry.name = player->player.name;
+  entry.id = GET_IDNUM(player);
+  entry.level = GET_LEVEL(player);
+  player_table = &entry;
+  top_of_p_table = 0;
+  aquest_table = quests;
+  total_quests = 3;
+  quests[0].vnum = 701;
+  quests[0].type = AQ_AUTOCRAFT;
+  quests[0].done = CuMutableString("Delivered.");
+  quests[0].follower_reward = NOBODY;
+  quests[0].race_reward = RACE_UNDEFINED;
+  quests[0].obj_reward = NOTHING;
+  quests[0].next_quest = 702;
+  QST_POINTS(0) = 17;
+  QST_QUANTITY(0) = 3;
+  quests[1].vnum = 702;
+  quests[1].info = CuMutableString("Next step.");
+  QST_QUANTITY(1) = 2;
+  quests[2].vnum = 703;
+  clear_quest(player, 0);
+  set_quest(player, 0, 1);
+  set_quest(player, 2, 2);
+
+  CuAssertPtrNotNull(tc, getcwd(directory, sizeof(directory)));
+  enter_player_fixture(tc, temporary_directory);
+  CuAssertTrue(tc, get_filename(filename, sizeof(filename), PLR_FILE, entry.name));
+  do_quest(staff, "assign Zquest 701", 0, 0);
+  GET_LEVEL(staff) = LVL_IMMORT;
+  do_quest(staff, "view Zquest 701", 0, 0);
+  do_quest(staff, "assign Zquest 701junk", 0, 0);
+  do_quest(staff, "assign Zquest 701 702", 0, 0);
+  refused = GET_QUEST_COUNTER(player, 1) == 3 && GET_NUM_QUESTS(player) == 0;
+  do_quest(staff, "assign Zquest 701", 0, 0);
+  advanced = GET_QUEST(player, 0) == (int)NOTHING && GET_QUEST(player, 1) == 702 &&
+             GET_QUEST_COUNTER(player, 1) == 2 && GET_QUEST(player, 2) == 703;
+  do_quest(staff, "assign Zquest 701", 0, 0);
+  once = GET_QUESTPOINTS(player) == 17 && GET_NUM_QUESTS(player) == 1 && is_complete(player, 701);
+  persisted = load_char(entry.name, loaded) == 0 && GET_QUESTPOINTS(loaded) == 17 &&
+              is_complete(loaded, 701) && GET_QUEST(loaded, 1) == 702 &&
+              GET_QUEST_COUNTER(loaded, 1) == 2;
+  unlink(filename);
+  CuAssertIntEquals(tc, 0, leave_player_fixture(directory, temporary_directory));
+  player_table = saved_table;
+  top_of_p_table = saved_top;
+  character_list = saved_characters;
+  free_char(loaded);
+  free_char(player);
+  aquest_table = saved_quests;
+  total_quests = saved_count;
+  end_gameplay_fixture(&f);
+
+  CuAssertTrue(tc, refused);
+  CuAssertTrue(tc, advanced);
+  CuAssertTrue(tc, once);
+  CuAssertTrue(tc, persisted);
+}
+
+void Test_gameplay_quest_assign_respects_reward_gates_and_full_logs(CuTest *tc)
+{
+  struct gameplay_fixture f;
+  struct player_special_data staff_data = {0}, player_data = {0};
+  struct descriptor_data descriptor = {0};
+  struct char_data *staff = &f.actor, *player = &f.victim, *saved_characters = character_list;
+  struct aq_data quests[3] = {0}, *saved_quests = aquest_table;
+  qst_rnum saved_count = total_quests;
+  bool refused, full, completed, granted, pending;
+  int i;
+
+  begin_gameplay_fixture(&f);
+  REMOVE_BIT_AR(MOB_FLAGS(staff), MOB_ISNPC);
+  REMOVE_BIT_AR(MOB_FLAGS(player), MOB_ISNPC);
+  staff->player_specials = &staff_data;
+  staff->player.name = CuMutableString("Queststaff");
+  GET_LEVEL(staff) = LVL_IMMORT;
+  descriptor.character = staff;
+  descriptor.output = descriptor.small_outbuf;
+  descriptor.bufspace = SMALL_BUFSIZE - 1;
+  descriptor.pProtocol = ProtocolCreate();
+  descriptor.connected = CON_PLAYING;
+  staff->desc = &descriptor;
+  player->player_specials = &player_data;
+  player->player.name = CuMutableString("Crafter");
+  GET_PFILEPOS(player) = -1;
+  character_list = player;
+  f.rooms[0].light = 1;
+  aquest_table = quests;
+  total_quests = 3;
+  quests[0].vnum = 701;
+  quests[0].done = CuMutableString("Delivered.");
+  quests[0].follower_reward = NOBODY;
+  quests[0].obj_reward = quests[0].next_quest = NOTHING;
+  quests[0].race_reward = RACE_LICH;
+  QST_QUANTITY(0) = 3;
+  QST_TIME(0) = 7;
+  QST_POINTS(0) = 17;
+  quests[1] = quests[0];
+  quests[1].vnum = 702;
+  quests[1].race_reward = RACE_UNDEFINED;
+  quests[1].next_quest = 703;
+  quests[2] = quests[1];
+  quests[2].vnum = 703;
+  quests[2].next_quest = NOTHING;
+  quests[2].info = CuMutableString("Already active.");
+  QST_QUANTITY(2) = 4;
+  for (i = 0; i < MAX_CURRENT_QUESTS; i++)
+    clear_quest(player, i);
+
+  /* A level ten player cannot take this transformation, with or without an active slot. */
+  do_quest(staff, "assign Crafter 701", 0, 0);
+  refused = GET_QUEST(player, 0) == (int)NOTHING;
+  set_quest(player, 0, 0);
+  do_quest(staff, "assign Crafter 701", 0, 0);
+  refused = refused && GET_QUEST_COUNTER(player, 0) == 3 && GET_QUEST_TIME(player, 0) == 7 &&
+            GET_NUM_QUESTS(player) == 0 && GET_QUESTPOINTS(player) == 0 &&
+            strstr(descriptor.output, "could not be completed") != NULL;
+
+  set_quest(player, 2, 1);
+  GET_QUEST_COUNTER(player, 1) = 2;
+  GET_QUEST(player, 2) = 704;
+  do_quest(staff, "assign Crafter 702", 0, 0);
+  full = GET_NUM_QUESTS(player) == 0 && GET_QUEST(player, 0) == 701 &&
+         GET_QUEST(player, 1) == 703 && GET_QUEST(player, 2) == 704;
+  quests[0].race_reward = RACE_UNDEFINED;
+  do_quest(staff, "assign Crafter 701", 0, 0);
+  completed = GET_QUEST(player, 0) == (int)NOTHING && is_complete(player, 701);
+  /* Completing an unaccepted quest must not duplicate or reset an active next step. */
+  do_quest(staff, "assign Crafter 702", 0, 0);
+  granted = GET_QUEST(player, 0) == (int)NOTHING && GET_QUEST(player, 1) == 703 &&
+            GET_QUEST_COUNTER(player, 1) == 2 && GET_QUEST(player, 2) == 704 &&
+            is_complete(player, 702) && GET_QUESTPOINTS(player) == 34 &&
+            strstr(descriptor.output, "save failed") != NULL;
+
+  /* Let an earned completion already in the event queue finish on its own. */
+  event_free_all();
+  event_init();
+  GET_QUEST_COUNTER(player, 1) = 1;
+  generic_complete_quest(player, 1);
+  do_quest(staff, "assign Crafter 703", 0, 0);
+  pending = char_has_mud_event(player, eQUEST_COMPLETE) != NULL && !is_complete(player, 703) &&
+            strstr(descriptor.output, "already being completed") != NULL;
+  clear_char_event_list(player);
+  event_free_all();
+
+  free(player_data.saved.completed_quests);
+  staff->desc = NULL;
+  ProtocolDestroy(descriptor.pProtocol);
+  character_list = saved_characters;
+  aquest_table = saved_quests;
+  total_quests = saved_count;
+  end_gameplay_fixture(&f);
+
+  CuAssertTrue(tc, refused);
+  CuAssertTrue(tc, full);
+  CuAssertTrue(tc, completed);
+  CuAssertTrue(tc, granted);
+  CuAssertTrue(tc, pending);
+}
+
 /* A retainer sells nothing until the whole bank note fits in the purse, so the items are
  * never given away for less than they fetch. */
 void Test_gameplay_retainer_sale_waits_for_room_in_the_purse(CuTest *tc)

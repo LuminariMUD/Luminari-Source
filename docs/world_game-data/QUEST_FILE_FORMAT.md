@@ -219,6 +219,22 @@ name the dialogue quest as its `previous` quest, or players cannot join it as
 the intended branch. Dialogue fields on non-dialogue quests are ignored or
 produce an unusable alternative and are diagnosed.
 
+## Completion and staff credit
+
+For `AQ_AUTOCRAFT`, `quantity` counts supply orders paid by a quartermaster.
+Both `supplyorder complete` and `supplyorder finish` advance the objective once
+per successful turn-in. Finishing an item or abandoning an order gives no credit.
+
+Staff at `LVL_IMMORT` and above can use `quest assign <player> <quest vnum>`
+to complete a quest for a visible player. Use the VNum column of the staff
+`quest list` display. The command skips the remaining objectives and applies
+the normal reward checks. A failed check leaves the player's quest log
+unchanged. Pending and previously completed quests are refused.
+
+An active quest uses its current slot. A grant without an active quest requires
+a free slot. An existing next stage keeps its progress. The command records the
+grant in the server log and warns staff if saving the character fails.
+
 ## Known Format Limitation
 
 `AQ_MOB_MULTI_KILL` uses an in-memory comma-separated mobile list, but the

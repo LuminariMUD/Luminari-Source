@@ -93,8 +93,11 @@ const char *aq_flags[] = {"REPEATABLE", "REPLACE-OBJ-REWARD", "\n"};
 
 static int cmd_tell;
 
-static const char *quest_cmd[] = {"list",   "history", "join",   "leave", "progress",
-                                  "status", "view",    "assign", "\n"};
+static const char *const quest_cmd[] = {
+    [SCMD_QUEST_LIST] = "list",         [SCMD_QUEST_HISTORY] = "history",
+    [SCMD_QUEST_JOIN] = "join",         [SCMD_QUEST_LEAVE] = "leave",
+    [SCMD_QUEST_PROGRESS] = "progress", [SCMD_QUEST_STATUS] = "status",
+    [SCMD_QUEST_ASSIGN] = "assign",     "\n"};
 
 static const char *quest_mort_usage =
     "Usage: quest  list | history <optional nn> | progress <optional nn> | join <nn> | leave <nn>";
@@ -683,17 +686,13 @@ static void convert_to_descend_form(struct char_data *ch,
   log("Quest Log : %s has changed into a %s!", GET_NAME(ch), form->name);
 }
 
+static bool finish_quest(struct char_data *ch, qst_rnum rnum, int index,
+                         struct char_data *assigned_by);
+
 void complete_quest(struct char_data *ch, int index)
 {
   qst_rnum rnum = -1;
   qst_vnum vnum = GET_QUEST(ch, index);
-  struct obj_data *new_obj = NULL;
-  int happy_qp = 0, happy_gold = 0, awarded = 0;
-  struct descriptor_data *pt = NULL;
-  struct char_data *mob = NULL;
-  struct domain_entity_handle pet_handle = {0};
-  const struct descend_form_conversion *form = NULL;
-  bool race_converted = FALSE;
 
   /* dummy check */
   if (GET_QUEST(ch, index) == (int)NOTHING)
@@ -722,13 +721,29 @@ void complete_quest(struct char_data *ch, int index)
     return;
   }
 
+  finish_quest(ch, rnum, index, NULL);
+}
+
+/* Staff can waive the objective, but reward admission still runs before any slot changes. */
+static bool finish_quest(struct char_data *ch, qst_rnum rnum, int index,
+                         struct char_data *assigned_by)
+{
+  qst_vnum vnum = QST_NUM(rnum);
+  struct obj_data *new_obj = NULL;
+  int happy_qp = 0, happy_gold = 0, awarded = 0;
+  struct descriptor_data *pt = NULL;
+  struct char_data *mob = NULL;
+  struct domain_entity_handle pet_handle = {0};
+  const struct descend_form_conversion *form = NULL;
+  bool race_converted = FALSE;
+
   /* does this race reward convert you into another race?  we have some important requirements! */
   if (QST_RACE(rnum) < NUM_EXTENDED_RACES && QST_RACE(rnum) > RACE_UNDEFINED)
   {
     if (GET_LEVEL(ch) < 30)
     {
       send_to_char(ch, "You must be level 30 to change races.\r\n");
-      return;
+      return false;
     }
 
     /* these parameters break the game */
@@ -738,19 +753,19 @@ void complete_quest(struct char_data *ch, int index)
                        "your own to change races.\r\n"
                        "You can dismiss npc followers with the 'dismiss' command.  You can leave "
                        "your group with 'group leave.'\r\n");
-      return;
+      return false;
     }
 
     /* Transformation is one-way: no Lich, Vampire, or descend form takes another race reward. */
     if (race_is_transformation_only(GET_REAL_RACE(ch)))
     {
       send_to_char(ch, "You have already been transformed, and cannot be transformed again.\r\n");
-      return;
+      return false;
     }
 
     form = find_descend_form_conversion(QST_RACE(rnum));
     if (form != NULL && !descend_form_preflight(ch, form))
-      return;
+      return false;
   }
 
   /* Admit and place the follower before committing any quest rewards. */
@@ -760,19 +775,19 @@ void complete_quest(struct char_data *ch, int index)
         !can_add_follower(ch, QST_FOLLOWER(rnum)))
     {
       send_to_char(ch, "Your quest reward must wait until its follower can join you.\r\n");
-      return;
+      return false;
     }
     if (!(mob = read_mobile_reason(QST_FOLLOWER(rnum), VIRTUAL, PERF_ENTITY_QUEST)))
     {
       send_to_char(ch, "Report to staff:  quest follower invalid.\r\n");
-      return;
+      return false;
     }
     IS_CARRYING_W(mob) = 0;
     IS_CARRYING_N(mob) = 0;
     if (!place_pet_follower(ch, mob))
     {
       send_to_char(ch, "Your quest reward must wait until its follower can join you.\r\n");
-      return;
+      return false;
     }
     pet_handle = domain_event_character_handle(mob);
   }
@@ -920,8 +935,7 @@ void complete_quest(struct char_data *ch, int index)
   /* end rewards */
 
   /* handle throwing quest in history and repeatable quests */
-  if ((!IS_SET(QST_FLAGS(rnum), AQ_REPEATABLE)) ||
-      (IS_SET(QST_FLAGS(rnum), AQ_REPEATABLE) && !is_complete(ch, GET_QUEST(ch, index))))
+  if (!IS_SET(QST_FLAGS(rnum), AQ_REPEATABLE) || !is_complete(ch, vnum))
     add_completed_quest(ch, vnum);
 
   /* clear the quest data from ch, clean slate */
@@ -929,7 +943,7 @@ void complete_quest(struct char_data *ch, int index)
 
   /* does this quest have a next step built in? */
   if ((real_quest(QST_NEXT(rnum)) != NOTHING) && (QST_NEXT(rnum) != vnum) &&
-      !is_complete(ch, QST_NEXT(rnum)))
+      !is_complete(ch, QST_NEXT(rnum)) && !is_accepted_not_complete(ch, QST_NEXT(rnum)))
   {
     rnum = real_quest(QST_NEXT(rnum));
     /* we will just use the slot we completed to insert this quest */
@@ -937,15 +951,23 @@ void complete_quest(struct char_data *ch, int index)
     send_to_char(ch, "\tW***The next stage of your quest awaits:\tn\r\n\r\n%s\r\n", QST_INFO(rnum));
   }
 
-  /* A race conversion cannot be undone, so save it together with its quest history and next
-   * stage, before a follower's load trigger can extract the owner.  respec_engine() saved only
-   * the state before the final experience, alignment, and quest bookkeeping. */
-  if (race_converted)
+  /* Save staff grants and irreversible race conversions with history and the next stage.
+   * A follower's load trigger can extract either participant, so report the result first. */
+  if (assigned_by != NULL)
+  {
+    bool saved = save_char_checked(ch, 0);
+
+    log("Quest Log : %s completed quest #%" PRI_IDX " for %s%s", GET_NAME(assigned_by), vnum,
+        GET_NAME(ch), saved ? "" : " (save failed)");
+    send_to_char(assigned_by, "Completed quest #%" PRI_IDX " for %s.%s\r\n", vnum, GET_NAME(ch),
+                 saved ? "" : " The character save failed. Save the player before logout.");
+  }
+  else if (race_converted)
     save_char(ch, 0);
-  /* Load triggers may extract either participant; quest rewards are already committed. */
   mob = domain_event_world_resolve_character(pet_handle);
   if (mob != NULL)
     finish_pet_summon(ch, mob, TRUE, TRUE);
+  return true;
 }
 
 /* this function is called upon completion of a quest
@@ -1872,62 +1894,65 @@ static void quest_show(struct char_data *ch, mob_vnum qm)
       ch, "\r\nYou can use the 'questline' command to view your quests for a given story arc.\r\n");
 }
 
-/* allows staff to assign a quest as completed to given target */
-static void quest_assign(struct char_data *ch, char argument[MAX_STRING_LENGTH])
+/* Complete a quest for a visible player, preferring their existing slot even in a full log. */
+static void quest_assign(struct char_data *ch, char *target, const char *argument)
 {
-  char arg1[MAX_INPUT_LENGTH] = {'\0'}, arg2[MAX_INPUT_LENGTH] = {'\0'};
-  struct char_data *victim = NULL;
-  // qst_vnum vnum = NOTHING;
-  int index = 0;
-  bool found = FALSE;
+  struct char_data *victim;
+  qst_rnum rnum;
+  int vnum, i, index = -1;
+  char trailing;
 
-  two_arguments(argument, arg1, sizeof(arg1), arg2, sizeof(arg2));
-
-  if (GET_LEVEL(ch) < LVL_IMMORT)
+  if (IS_NPC(ch) || GET_LEVEL(ch) < LVL_IMMORT)
   {
     send_to_char(ch, "Huh!?!\r\n");
     return;
   }
-  else if (!*arg1 || !*arg2)
+  if (!*target || strict_sscanf(argument, "%d %c", &vnum, &trailing) != 1 || vnum < 0)
   {
     send_to_char(ch, "Usage: quest assign <target> <quest vnum>\r\n");
     return;
   }
-  else if ((victim = get_player_vis(ch, arg1, NULL, FIND_CHAR_WORLD)) == NULL)
+  victim = get_player_vis(ch, target, NULL, FIND_CHAR_WORLD);
+  if (victim == NULL)
   {
-    send_to_char(ch, "Can not find that target!\r\n");
+    send_to_char(ch, "You cannot find that player.\r\n");
     return;
   }
-  else if (real_quest(parse_int(arg2)) == NOTHING)
+  rnum = real_quest(vnum);
+  if (rnum == NOTHING)
   {
     send_to_char(ch, "That quest does not exist.\r\n");
     return;
   }
-  else if (is_complete(victim, parse_int(arg2)))
+  if (is_complete(victim, vnum))
   {
     send_to_char(ch, "That character already completed that quest.\r\n");
     return;
   }
-
-  /* got a spare slot to join a quest? */
-  for (index = 0; index < MAX_CURRENT_QUESTS; index++)
+  if (quest_completion_pending(victim, vnum))
   {
-    if (GET_QUEST(victim, index) == (int)NOTHING)
-    {
-      found = TRUE;
-      break;
-    }
+    send_to_char(ch, "That quest is already being completed.\r\n");
+    return;
   }
 
-  if (!found)
+  for (i = 0; i < MAX_CURRENT_QUESTS; i++)
+  {
+    if (GET_QUEST(victim, i) == vnum)
+    {
+      index = i;
+      break;
+    }
+    if (index < 0 && GET_QUEST(victim, i) == (int)NOTHING)
+      index = i;
+  }
+  if (index < 0)
   {
     send_to_char(ch, "That player doesn't have any spare quest slots!\r\n");
     return;
   }
 
-  GET_QUEST(victim, index) = parse_int(arg2);
-  complete_quest(victim, index);
-  send_to_char(ch, "Success! \r\n");
+  if (!finish_quest(victim, rnum, index, ch))
+    send_to_char(ch, "That quest could not be completed. Check the reward requirements.\r\n");
 }
 
 /* allows staff to view detailed info about any quest in game */
@@ -2127,9 +2152,10 @@ static void quest_stat(struct char_data *ch, char argument[MAX_STRING_LENGTH])
 ACMD(do_quest)
 {
   char arg1[MAX_INPUT_LENGTH] = {'\0'}, arg2[MAX_STRING_LENGTH] = {'\0'};
+  const char *remainder;
   int tp;
 
-  two_arguments(argument, arg1, sizeof(arg1), arg2, sizeof(arg2));
+  remainder = two_arguments(argument, arg1, sizeof(arg1), arg2, sizeof(arg2));
   if (!*arg1 || ((tp = search_block(arg1, quest_cmd, FALSE)) == -1))
     send_to_char(ch, "%s\r\n", GET_LEVEL(ch) < LVL_IMMORT ? quest_mort_usage : quest_imm_usage);
   else
@@ -2158,7 +2184,7 @@ ACMD(do_quest)
         quest_stat(ch, arg2);
       break;
     case SCMD_QUEST_ASSIGN:
-      quest_assign(ch, arg2);
+      quest_assign(ch, arg2, remainder);
       break;
     default: /* Whe should never get here, but... */
       send_to_char(ch, "%s\r\n", GET_LEVEL(ch) < LVL_IMMORT ? quest_mort_usage : quest_imm_usage);

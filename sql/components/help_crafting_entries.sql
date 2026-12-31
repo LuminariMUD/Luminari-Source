@@ -316,6 +316,12 @@ and your skill when you COMPLETE it. Artisan points are tracked in
 CRAFTSCORE. Rank increases from skill XP award crafting talent points.
 A taken offer''s slot opens again an hour later.
 
+If you have a quest to complete a supply order, collect your pay with
+SUPPLYORDER COMPLETE or SUPPLYORDER FINISH. Each paid order counts once,
+regardless of the number of items you made. Check QUEST PROGRESS for active
+quests and QUEST HISTORY for completed quests. QUEST LIST still shows
+completed quests with Yes in the Done column.
+
 Each item takes its materials only when every group can pay for it, and
 COMPLETE needs exactly the ordered quantity. A quality contract accepts only
 materials graded above its tier, and a selected contract keeps its type and
