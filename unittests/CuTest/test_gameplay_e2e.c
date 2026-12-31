@@ -16279,7 +16279,7 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
                    !defect_output_has(&staff, "Do you wish to save") &&
                    !PRF_FLAGGED(player, PRF_SWEEPING_STRIKE) && !PRF_FLAGGED(player, PRF_AUTOBLAST);
 
-  /* Reverse the qualifications, then have the player turn both options back off. */
+  /* Reverse the qualifications. The player can still turn both options off after losing them. */
   remove_all_perks(editor->character);
   SET_FEAT(editor->character, FEAT_ELDRITCH_BLAST, 0);
   add_char_perk(player, PERK_MONK_SWEEPING_STRIKE, CLASS_MONK);
@@ -16290,6 +16290,8 @@ void Test_gameplay_prefedit_staff_cannot_overwrite_newer_player_preferences(CuTe
                  BLASTING(player) && !PRF_FLAGGED(editor->character, PRF_SWEEPING_STRIKE) &&
                  !PRF_FLAGGED(editor->character, PRF_AUTOBLAST) &&
                  saved_combat_preferences_match(name, true);
+  remove_all_perks(player);
+  SET_FEAT(player, FEAT_ELDRITCH_BLAST, 0);
   char_to_room(player, 1);
   edit_combat_preferences(&target, CuMutableString(""));
   char_from_room(player);

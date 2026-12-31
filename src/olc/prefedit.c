@@ -979,7 +979,7 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
       break;
 
     case '+':
-      if (!has_perk(vict, PERK_MONK_SWEEPING_STRIKE))
+      if (!PREFEDIT_FLAGGED(PRF_SWEEPING_STRIKE) && !has_perk(vict, PERK_MONK_SWEEPING_STRIKE))
       {
         send_to_char(d->character, "%s must have the Sweeping Strike perk.\r\n",
                      vict == d->character ? "You" : GET_NAME(vict));
@@ -1194,7 +1194,7 @@ void prefedit_parse(struct descriptor_data *d, char *arg)
 
     case 'i':
     case 'I':
-      if (!HAS_FEAT(vict, FEAT_ELDRITCH_BLAST))
+      if (!PREFEDIT_FLAGGED(PRF_AUTOBLAST) && !HAS_FEAT(vict, FEAT_ELDRITCH_BLAST))
       {
         send_to_char(d->character, "%s must have the Eldritch Blast feat.\r\n",
                      vict == d->character ? "You" : GET_NAME(vict));
