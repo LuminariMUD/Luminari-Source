@@ -17099,6 +17099,172 @@ void Test_affects_show_the_target_concussive_onslaught_rounds(CuTest *tc)
   CuAssertTrue(tc, shown);
 }
 
+static struct char_data *begin_ki_strike_fixture(struct defect_fixture *f)
+{
+  struct char_data *ch = &f->game.actor;
+
+  begin_defect_fixture(f);
+  if (!IS_SET(weapon_list[WEAPON_TYPE_LONG_BOW].weaponFlags, WEAPON_FLAG_RANGED))
+    load_weapons();
+  GET_CLASS(ch) = CLASS_MONK;
+  CLASS_LEVEL(ch, CLASS_WARRIOR) = 0;
+  CLASS_LEVEL(ch, CLASS_MONK) = 10;
+  return ch;
+}
+
+/* Compare the same attack with and without three ranks, so weapon, hand and
+ * ability modifiers cannot mask one side of the Ki Strike bonus. */
+static void check_ki_strike(CuTest *tc, struct defect_fixture *f, int attack_type, int expected)
+{
+  struct char_data *ch = &f->game.actor, *victim = &f->game.victim;
+  int attack, damage;
+
+  SET_FEAT(ch, FEAT_KI_STRIKE, 0);
+  attack = compute_attack_bonus(ch, victim, attack_type);
+  damage = compute_damage_bonus(ch, victim, NULL, TYPE_HIT, 0, MODE_NORMAL_HIT, attack_type);
+  SET_FEAT(ch, FEAT_KI_STRIKE, 3);
+  CuAssertIntEquals_Msg(tc, "attack", attack + expected,
+                        compute_attack_bonus(ch, victim, attack_type));
+  CuAssertIntEquals_Msg(
+      tc, "damage", damage + expected,
+      compute_damage_bonus(ch, victim, NULL, TYPE_HIT, 0, MODE_NORMAL_HIT, attack_type));
+}
+
+void Test_ki_strike_uses_only_the_attacking_hand(CuTest *tc)
+{
+  struct defect_fixture f;
+  struct char_data *ch;
+  struct obj_data kama = {0}, sword = {0};
+  struct obj_special_ability focus = {.ability = WEAPON_SPECAB_KI_FOCUS};
+
+  ch = begin_ki_strike_fixture(&f);
+  GET_OBJ_TYPE(&kama) = GET_OBJ_TYPE(&sword) = ITEM_WEAPON;
+  GET_OBJ_VAL(&kama, 0) = WEAPON_TYPE_KAMA;
+  GET_OBJ_VAL(&sword, 0) = WEAPON_TYPE_LONG_SWORD;
+
+  check_ki_strike(tc, &f, ATTACK_TYPE_PRIMARY, 3);
+  GET_EQ(ch, WEAR_WIELD_1) = &kama;
+  GET_EQ(ch, WEAR_WIELD_OFFHAND) = &sword;
+  check_ki_strike(tc, &f, ATTACK_TYPE_PRIMARY, 0);
+  check_ki_strike(tc, &f, ATTACK_TYPE_OFFHAND, 0);
+  check_ki_strike(tc, &f, ATTACK_TYPE_UNARMED, 3);
+
+  SET_BIT_AR(GET_OBJ_EXTRA(&sword), ITEM_KI_FOCUS);
+  check_ki_strike(tc, &f, ATTACK_TYPE_OFFHAND, 3);
+  check_ki_strike(tc, &f, ATTACK_TYPE_OFFHAND_SNEAK, 3);
+  check_ki_strike(tc, &f, ATTACK_TYPE_PRIMARY, 0);
+  check_ki_strike(tc, &f, ATTACK_TYPE_THIRD, 3);
+  kama.special_abilities = &focus;
+  check_ki_strike(tc, &f, ATTACK_TYPE_PRIMARY, 3);
+  SET_BIT_AR(GET_OBJ_EXTRA(&kama), ITEM_KI_FOCUS);
+  check_ki_strike(tc, &f, ATTACK_TYPE_PRIMARY, 3);
+
+  GET_EQ(ch, WEAR_WIELD_1) = GET_EQ(ch, WEAR_WIELD_OFFHAND) = NULL;
+  end_defect_fixture(&f);
+}
+
+void Test_ki_strike_excludes_other_attack_types(CuTest *tc)
+{
+  struct defect_fixture f;
+  struct char_data *ch;
+  struct obj_data dagger = {0}, bow = {0}, shield = {0};
+
+  ch = begin_ki_strike_fixture(&f);
+  check_ki_strike(tc, &f, ATTACK_TYPE_BOMB_TOSS, 0);
+  check_ki_strike(tc, &f, ATTACK_TYPE_PSIONICS, 0);
+  check_ki_strike(tc, &f, ATTACK_TYPE_ELDRITCH_BLAST, 0);
+  check_ki_strike(tc, &f, ATTACK_TYPE_PRIMARY_EVO_BITE, 0);
+  GET_EQ(ch, WEAR_SHIELD) = &shield;
+  check_ki_strike(tc, &f, ATTACK_TYPE_OFFHAND, 0);
+  GET_EQ(ch, WEAR_SHIELD) = NULL;
+
+  GET_OBJ_TYPE(&dagger) = ITEM_WEAPON;
+  GET_OBJ_BOUND_ID(&dagger) = NOBODY;
+  GET_OBJ_VAL(&dagger, 0) = WEAPON_TYPE_DAGGER;
+  SET_BIT_AR(GET_OBJ_EXTRA(&dagger), ITEM_KI_FOCUS);
+  GET_EQ(ch, WEAR_WIELD_1) = &dagger;
+  check_ki_strike(tc, &f, ATTACK_TYPE_PRIMARY, 3);
+  CuAssertPtrEquals(tc, &dagger, get_wielded(ch, ATTACK_TYPE_THROWN));
+  check_ki_strike(tc, &f, ATTACK_TYPE_THROWN, 0);
+  GET_EQ(ch, WEAR_WIELD_1) = NULL;
+
+  GET_OBJ_TYPE(&bow) = ITEM_WEAPON;
+  GET_OBJ_VAL(&bow, 0) = WEAPON_TYPE_LONG_BOW;
+  SET_BIT_AR(GET_OBJ_EXTRA(&bow), ITEM_KI_FOCUS);
+  GET_EQ(ch, WEAR_WIELD_2H) = &bow;
+  check_ki_strike(tc, &f, ATTACK_TYPE_RANGED, 0);
+  check_ki_strike(tc, &f, ATTACK_TYPE_PRIMARY, 0);
+  GET_EQ(ch, WEAR_WIELD_2H) = NULL;
+  end_defect_fixture(&f);
+}
+
+/* Real hits use unarmed roll modifiers for a bite. A two-hander in the
+ * equipment list must not turn the bite into a weapon strike either. */
+void Test_ki_strike_distinguishes_bites_and_touches_from_strikes(CuTest *tc)
+{
+  struct defect_fixture f;
+  struct char_data *ch, *victim = &f.game.victim;
+  struct obj_data staff = {0};
+  int bite_roll, bite_damage, touch_roll;
+
+  ch = begin_ki_strike_fixture(&f);
+  GET_OBJ_TYPE(&staff) = ITEM_WEAPON;
+  GET_OBJ_VAL(&staff, 0) = WEAPON_TYPE_QUARTERSTAFF;
+  GET_EQ(ch, WEAR_WIELD_2H) = &staff;
+  check_ki_strike(tc, &f, ATTACK_TYPE_TWOHAND, 0);
+  SET_BIT_AR(GET_OBJ_EXTRA(&staff), ITEM_KI_FOCUS);
+  check_ki_strike(tc, &f, ATTACK_TYPE_TWOHAND, 3);
+
+  SET_FEAT(ch, FEAT_KI_STRIKE, 0);
+  ch->char_specials.perfect_kill_active = TRUE;
+  bite_roll =
+      test_compute_projectile_attack_bonus(ch, victim, NULL, NULL, ATTACK_TYPE_PRIMARY_EVO_BITE);
+  bite_damage = compute_hit_damage(ch, victim, TYPE_BITE, 10, MODE_NORMAL_HIT, FALSE,
+                                   ATTACK_TYPE_PRIMARY_EVO_BITE, DAM_PUNCTURE);
+  circle_srandom(1234);
+  touch_roll = attack_roll(ch, victim, ATTACK_TYPE_PRIMARY, TRUE, 1);
+  SET_FEAT(ch, FEAT_KI_STRIKE, 3);
+  CuAssertIntEquals(
+      tc, bite_roll,
+      test_compute_projectile_attack_bonus(ch, victim, NULL, NULL, ATTACK_TYPE_PRIMARY_EVO_BITE));
+  CuAssertIntEquals(tc, bite_damage,
+                    compute_hit_damage(ch, victim, TYPE_BITE, 10, MODE_NORMAL_HIT, FALSE,
+                                       ATTACK_TYPE_PRIMARY_EVO_BITE, DAM_PUNCTURE));
+  circle_srandom(1234);
+  CuAssertIntEquals(tc, touch_roll, attack_roll(ch, victim, ATTACK_TYPE_PRIMARY, TRUE, 1));
+  GET_EQ(ch, WEAR_WIELD_2H) = NULL;
+  end_defect_fixture(&f);
+}
+
+void Test_ki_strike_breakdowns_show_the_applied_rank(CuTest *tc)
+{
+  struct defect_fixture f;
+  struct char_data *ch;
+  struct obj_data kama = {0};
+  bool attack, damage, excluded;
+
+  ch = begin_ki_strike_fixture(&f);
+  SET_FEAT(ch, FEAT_KI_STRIKE, 3);
+  do_attacks(ch, CuMutableString("primary"), 0, 0);
+  attack = defect_output_has(&f, "3: Ki Strike");
+  reset_defect_output(&f);
+  do_damage(ch, CuMutableString("primary"), 0, 0);
+  damage = defect_output_has(&f, "Ki Strike bonus: 3");
+  reset_defect_output(&f);
+  GET_OBJ_TYPE(&kama) = ITEM_WEAPON;
+  GET_OBJ_VAL(&kama, 0) = WEAPON_TYPE_KAMA;
+  GET_EQ(ch, WEAR_WIELD_1) = &kama;
+  do_attacks(ch, CuMutableString("primary"), 0, 0);
+  do_damage(ch, CuMutableString("primary"), 0, 0);
+  excluded = !defect_output_has(&f, "Ki Strike");
+  GET_EQ(ch, WEAR_WIELD_1) = NULL;
+  end_defect_fixture(&f);
+
+  CuAssertTrue(tc, attack);
+  CuAssertTrue(tc, damage);
+  CuAssertTrue(tc, excluded);
+}
+
 /* The favored enemy damage display showed ranger level / 5 + 2 and 4 for the epic feat, while the
  * damage adds ranger level / 3 + 2 and 6. */
 void Test_favored_enemy_display_matches_its_damage(CuTest *tc)

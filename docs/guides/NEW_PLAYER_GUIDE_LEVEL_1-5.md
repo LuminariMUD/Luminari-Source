@@ -911,8 +911,12 @@ call companion     - Summon animal companion
 ```
 flurry             - Multiple unarmed attacks
 stunning fist      - Attempt to stun enemy
-ki strike          - Use ki for special attacks
 ```
+
+At monk level 3, **Ki Strike** automatically adds +1 to hit and damage per rank
+on unarmed strikes and melee attacks with a Ki Focus weapon. Even a monk
+weapon such as a kama needs Ki Focus. The bonus costs no ki. Check your
+main hand with `attacks primary` and `damage primary`.
 
 ### Bards
 

@@ -4015,10 +4015,10 @@ void assign_feats(void)
         "Get AC bonus every 4 levels of monk",
         "Get +1 to AC Bonus at monk-levels 1, 4, 8, 12, 16, 20, 24, 28");
   /* improved unarmed strike monks get for free */
-  /*unfinished*/ feato(FEAT_KI_STRIKE, "ki strike", TRUE, FALSE, TRUE, FEAT_TYPE_CLASS_ABILITY,
-                       "unarmed attack considered a magical weapon (unfinished)",
-                       "unarmed attack considered a magical weapon [note: until fixed this feat "
-                       "just gives a +1 to hitroll/damroll]");
+  feato(FEAT_KI_STRIKE, "ki strike", TRUE, FALSE, TRUE, FEAT_TYPE_CLASS_ABILITY,
+        "+1 to hit and damage per rank with unarmed strikes or Ki Focus melee weapons",
+        "Each rank adds +1 to hit and damage on unarmed strikes and melee attacks with a "
+        "Ki Focus weapon. Monk weapons also need Ki Focus. This passive bonus costs no ki.");
   feato(FEAT_STILL_MIND, "still mind", TRUE, FALSE, FALSE, FEAT_TYPE_CLASS_ABILITY,
         "+2 bonus on saving throws vs. Enchantments", "+2 bonus on saving throws vs. Enchantments");
   feato(FEAT_WHOLENESS_OF_BODY, "wholeness of body", TRUE, FALSE, FALSE, FEAT_TYPE_CLASS_ABILITY,
